@@ -628,7 +628,7 @@ def test_pam50_and_mammaprint70_ordering_and_rank_n1() -> None:
     assert list(res_pam["subtype"]) == list(PAM50_SUBTYPES)
     # Exact Parker ROR-S linear combination check
     expected_ror = sum(
-        PAM50_RORS_WEIGHTS[s] * res_pam["subtype_corrs"][:, i]
+        PAM50_RORS_WEIGHTS[s] * res_pam["rors_corrs"][:, i]
         for i, s in enumerate(PAM50_SUBTYPES)
     )
     np.testing.assert_allclose(res_pam["ror_s_raw"], expected_ror, atol=1e-12)
@@ -697,35 +697,73 @@ def test_genefu_spec_loading_and_optional_r_golden_parity(tmp_path: Path) -> Non
     assert pam_loaded.predict_scores(df_spec)["ror_s_raw"].shape == (n,)
     assert mp_loaded.predict_scores(df_spec)["risk_score"].shape == (n,)
 
-    # 2) Conditional R Bioconductor genefu golden parity check (auto-verifies r > 0.999
-    #    as soon as tests/fixtures/r_genefu_golden.json is merged in Wave 2/3)
+    # 2) Mandatory R Bioconductor genefu 2.42.0 golden parity check (r > 0.999 across all 3)
     golden_path = Path(__file__).resolve().parent / "fixtures" / "r_genefu_golden.json"
-    if not golden_path.exists():
-        return
+    assert golden_path.exists(), f"Missing R genefu golden fixture: {golden_path}"
 
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
-    expr_df = pd.DataFrame(golden["expression"], columns=golden["genes"])
+    expr_df = pd.DataFrame(
+        golden["expression"]["matrix"],
+        columns=golden["expression"]["gene_ids"],
+    )
+    sigs = golden["signatures"]
 
-    if "pam50" in golden and "expected_ror_s" in golden["pam50"]:
-        pam_g = PAM50Proxy(spec=golden["pam50"])
-        r_val = pearsonr(
-            pam_g.predict_scores(expr_df)["ror_s_raw"],
-            np.asarray(golden["pam50"]["expected_ror_s"], dtype=np.float64),
-        ).statistic
-        assert r_val > 0.999, f"PAM50 ROR-S parity r={r_val:.6f} <= 0.999"
+    # PAM50 (pam50.robust subtypes + subtype_proba + rorS)
+    pam_g = PAM50Proxy(spec=golden_path)
+    pam_res = pam_g.predict_scores(expr_df)
+    r_pam_out = sigs["pam50"]["outputs"]
+    sub_acc = float(np.mean([a == b for a, b in zip(pam_res["subtype"], r_pam_out["subtype"])]))
+    assert sub_acc == 1.0, f"PAM50 subtype accuracy={sub_acc:.4f} < 1.0"
+    np.testing.assert_allclose(
+        pam_res["subtype_proba"],
+        np.asarray(r_pam_out["subtype_proba"], dtype=np.float64),
+        atol=1e-10,
+    )
+    r_pam_rors = np.asarray(r_pam_out["rorS"]["score"], dtype=np.float64)
+    pam_r = float(pearsonr(pam_res["ror_s_scaled"], r_pam_rors).statistic)
+    assert pam_r > 0.999, f"PAM50 ROR-S parity r={pam_r:.6f} <= 0.999"
+    np.testing.assert_allclose(pam_res["ror_s_scaled"], r_pam_rors, atol=1e-9)
 
-    if "mammaprint70" in golden and "expected_score" in golden["mammaprint70"]:
-        mp_g = MammaPrint70Proxy(spec=golden["mammaprint70"])
-        r_val = pearsonr(
-            mp_g.predict_scores(expr_df)["good_prog_corr"],
-            np.asarray(golden["mammaprint70"]["expected_score"], dtype=np.float64),
-        ).statistic
-        assert r_val > 0.999, f"MammaPrint-70 parity r={r_val:.6f} <= 0.999"
+    # MammaPrint-70 (gene70 std_none & std_robust)
+    r_mp_out = sigs["mammaprint70"]["outputs"]
+    mp_none = MammaPrint70Proxy(spec=golden_path, std="none")
+    mp_none_scores = mp_none.predict_scores(expr_df)["risk_score"]
+    mp_r_none = float(
+        pearsonr(mp_none_scores, np.asarray(r_mp_out["std_none"]["score"], dtype=np.float64)).statistic
+    )
+    assert mp_r_none > 0.999, f"MammaPrint-70 (std=none) parity r={mp_r_none:.6f} <= 0.999"
+    np.testing.assert_allclose(
+        mp_none_scores, np.asarray(r_mp_out["std_none"]["score"], dtype=np.float64), atol=1e-9
+    )
 
-    if "oncotype21" in golden and "expected_rs" in golden["oncotype21"]:
-        onc_g = Oncotype21Proxy(spec=golden["oncotype21"])
-        r_val = pearsonr(
-            onc_g.predict_scores(expr_df)["rs"],
-            np.asarray(golden["oncotype21"]["expected_rs"], dtype=np.float64),
-        ).statistic
-        assert r_val > 0.999, f"Oncotype-21 parity r={r_val:.6f} <= 0.999"
+    mp_rob = MammaPrint70Proxy(spec=golden_path, std="robust")
+    mp_rob_scores = mp_rob.predict_scores(expr_df)["risk_score"]
+    mp_r_rob = float(
+        pearsonr(mp_rob_scores, np.asarray(r_mp_out["std_robust"]["score"], dtype=np.float64)).statistic
+    )
+    assert mp_r_rob > 0.999, f"MammaPrint-70 (std=robust) parity r={mp_r_rob:.6f} <= 0.999"
+    np.testing.assert_allclose(
+        mp_rob_scores, np.asarray(r_mp_out["std_robust"]["score"], dtype=np.float64), atol=1e-9
+    )
+
+    # Oncotype-21 (oncotypedx do_scaling_false & do_scaling_true)
+    r_onc_out = sigs["oncotype21"]["outputs"]
+    onc_false = Oncotype21Proxy(spec=golden_path, genefu_rescale=False)
+    onc_false_rs = onc_false.predict_scores(expr_df)["rs"]
+    onc_r_false = float(
+        pearsonr(onc_false_rs, np.asarray(r_onc_out["do_scaling_false"]["score"], dtype=np.float64)).statistic
+    )
+    assert onc_r_false > 0.999, f"Oncotype-21 (do_scaling=False) parity r={onc_r_false:.6f} <= 0.999"
+    np.testing.assert_allclose(
+        onc_false_rs, np.asarray(r_onc_out["do_scaling_false"]["score"], dtype=np.float64), atol=1e-9
+    )
+
+    onc_true = Oncotype21Proxy(spec=golden_path, genefu_rescale=True)
+    onc_true_rs = onc_true.predict_scores(expr_df)["rs"]
+    onc_r_true = float(
+        pearsonr(onc_true_rs, np.asarray(r_onc_out["do_scaling_true"]["score"], dtype=np.float64)).statistic
+    )
+    assert onc_r_true > 0.999, f"Oncotype-21 (do_scaling=True) parity r={onc_r_true:.6f} <= 0.999"
+    np.testing.assert_allclose(
+        onc_true_rs, np.asarray(r_onc_out["do_scaling_true"]["score"], dtype=np.float64), atol=1e-8
+    )
