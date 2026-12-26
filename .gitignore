@@ -1,0 +1,19 @@
+# Python / virtualenvs / caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Raw large data / stage caches / scratch
+data/raw/
+stage_cache/
+*.tmp
+*.part
+*.log
+.env
+.env.*
+
+# OS / WSL noise
+*:Zone.Identifier
+.DS_Store
+Thumbs.db
