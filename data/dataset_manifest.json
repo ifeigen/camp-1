@@ -1,6 +1,6 @@
 {
   "schema_version": "camp1_dataset_manifest_v1",
-  "generated_utc": "2026-12-26T22:00:04.844356+00:00",
+  "generated_utc": "2026-12-26T23:10:52.294211+00:00",
   "grounded_on_plan_commit": "417b9fd2bc9074e4c145c419917d850f7acc3c98",
   "license_and_provenance_policy": {
     "code_license": "GNU AGPLv3",
@@ -77,7 +77,206 @@
       ]
     },
     "item4_metmap_depmap_overlaps": {
-      "status": "awaiting_user_staging"
+      "depmap_24q4_q3c_cohort_counts": {
+        "cn_log2_total_lines": 1929,
+        "crispr_total_lines": 1178,
+        "crispr_with_rna": 1103,
+        "crispr_with_rna_and_cn_log2": 1103,
+        "crispr_with_rna_cn_log2_and_growth_rate": 1103,
+        "growth_rate_non_null_total_lines": 1178,
+        "model_csv_total_lines": 2105,
+        "rna_total_lines": 1673,
+        "wes_total_lines": 1929
+      },
+      "matrix_feature_counts": {
+        "cn_log2_genes": 38590,
+        "cn_raw_genes": 38590,
+        "common_essentials_columns": [
+          "Essentials"
+        ],
+        "common_essentials_rows": 1523,
+        "crispr_genes": 17916,
+        "growth_rate_columns": [
+          "ModelID",
+          "Achilles-Avana-2D",
+          "Achilles-Humagne-CD-2D",
+          "Achilles-KY-2D"
+        ],
+        "rna_protein_coding_genes": 19193
+      },
+      "metmap500_all_488": {
+        "all_rna_wes_cn_non_null": 483,
+        "cn_log2_non_null": 486,
+        "cn_raw_non_null": 486,
+        "crispr_non_null": 409,
+        "growth_rate_non_null": 409,
+        "gygi_proteomics": 251,
+        "model_csv": 486,
+        "n_lines": 488,
+        "rna_non_null": 483,
+        "wes_mutations": 486
+      },
+      "metmap500_primary_origin_300": {
+        "all_rna_wes_cn_non_null": 298,
+        "cn_log2_non_null": 299,
+        "cn_raw_non_null": 299,
+        "crispr_non_null": 250,
+        "growth_rate_non_null": 250,
+        "gygi_proteomics": 150,
+        "model_csv": 299,
+        "n_lines": 300,
+        "rna_non_null": 298,
+        "wes_mutations": 299
+      },
+      "metmap500_pure_primary_264": {
+        "all_rna_wes_cn_non_null": 262,
+        "cn_log2_non_null": 263,
+        "cn_raw_non_null": 263,
+        "crispr_non_null": 220,
+        "growth_rate_non_null": 220,
+        "gygi_proteomics": 131,
+        "model_csv": 263,
+        "n_lines": 264,
+        "rna_non_null": 262,
+        "wes_mutations": 263
+      },
+      "status": "verified"
+    }
+  },
+  "btw_stage4_manifest_checks": {
+    "gse46691_expr_shape_audit": {
+      "series_matrix_expr_shape": [
+        0,
+        545
+      ],
+      "root_cause": "GEO series_matrix table is intentionally empty (lines 88-90) because Affymetrix Human Exon 1.0 ST (GPL5188, HuEx-1_0-st-v1.r2.pgf) probe-selection-region (PSR) matrix exceeds GEO series_matrix size limits.",
+      "suppl_directory_url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE46nnn/GSE46691/suppl/",
+      "suppl_expression_file": "GSE46691_quantile_normalized.txt.gz (5.7 GB compressed, fRMA quantile-normalized PSR-level, non-CEL; raw CELs in GSE46691_RAW.tar 12 GB)",
+      "evaluation_disposition": "GSE116918 (n=248 longitudinal MFS, gene-level matrix in series_matrix) is primary external prostate longitudinal cohort; GSE46691 (Erho 2013 Mayo nested case-control, n=545, binary metastasis only, no time-to-event) is deferred as optional secondary binary check requiring GPL5188 PSR-to-HGNC gene collapse."
+    },
+    "cptac_tcga_max_jaccard_0_2941_audit": {
+      "cptac_tumors_ge10_vars": 1054,
+      "flagged_pairs_ge_0_15": [
+        {
+          "cptac_cancer": "BRCA",
+          "cptac_case_prefix": "604",
+          "cptac_id": "604_T",
+          "cptac_n_vars": 86,
+          "cptac_phase": "CPTAC-2 (SSL)",
+          "jaccard": 0.294118,
+          "shared_n": 35,
+          "shared_private_tcga_freq1_n": 28,
+          "shared_variants": [
+            "ATP1B3:p.S55*:Nonsense_Mutation",
+            "BICD1:p.Q925Q:Silent",
+            "BMP4:p.C337*:Nonsense_Mutation",
+            "C12orf71:p.E36D:Missense_Mutation",
+            "CARD14:p.V543V:Silent",
+            "CCDC39:p.Q619*:Nonsense_Mutation",
+            "CDC20B:p.L184L:Silent",
+            "CDH11:p.S172Y:Missense_Mutation",
+            "CDKL2:p.Q226*:Nonsense_Mutation",
+            "DENND5A:p.S1085P:Missense_Mutation",
+            "ELL2:p.Q295H:Missense_Mutation",
+            "EXPH5:p.Q1690Q:Silent",
+            "GMPS:p.D158H:Missense_Mutation",
+            "HFM1:p.G133G:Silent",
+            "IRF8:p.V402V:Silent",
+            "KMO:p.L453F:Missense_Mutation",
+            "MAGEC1:p.P38S:Missense_Mutation",
+            "OR4C12:p.V199V:Silent",
+            "PLEKHF1:p.I54M:Missense_Mutation",
+            "PLEKHF1:p.I67M:Missense_Mutation",
+            "PPP1R9A:p.K703K:Silent",
+            "PRSS35:p.D329N:Missense_Mutation",
+            "SLC28A3:p.M301I:Missense_Mutation",
+            "SLTM:p.E169D:Missense_Mutation",
+            "SMNDC1:p.T103T:Silent",
+            "SPTA1:p.K2154N:Missense_Mutation",
+            "SYDE1:p.I468M:Missense_Mutation",
+            "SZT2:p.K2756N:Missense_Mutation",
+            "TENM4:p.R1702H:Missense_Mutation",
+            "TNN:p.V719L:Missense_Mutation",
+            "TRIQK:p.G2D:Missense_Mutation",
+            "TTYH1:p.S402F:Missense_Mutation",
+            "ZCCHC2:p.L902V:Missense_Mutation",
+            "ZNF689:p.R384Q:Missense_Mutation",
+            "ZNF77:p.Q477E:Missense_Mutation"
+          ],
+          "tcga_cancer": "BRCA",
+          "tcga_id": "TCGA-A2-A0CM",
+          "tcga_n_vars": 68
+        }
+      ],
+      "max_jaccard_observed_all_cptac": 0.294118,
+      "max_jaccard_observed_cptac3_locked_external": 0.006231,
+      "method": "Genome-build-invariant (Hugo_Symbol:HGVSp_Short:Variant_Classification) Jaccard >= 0.15 across >= 10 nonsyn/coding variants (handles CPTAC hg38 vs TCGA MC3 hg19; tightened from 0.30 after BTW audit caught CPTAC-2 BRCA 604_T == TCGA-A2-A0CM at Jaccard 0.2941)",
+      "quarantined_action": "Exclude CPTAC-2 BRCA case 604 (604_T / CPT000814) from CPTAC-2 SSL pool; retain single biological patient strictly in TCGA (TCGA-A2-A0CM).",
+      "quarantined_cptac2_duplicates_of_tcga": [
+        "604"
+      ],
+      "tcga_patients_ge10_vars": 9854,
+      "top_pair_all_cptac": {
+        "cptac_cancer": "BRCA",
+        "cptac_case_prefix": "604",
+        "cptac_id": "604_T",
+        "cptac_n_vars": 86,
+        "cptac_phase": "CPTAC-2 (SSL)",
+        "jaccard": 0.294118,
+        "shared_n": 35,
+        "shared_private_tcga_freq1_n": 28,
+        "shared_variants_sample": [
+          "ATP1B3:p.S55*:Nonsense_Mutation",
+          "BICD1:p.Q925Q:Silent",
+          "BMP4:p.C337*:Nonsense_Mutation",
+          "C12orf71:p.E36D:Missense_Mutation",
+          "CARD14:p.V543V:Silent",
+          "CCDC39:p.Q619*:Nonsense_Mutation",
+          "CDC20B:p.L184L:Silent",
+          "CDH11:p.S172Y:Missense_Mutation",
+          "CDKL2:p.Q226*:Nonsense_Mutation",
+          "DENND5A:p.S1085P:Missense_Mutation",
+          "ELL2:p.Q295H:Missense_Mutation",
+          "EXPH5:p.Q1690Q:Silent",
+          "GMPS:p.D158H:Missense_Mutation",
+          "HFM1:p.G133G:Silent",
+          "IRF8:p.V402V:Silent"
+        ],
+        "tcga_cancer": "BRCA",
+        "tcga_id": "TCGA-A2-A0CM",
+        "tcga_n_vars": 68
+      },
+      "top_pair_cptac3_locked_external": {
+        "cptac_cancer": "UCEC",
+        "cptac_case_prefix": "C3N-00328",
+        "cptac_id": "C3N-00328_T",
+        "cptac_n_vars": 6889,
+        "cptac_phase": "CPTAC-3 (locked external)",
+        "jaccard": 0.006231,
+        "shared_n": 82,
+        "shared_private_tcga_freq1_n": 14,
+        "shared_variants_sample": [
+          "AARD:p.A152A:Silent",
+          "ACSM1:p.E437E:Silent",
+          "ACSM4:p.E530D:Missense_Mutation",
+          "ADAMTS1:p.R602*:Nonsense_Mutation",
+          "AMFR:p.F424F:Silent",
+          "ANK3:p.R1176*:Nonsense_Mutation",
+          "ANO10:p.E487*:Nonsense_Mutation",
+          "BBS5:p.R312C:Missense_Mutation",
+          "BCKDHB:p.E264K:Missense_Mutation",
+          "BRWD1:p.R969*:Nonsense_Mutation",
+          "C19orf18:p.S105L:Missense_Mutation",
+          "CCDC50:p.R263Q:Missense_Mutation",
+          "CDKL5:p.L141I:Missense_Mutation",
+          "CHI3L2:p.K350N:Missense_Mutation",
+          "CLIC2:p.F173L:Missense_Mutation"
+        ],
+        "tcga_cancer": "READ",
+        "tcga_id": "TCGA-EI-6917",
+        "tcga_n_vars": 6353
+      },
+      "zero_overlap_cptac3_locked_external_verified": true
     }
   },
   "mandatory_user_staged_archives": {
@@ -86,7 +285,7 @@
       "dataset_url": "https://data.mendeley.com/datasets/yzxtxn4nmd/4",
       "license": "CC BY 4.0",
       "target_dir": "data/staged/scanb_9206",
-      "status": "awaiting_user_staging",
+      "status": "verified",
       "files": [
         {
           "filename": "SCANB.9206.genematrix_noNeg.txt",
@@ -94,7 +293,13 @@
           "sha256": "3ee8c08238adb0dec14f846e7058f83d034235b11a0c158557b0315b20ed6032",
           "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/29d59830-01a6-49aa-82aa-8312ae669863/file_downloaded",
           "required": true,
-          "status": "missing"
+          "status": "verified",
+          "observed": {
+            "path": "data/staged/scanb_9206/SCANB.9206.genematrix_noNeg.txt",
+            "bytes": 2386767034,
+            "sha256": "3ee8c08238adb0dec14f846e7058f83d034235b11a0c158557b0315b20ed6032",
+            "md5": "d15086ef550adff9ac16833bcdeeb07c"
+          }
         },
         {
           "filename": "Supplementary Data Table 1 - 2023-01-13.xlsx",
@@ -102,7 +307,13 @@
           "sha256": "0abfbda15ab0e818788589699ba7e91442c38ce95ab5cfadb567a76953a01a92",
           "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/33d08b30-4685-4814-ab87-606a20c3092b/file_downloaded",
           "required": true,
-          "status": "missing"
+          "status": "verified",
+          "observed": {
+            "path": "data/staged/scanb_9206/Supplementary Data Table 1 - 2023-01-13.xlsx",
+            "bytes": 4745971,
+            "sha256": "0abfbda15ab0e818788589699ba7e91442c38ce95ab5cfadb567a76953a01a92",
+            "md5": "7f9c2e2fe122308c0ffefba6adb066d5"
+          }
         },
         {
           "filename": "README Supplementary Data Table 1 - 2023-01-13.txt",
@@ -110,7 +321,13 @@
           "sha256": "4f7b21a13b647a721ad0eb9525d73198c86410608b60b69de518c1cda441177d",
           "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/36cf1efc-6c05-4f55-b219-ce653e577b9e/file_downloaded",
           "required": true,
-          "status": "missing"
+          "status": "verified",
+          "observed": {
+            "path": "data/staged/scanb_9206/README Supplementary Data Table 1 - 2023-01-13.txt",
+            "bytes": 699,
+            "sha256": "4f7b21a13b647a721ad0eb9525d73198c86410608b60b69de518c1cda441177d",
+            "md5": "5319887286b462c592f6bf5e2ed54608"
+          }
         },
         {
           "filename": "Gene.ID.ann.txt",
@@ -118,7 +335,13 @@
           "sha256": "acd59a0759ef53a009a6defa08119779d4b830fe8ff3f9eb43c2c1c5f66006e4",
           "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/4d4f41c8-efbd-4d3e-abb0-a210701dd634/file_downloaded",
           "required": true,
-          "status": "missing"
+          "status": "verified",
+          "observed": {
+            "path": "data/staged/scanb_9206/Gene.ID.ann.txt",
+            "bytes": 2729214,
+            "sha256": "acd59a0759ef53a009a6defa08119779d4b830fe8ff3f9eb43c2c1c5f66006e4",
+            "md5": "316645726737051db30ec22330406a53"
+          }
         }
       ]
     },
@@ -127,7 +350,7 @@
       "dataset_url": "https://plus.figshare.com/articles/dataset/DepMap_24Q4_Public/27993248/1",
       "license": "CC BY 4.0",
       "target_dir": "data/staged/depmap_24q4",
-      "status": "awaiting_user_staging",
+      "status": "verified",
       "files": [
         {
           "filename": "Model.csv",
@@ -135,7 +358,13 @@
           "md5": "675210d17675f3517b0ce39a3c274f16",
           "url": "https://ndownloader.figshare.com/files/51065297",
           "required": true,
-          "status": "missing"
+          "status": "verified",
+          "observed": {
+            "path": "data/staged/depmap_24q4/Model.csv",
+            "bytes": 645696,
+            "sha256": "b7a0c1385e6cef30132b56aff61f1261d11e3f490490b355c430d32ee0dbdcfa",
+            "md5": "675210d17675f3517b0ce39a3c274f16"
+          }
         },
         {
           "filename": "OmicsExpressionProteinCodingGenesTPMLogp1.csv",
@@ -143,7 +372,13 @@
           "md5": "71794802b750ce77c422dad0720a40af",
           "url": "https://ndownloader.figshare.com/files/51065489",
           "required": true,
-          "status": "missing"
+          "status": "verified",
+          "observed": {
+            "path": "data/staged/depmap_24q4/OmicsExpressionProteinCodingGenesTPMLogp1.csv",
+            "bytes": 506628654,
+            "sha256": "2a71dc94110efcc0221eae821bb93a9f03b54bea16f005818911a09d33383d56",
+            "md5": "71794802b750ce77c422dad0720a40af"
+          }
         },
         {
           "filename": "OmicsSomaticMutations.csv",
@@ -151,7 +386,13 @@
           "md5": "7bdba347a1602fe96d5654a74d6e52f1",
           "url": "https://ndownloader.figshare.com/files/51065732",
           "required": true,
-          "status": "missing"
+          "status": "verified",
+          "observed": {
+            "path": "data/staged/depmap_24q4/OmicsSomaticMutations.csv",
+            "bytes": 338945382,
+            "sha256": "92e86ab6a8457ef99908daf2a2c82d9529320e23cd6c6b7adc128adc1e0f41c8",
+            "md5": "7bdba347a1602fe96d5654a74d6e52f1"
+          }
         },
         {
           "filename": "OmicsCNGene.csv",
@@ -159,7 +400,13 @@
           "md5": "4696565fa74dc805983bc278b4a41802",
           "url": "https://ndownloader.figshare.com/files/51065324",
           "required": true,
-          "status": "missing"
+          "status": "verified",
+          "observed": {
+            "path": "data/staged/depmap_24q4/OmicsCNGene.csv",
+            "bytes": 1394554236,
+            "sha256": "4851d3e939d48837a39a0f01294deb90fa507a85703586a927b77474f999134c",
+            "md5": "4696565fa74dc805983bc278b4a41802"
+          }
         },
         {
           "filename": "PortalOmicsCNGeneLog2.csv",
@@ -167,7 +414,13 @@
           "md5": "e7e07461820e47bfe4871e8cfb848977",
           "url": "https://ndownloader.figshare.com/files/51065765",
           "required": true,
-          "status": "missing"
+          "status": "verified",
+          "observed": {
+            "path": "data/staged/depmap_24q4/PortalOmicsCNGeneLog2.csv",
+            "bytes": 1399915168,
+            "sha256": "f474d8d1fecb0c5e2354cd4c7107e1c7dcb4ddc9096957923859fa3b626b96e5",
+            "md5": "e7e07461820e47bfe4871e8cfb848977"
+          }
         },
         {
           "filename": "CRISPRGeneEffect.csv",
@@ -175,7 +428,13 @@
           "md5": "6edf7ade09b9b34199210b559d4745d3",
           "url": "https://ndownloader.figshare.com/files/51064667",
           "required": true,
-          "status": "missing"
+          "status": "verified",
+          "observed": {
+            "path": "data/staged/depmap_24q4/CRISPRGeneEffect.csv",
+            "bytes": 428678699,
+            "sha256": "3d8f3ec6dbf2db7ff834b79b508622ec0b226f3518003fe96ecf5a4fcf167e3b",
+            "md5": "6edf7ade09b9b34199210b559d4745d3"
+          }
         },
         {
           "filename": "CRISPRInferredCommonEssentials.csv",
@@ -183,7 +442,13 @@
           "md5": "545edef0d377f252db6e5e675201bd77",
           "url": "https://ndownloader.figshare.com/files/51064916",
           "required": true,
-          "status": "missing"
+          "status": "verified",
+          "observed": {
+            "path": "data/staged/depmap_24q4/CRISPRInferredCommonEssentials.csv",
+            "bytes": 20795,
+            "sha256": "0352de5335ae3bf72250dd136d1b0df87a6b72f653df34c2560cce17c0e7d928",
+            "md5": "545edef0d377f252db6e5e675201bd77"
+          }
         },
         {
           "filename": "CRISPRInferredModelGrowthRate.csv",
@@ -191,7 +456,13 @@
           "md5": "0a3ff506d991f3f5f9a308b18c39bf5c",
           "url": "https://ndownloader.figshare.com/files/51065027",
           "required": true,
-          "status": "missing"
+          "status": "verified",
+          "observed": {
+            "path": "data/staged/depmap_24q4/CRISPRInferredModelGrowthRate.csv",
+            "bytes": 41408,
+            "sha256": "e47ccea8f90be1c323c120a6ebfb4ea202beec1c413fbed4a9487b0f4003ea9c",
+            "md5": "0a3ff506d991f3f5f9a308b18c39bf5c"
+          }
         }
       ]
     }
@@ -724,73 +995,184 @@
             "bytes": 645696,
             "filename": "Model.csv",
             "md5": "675210d17675f3517b0ce39a3c274f16",
+            "observed": {
+              "bytes": 645696,
+              "md5": "675210d17675f3517b0ce39a3c274f16",
+              "path": "data/staged/depmap_24q4/Model.csv",
+              "sha256": "b7a0c1385e6cef30132b56aff61f1261d11e3f490490b355c430d32ee0dbdcfa"
+            },
             "required": true,
-            "status": "missing",
+            "status": "verified",
             "url": "https://ndownloader.figshare.com/files/51065297"
           },
           {
             "bytes": 506628654,
             "filename": "OmicsExpressionProteinCodingGenesTPMLogp1.csv",
             "md5": "71794802b750ce77c422dad0720a40af",
+            "observed": {
+              "bytes": 506628654,
+              "md5": "71794802b750ce77c422dad0720a40af",
+              "path": "data/staged/depmap_24q4/OmicsExpressionProteinCodingGenesTPMLogp1.csv",
+              "sha256": "2a71dc94110efcc0221eae821bb93a9f03b54bea16f005818911a09d33383d56"
+            },
             "required": true,
-            "status": "missing",
+            "status": "verified",
             "url": "https://ndownloader.figshare.com/files/51065489"
           },
           {
             "bytes": 338945382,
             "filename": "OmicsSomaticMutations.csv",
             "md5": "7bdba347a1602fe96d5654a74d6e52f1",
+            "observed": {
+              "bytes": 338945382,
+              "md5": "7bdba347a1602fe96d5654a74d6e52f1",
+              "path": "data/staged/depmap_24q4/OmicsSomaticMutations.csv",
+              "sha256": "92e86ab6a8457ef99908daf2a2c82d9529320e23cd6c6b7adc128adc1e0f41c8"
+            },
             "required": true,
-            "status": "missing",
+            "status": "verified",
             "url": "https://ndownloader.figshare.com/files/51065732"
           },
           {
             "bytes": 1394554236,
             "filename": "OmicsCNGene.csv",
             "md5": "4696565fa74dc805983bc278b4a41802",
+            "observed": {
+              "bytes": 1394554236,
+              "md5": "4696565fa74dc805983bc278b4a41802",
+              "path": "data/staged/depmap_24q4/OmicsCNGene.csv",
+              "sha256": "4851d3e939d48837a39a0f01294deb90fa507a85703586a927b77474f999134c"
+            },
             "required": true,
-            "status": "missing",
+            "status": "verified",
             "url": "https://ndownloader.figshare.com/files/51065324"
           },
           {
             "bytes": 1399915168,
             "filename": "PortalOmicsCNGeneLog2.csv",
             "md5": "e7e07461820e47bfe4871e8cfb848977",
+            "observed": {
+              "bytes": 1399915168,
+              "md5": "e7e07461820e47bfe4871e8cfb848977",
+              "path": "data/staged/depmap_24q4/PortalOmicsCNGeneLog2.csv",
+              "sha256": "f474d8d1fecb0c5e2354cd4c7107e1c7dcb4ddc9096957923859fa3b626b96e5"
+            },
             "required": true,
-            "status": "missing",
+            "status": "verified",
             "url": "https://ndownloader.figshare.com/files/51065765"
           },
           {
             "bytes": 428678699,
             "filename": "CRISPRGeneEffect.csv",
             "md5": "6edf7ade09b9b34199210b559d4745d3",
+            "observed": {
+              "bytes": 428678699,
+              "md5": "6edf7ade09b9b34199210b559d4745d3",
+              "path": "data/staged/depmap_24q4/CRISPRGeneEffect.csv",
+              "sha256": "3d8f3ec6dbf2db7ff834b79b508622ec0b226f3518003fe96ecf5a4fcf167e3b"
+            },
             "required": true,
-            "status": "missing",
+            "status": "verified",
             "url": "https://ndownloader.figshare.com/files/51064667"
           },
           {
             "bytes": 20795,
             "filename": "CRISPRInferredCommonEssentials.csv",
             "md5": "545edef0d377f252db6e5e675201bd77",
+            "observed": {
+              "bytes": 20795,
+              "md5": "545edef0d377f252db6e5e675201bd77",
+              "path": "data/staged/depmap_24q4/CRISPRInferredCommonEssentials.csv",
+              "sha256": "0352de5335ae3bf72250dd136d1b0df87a6b72f653df34c2560cce17c0e7d928"
+            },
             "required": true,
-            "status": "missing",
+            "status": "verified",
             "url": "https://ndownloader.figshare.com/files/51064916"
           },
           {
             "bytes": 41408,
             "filename": "CRISPRInferredModelGrowthRate.csv",
             "md5": "0a3ff506d991f3f5f9a308b18c39bf5c",
+            "observed": {
+              "bytes": 41408,
+              "md5": "0a3ff506d991f3f5f9a308b18c39bf5c",
+              "path": "data/staged/depmap_24q4/CRISPRInferredModelGrowthRate.csv",
+              "sha256": "e47ccea8f90be1c323c120a6ebfb4ea202beec1c413fbed4a9487b0f4003ea9c"
+            },
             "required": true,
-            "status": "missing",
+            "status": "verified",
             "url": "https://ndownloader.figshare.com/files/51065027"
           }
         ],
         "license": "CC BY 4.0",
-        "status": "awaiting_user_staging",
+        "status": "verified",
         "target_dir": "data/staged/depmap_24q4"
       },
       "w_v1_7_metmap_depmap_overlaps": {
-        "status": "awaiting_user_staging"
+        "depmap_24q4_q3c_cohort_counts": {
+          "cn_log2_total_lines": 1929,
+          "crispr_total_lines": 1178,
+          "crispr_with_rna": 1103,
+          "crispr_with_rna_and_cn_log2": 1103,
+          "crispr_with_rna_cn_log2_and_growth_rate": 1103,
+          "growth_rate_non_null_total_lines": 1178,
+          "model_csv_total_lines": 2105,
+          "rna_total_lines": 1673,
+          "wes_total_lines": 1929
+        },
+        "matrix_feature_counts": {
+          "cn_log2_genes": 38590,
+          "cn_raw_genes": 38590,
+          "common_essentials_columns": [
+            "Essentials"
+          ],
+          "common_essentials_rows": 1523,
+          "crispr_genes": 17916,
+          "growth_rate_columns": [
+            "ModelID",
+            "Achilles-Avana-2D",
+            "Achilles-Humagne-CD-2D",
+            "Achilles-KY-2D"
+          ],
+          "rna_protein_coding_genes": 19193
+        },
+        "metmap500_all_488": {
+          "all_rna_wes_cn_non_null": 483,
+          "cn_log2_non_null": 486,
+          "cn_raw_non_null": 486,
+          "crispr_non_null": 409,
+          "growth_rate_non_null": 409,
+          "gygi_proteomics": 251,
+          "model_csv": 486,
+          "n_lines": 488,
+          "rna_non_null": 483,
+          "wes_mutations": 486
+        },
+        "metmap500_primary_origin_300": {
+          "all_rna_wes_cn_non_null": 298,
+          "cn_log2_non_null": 299,
+          "cn_raw_non_null": 299,
+          "crispr_non_null": 250,
+          "growth_rate_non_null": 250,
+          "gygi_proteomics": 150,
+          "model_csv": 299,
+          "n_lines": 300,
+          "rna_non_null": 298,
+          "wes_mutations": 299
+        },
+        "metmap500_pure_primary_264": {
+          "all_rna_wes_cn_non_null": 262,
+          "cn_log2_non_null": 263,
+          "cn_raw_non_null": 263,
+          "crispr_non_null": 220,
+          "growth_rate_non_null": 220,
+          "gygi_proteomics": 131,
+          "model_csv": 263,
+          "n_lines": 264,
+          "rna_non_null": 262,
+          "wes_mutations": 263
+        },
+        "status": "verified"
       }
     },
     "tier1": {
@@ -960,14 +1342,44 @@
         "drfi_competing_deaths": 574,
         "drfi_dm_events": 379,
         "drfi_valid_n": 5034,
-        "errata_diff_2021_vs_2023": null,
+        "errata_diff_2021_vs_2023": {
+          "changed_cell_counts_by_column": {},
+          "cols_added_2023": [],
+          "cols_removed_2023": [],
+          "common_gex_assay_keys": 9206,
+          "counts_2023": {
+            "drfi_competing_deaths": 574,
+            "drfi_dm_events": 379,
+            "drfi_valid_n": 5034,
+            "followup_cohort_unique_primary": 6660,
+            "treatgroup_none_drfi_n": 524,
+            "treatgroup_none_followup_n": 700
+          },
+          "genematrix_audit": {
+            "gene_id_ann_columns": [
+              "Gene.ID",
+              "Gene.Name",
+              "HGNC",
+              "EntrezGene",
+              "RefSeq",
+              "transcript_id"
+            ],
+            "gene_id_ann_rows": 19675,
+            "header_tokens": 9207,
+            "matched_gex_assay_ids": 9206,
+            "n_gene_rows": 19675
+          },
+          "readme_2023": "# 2023-01-13 new version of Supplementary Data Table 1\n\nAdding a new version of Supplementary Data Table after finding an error that affect variables ProsignaFT.Subtype and ProsignaFT.ROR in the ABiM.100 sheet.\n\nThe error is present in 'Supplementary Data Table 1 - 2021-12-17.xlsx'. In sheet ABiM.100 the variables ProsignaFT.Subtype and ProsignaFT.ROR hold duplicated values from variables ProsignaFFPE.Subtype and ProsignaFFPE.ROR respectively.\n\nThe data duplication error has been corrected in 'Supplementary Data Table 1 - 2023-01-13.xlsx'.\n\nThe error occurred in preparing the original supplemental data table. The error is not in the source data used for analysis in the manuscript.",
+          "rows_2021": 9206,
+          "rows_2023": 9206
+        },
         "followup_cohort_unique_primary": 6660,
         "raw_rows": 9206,
         "splits_file": {
-          "bytes": 90678,
-          "md5": "f5ff94b5b86460e4d145d842a08a97ff",
+          "bytes": 90732,
+          "md5": "8321e810b52b66040227edf9b8811fb9",
           "path": "data/splits/scanb_splits.json",
-          "sha256": "8c225e5ca6b4cbdef0e80abe6f537e96790652b4aa34b1f58295f43238e480a5"
+          "sha256": "caf96a5bd63a4ab9c9d021d87ca1aab8beaa33bae8b64d97cc45c781a890d0ab"
         },
         "staged_mendeley_v4": {
           "dataset_doi": "10.17632/yzxtxn4nmd.4",
@@ -976,38 +1388,62 @@
             {
               "bytes": 2386767034,
               "filename": "SCANB.9206.genematrix_noNeg.txt",
+              "observed": {
+                "bytes": 2386767034,
+                "md5": "d15086ef550adff9ac16833bcdeeb07c",
+                "path": "data/staged/scanb_9206/SCANB.9206.genematrix_noNeg.txt",
+                "sha256": "3ee8c08238adb0dec14f846e7058f83d034235b11a0c158557b0315b20ed6032"
+              },
               "required": true,
               "sha256": "3ee8c08238adb0dec14f846e7058f83d034235b11a0c158557b0315b20ed6032",
-              "status": "missing",
+              "status": "verified",
               "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/29d59830-01a6-49aa-82aa-8312ae669863/file_downloaded"
             },
             {
               "bytes": 4745971,
               "filename": "Supplementary Data Table 1 - 2023-01-13.xlsx",
+              "observed": {
+                "bytes": 4745971,
+                "md5": "7f9c2e2fe122308c0ffefba6adb066d5",
+                "path": "data/staged/scanb_9206/Supplementary Data Table 1 - 2023-01-13.xlsx",
+                "sha256": "0abfbda15ab0e818788589699ba7e91442c38ce95ab5cfadb567a76953a01a92"
+              },
               "required": true,
               "sha256": "0abfbda15ab0e818788589699ba7e91442c38ce95ab5cfadb567a76953a01a92",
-              "status": "missing",
+              "status": "verified",
               "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/33d08b30-4685-4814-ab87-606a20c3092b/file_downloaded"
             },
             {
               "bytes": 699,
               "filename": "README Supplementary Data Table 1 - 2023-01-13.txt",
+              "observed": {
+                "bytes": 699,
+                "md5": "5319887286b462c592f6bf5e2ed54608",
+                "path": "data/staged/scanb_9206/README Supplementary Data Table 1 - 2023-01-13.txt",
+                "sha256": "4f7b21a13b647a721ad0eb9525d73198c86410608b60b69de518c1cda441177d"
+              },
               "required": true,
               "sha256": "4f7b21a13b647a721ad0eb9525d73198c86410608b60b69de518c1cda441177d",
-              "status": "missing",
+              "status": "verified",
               "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/36cf1efc-6c05-4f55-b219-ce653e577b9e/file_downloaded"
             },
             {
               "bytes": 2729214,
               "filename": "Gene.ID.ann.txt",
+              "observed": {
+                "bytes": 2729214,
+                "md5": "316645726737051db30ec22330406a53",
+                "path": "data/staged/scanb_9206/Gene.ID.ann.txt",
+                "sha256": "acd59a0759ef53a009a6defa08119779d4b830fe8ff3f9eb43c2c1c5f66006e4"
+              },
               "required": true,
               "sha256": "acd59a0759ef53a009a6defa08119779d4b830fe8ff3f9eb43c2c1c5f66006e4",
-              "status": "missing",
+              "status": "verified",
               "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/4d4f41c8-efbd-4d3e-abb0-a210701dd634/file_downloaded"
             }
           ],
           "license": "CC BY 4.0",
-          "status": "awaiting_user_staging",
+          "status": "verified",
           "target_dir": "data/staged/scanb_9206"
         },
         "treatgroup_none_drfi_n": 524,
@@ -1440,11 +1876,127 @@
         ],
         "step4_maf_jaccard_audit": {
           "cptac_tumors_ge10_vars": 1054,
-          "flagged_pairs_ge_0_30": [],
-          "max_jaccard_observed": 0.2941,
-          "method": "Genome-build-invariant (Hugo_Symbol:HGVSp_Short:Variant_Classification) Jaccard >= 0.30 across >= 10 nonsyn variants (handles CPTAC hg38 vs TCGA MC3 hg19)",
+          "flagged_pairs_ge_0_15": [
+            {
+              "cptac_cancer": "BRCA",
+              "cptac_case_prefix": "604",
+              "cptac_id": "604_T",
+              "cptac_n_vars": 86,
+              "cptac_phase": "CPTAC-2 (SSL)",
+              "jaccard": 0.294118,
+              "shared_n": 35,
+              "shared_private_tcga_freq1_n": 28,
+              "shared_variants": [
+                "ATP1B3:p.S55*:Nonsense_Mutation",
+                "BICD1:p.Q925Q:Silent",
+                "BMP4:p.C337*:Nonsense_Mutation",
+                "C12orf71:p.E36D:Missense_Mutation",
+                "CARD14:p.V543V:Silent",
+                "CCDC39:p.Q619*:Nonsense_Mutation",
+                "CDC20B:p.L184L:Silent",
+                "CDH11:p.S172Y:Missense_Mutation",
+                "CDKL2:p.Q226*:Nonsense_Mutation",
+                "DENND5A:p.S1085P:Missense_Mutation",
+                "ELL2:p.Q295H:Missense_Mutation",
+                "EXPH5:p.Q1690Q:Silent",
+                "GMPS:p.D158H:Missense_Mutation",
+                "HFM1:p.G133G:Silent",
+                "IRF8:p.V402V:Silent",
+                "KMO:p.L453F:Missense_Mutation",
+                "MAGEC1:p.P38S:Missense_Mutation",
+                "OR4C12:p.V199V:Silent",
+                "PLEKHF1:p.I54M:Missense_Mutation",
+                "PLEKHF1:p.I67M:Missense_Mutation",
+                "PPP1R9A:p.K703K:Silent",
+                "PRSS35:p.D329N:Missense_Mutation",
+                "SLC28A3:p.M301I:Missense_Mutation",
+                "SLTM:p.E169D:Missense_Mutation",
+                "SMNDC1:p.T103T:Silent",
+                "SPTA1:p.K2154N:Missense_Mutation",
+                "SYDE1:p.I468M:Missense_Mutation",
+                "SZT2:p.K2756N:Missense_Mutation",
+                "TENM4:p.R1702H:Missense_Mutation",
+                "TNN:p.V719L:Missense_Mutation",
+                "TRIQK:p.G2D:Missense_Mutation",
+                "TTYH1:p.S402F:Missense_Mutation",
+                "ZCCHC2:p.L902V:Missense_Mutation",
+                "ZNF689:p.R384Q:Missense_Mutation",
+                "ZNF77:p.Q477E:Missense_Mutation"
+              ],
+              "tcga_cancer": "BRCA",
+              "tcga_id": "TCGA-A2-A0CM",
+              "tcga_n_vars": 68
+            }
+          ],
+          "max_jaccard_observed_all_cptac": 0.294118,
+          "max_jaccard_observed_cptac3_locked_external": 0.006231,
+          "method": "Genome-build-invariant (Hugo_Symbol:HGVSp_Short:Variant_Classification) Jaccard >= 0.15 across >= 10 nonsyn/coding variants (handles CPTAC hg38 vs TCGA MC3 hg19; tightened from 0.30 after BTW audit caught CPTAC-2 BRCA 604_T == TCGA-A2-A0CM at Jaccard 0.2941)",
+          "quarantined_action": "Exclude CPTAC-2 BRCA case 604 (604_T / CPT000814) from CPTAC-2 SSL pool; retain single biological patient strictly in TCGA (TCGA-A2-A0CM).",
+          "quarantined_cptac2_duplicates_of_tcga": [
+            "604"
+          ],
           "tcga_patients_ge10_vars": 9854,
-          "zero_overlap_verified": true
+          "top_pair_all_cptac": {
+            "cptac_cancer": "BRCA",
+            "cptac_case_prefix": "604",
+            "cptac_id": "604_T",
+            "cptac_n_vars": 86,
+            "cptac_phase": "CPTAC-2 (SSL)",
+            "jaccard": 0.294118,
+            "shared_n": 35,
+            "shared_private_tcga_freq1_n": 28,
+            "shared_variants_sample": [
+              "ATP1B3:p.S55*:Nonsense_Mutation",
+              "BICD1:p.Q925Q:Silent",
+              "BMP4:p.C337*:Nonsense_Mutation",
+              "C12orf71:p.E36D:Missense_Mutation",
+              "CARD14:p.V543V:Silent",
+              "CCDC39:p.Q619*:Nonsense_Mutation",
+              "CDC20B:p.L184L:Silent",
+              "CDH11:p.S172Y:Missense_Mutation",
+              "CDKL2:p.Q226*:Nonsense_Mutation",
+              "DENND5A:p.S1085P:Missense_Mutation",
+              "ELL2:p.Q295H:Missense_Mutation",
+              "EXPH5:p.Q1690Q:Silent",
+              "GMPS:p.D158H:Missense_Mutation",
+              "HFM1:p.G133G:Silent",
+              "IRF8:p.V402V:Silent"
+            ],
+            "tcga_cancer": "BRCA",
+            "tcga_id": "TCGA-A2-A0CM",
+            "tcga_n_vars": 68
+          },
+          "top_pair_cptac3_locked_external": {
+            "cptac_cancer": "UCEC",
+            "cptac_case_prefix": "C3N-00328",
+            "cptac_id": "C3N-00328_T",
+            "cptac_n_vars": 6889,
+            "cptac_phase": "CPTAC-3 (locked external)",
+            "jaccard": 0.006231,
+            "shared_n": 82,
+            "shared_private_tcga_freq1_n": 14,
+            "shared_variants_sample": [
+              "AARD:p.A152A:Silent",
+              "ACSM1:p.E437E:Silent",
+              "ACSM4:p.E530D:Missense_Mutation",
+              "ADAMTS1:p.R602*:Nonsense_Mutation",
+              "AMFR:p.F424F:Silent",
+              "ANK3:p.R1176*:Nonsense_Mutation",
+              "ANO10:p.E487*:Nonsense_Mutation",
+              "BBS5:p.R312C:Missense_Mutation",
+              "BCKDHB:p.E264K:Missense_Mutation",
+              "BRWD1:p.R969*:Nonsense_Mutation",
+              "C19orf18:p.S105L:Missense_Mutation",
+              "CCDC50:p.R263Q:Missense_Mutation",
+              "CDKL5:p.L141I:Missense_Mutation",
+              "CHI3L2:p.K350N:Missense_Mutation",
+              "CLIC2:p.F173L:Missense_Mutation"
+            ],
+            "tcga_cancer": "READ",
+            "tcga_id": "TCGA-EI-6917",
+            "tcga_n_vars": 6353
+          },
+          "zero_overlap_cptac3_locked_external_verified": true
         }
       },
       "files": {

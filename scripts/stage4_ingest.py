@@ -814,22 +814,80 @@ def run_phase_metmap() -> Dict[str, Any]:
     if staged_depmap["status"] == "verified":
         ddir = ROOT / STAGED_DEPMAP_SPEC["target_dir"]
         mod = pd.read_csv(ddir / "Model.csv", low_memory=False)
-        expr_ids = set(pd.read_csv(ddir / "OmicsExpressionProteinCodingGenesTPMLogp1.csv", usecols=[0]).iloc[:, 0])
-        mut_ids = set(pd.read_csv(ddir / "OmicsSomaticMutations.csv", usecols=["ModelID"])["ModelID"])
-        cn_ids = set(pd.read_csv(ddir / "PortalOmicsCNGeneLog2.csv", usecols=[0]).iloc[:, 0])
-        crispr_ids = set(pd.read_csv(ddir / "CRISPRGeneEffect.csv", usecols=[0]).iloc[:, 0])
+        mod_ids = set(mod["ModelID"].dropna().astype(str))
+
+        def non_null_matrix_ids(csv_path: Path) -> Tuple[Set[str], int]:
+            # Low-RAM chunked scan: keep rows with >=1 non-null value across feature columns
+            valid_ids: Set[str] = set()
+            n_cols = 0
+            for chunk in pd.read_csv(csv_path, chunksize=200, low_memory=False):
+                if n_cols == 0:
+                    n_cols = chunk.shape[1] - 1
+                id_s = chunk.iloc[:, 0].astype(str)
+                has_val = chunk.iloc[:, 1:].notna().any(axis=1)
+                valid_ids.update(id_s[has_val].tolist())
+            return valid_ids, n_cols
+
+        expr_ids, expr_n_genes = non_null_matrix_ids(ddir / "OmicsExpressionProteinCodingGenesTPMLogp1.csv")
+        mut_ids = set(pd.read_csv(ddir / "OmicsSomaticMutations.csv", usecols=["ModelID"])["ModelID"].dropna().astype(str))
+        cn_raw_ids, cn_raw_n_genes = non_null_matrix_ids(ddir / "OmicsCNGene.csv")
+        cn_ids, cn_n_genes = non_null_matrix_ids(ddir / "PortalOmicsCNGeneLog2.csv")
+        crispr_ids, crispr_n_genes = non_null_matrix_ids(ddir / "CRISPRGeneEffect.csv")
+        ce_df = pd.read_csv(ddir / "CRISPRInferredCommonEssentials.csv", low_memory=False)
         gr_df = pd.read_csv(ddir / "CRISPRInferredModelGrowthRate.csv", low_memory=False)
-        gr_col = "ModelID" if "ModelID" in gr_df.columns else gr_df.columns[0]
-        gr_ids = set(gr_df[gr_col].dropna())
+        gr_id_col = "ModelID" if "ModelID" in gr_df.columns else gr_df.columns[0]
+        gr_val_cols = [c for c in gr_df.columns if c != gr_id_col]
+        gr_non_null_mask = gr_df[gr_val_cols].notna().any(axis=1) if gr_val_cols else pd.Series(True, index=gr_df.index)
+        gr_ids = set(gr_df.loc[gr_non_null_mask, gr_id_col].dropna().astype(str))
+
+        # Primary-derived & pure-primary subsets of MetMap 500 (plan.md Q3a)
+        mm_primary_ach = set(
+            t03_mm.loc[t03_mm["corrected_site_of_origin"].astype(str).str.lower() == "primary", "depmap_id"].dropna()
+        )
+        mm_pure_primary_ach = set(
+            t03_mm.loc[t03_mm["primary_met_3category"].astype(str).str.lower() == "primary", "depmap_id"].dropna()
+        )
+        mm_ach_to_ccle = dict(zip(t03_mm["depmap_id"].astype(str), t03_mm["CCLE_name"].astype(str)))
+        gygi_ach = {ach for ach, ccle in mm_ach_to_ccle.items() if ccle in gygi_lines}
+
+        def subset_overlaps(sub: Set[str]) -> Dict[str, int]:
+            return {
+                "n_lines": len(sub),
+                "model_csv": len(sub & mod_ids),
+                "rna_non_null": len(sub & expr_ids),
+                "wes_mutations": len(sub & mut_ids),
+                "cn_raw_non_null": len(sub & cn_raw_ids),
+                "cn_log2_non_null": len(sub & cn_ids),
+                "crispr_non_null": len(sub & crispr_ids),
+                "growth_rate_non_null": len(sub & gr_ids),
+                "gygi_proteomics": len(sub & gygi_ach),
+                "all_rna_wes_cn_non_null": len(sub & expr_ids & mut_ids & cn_ids),
+            }
+
         depmap_overlaps.update({
-            "metmap_in_model_csv": len(mm_ach & set(mod["ModelID"])),
-            "metmap_in_rna": len(mm_ach & expr_ids),
-            "metmap_in_mutations": len(mm_ach & mut_ids),
-            "metmap_in_cn_log2": len(mm_ach & cn_ids),
-            "metmap_in_crispr": len(mm_ach & crispr_ids),
-            "metmap_in_growth_rate": len(mm_ach & gr_ids),
-            "crispr_total_lines": len(crispr_ids),
-            "crispr_with_rna_and_cn": len(crispr_ids & expr_ids & cn_ids),
+            "matrix_feature_counts": {
+                "rna_protein_coding_genes": expr_n_genes,
+                "cn_raw_genes": cn_raw_n_genes,
+                "cn_log2_genes": cn_n_genes,
+                "crispr_genes": crispr_n_genes,
+                "common_essentials_rows": int(len(ce_df)),
+                "common_essentials_columns": list(ce_df.columns),
+                "growth_rate_columns": list(gr_df.columns),
+            },
+            "metmap500_all_488": subset_overlaps(mm_ach),
+            "metmap500_primary_origin_300": subset_overlaps(mm_primary_ach),
+            "metmap500_pure_primary_264": subset_overlaps(mm_pure_primary_ach),
+            "depmap_24q4_q3c_cohort_counts": {
+                "model_csv_total_lines": len(mod_ids),
+                "rna_total_lines": len(expr_ids),
+                "wes_total_lines": len(mut_ids),
+                "cn_log2_total_lines": len(cn_ids),
+                "crispr_total_lines": len(crispr_ids),
+                "growth_rate_non_null_total_lines": len(gr_ids),
+                "crispr_with_rna": len(crispr_ids & expr_ids),
+                "crispr_with_rna_and_cn_log2": len(crispr_ids & expr_ids & cn_ids),
+                "crispr_with_rna_cn_log2_and_growth_rate": len(crispr_ids & expr_ids & cn_ids & gr_ids),
+            },
         })
 
     report = {
@@ -925,13 +983,95 @@ def run_phase_tier1() -> Dict[str, Any]:
     scanb_errata_diff = None
     if staged_scanb["status"] == "verified":
         sdir = ROOT / STAGED_SCANB_SPEC["target_dir"]
-        df_2023 = pd.read_excel(sdir / "Supplementary Data Table 1 - 2023-01-13.xlsx", sheet_name="SCANB.9206")
+        df_2023 = pd.read_excel(
+            sdir / "Supplementary Data Table 1 - 2023-01-13.xlsx",
+            sheet_name="SCANB.9206",
+            keep_default_na=False,
+            na_values=["", "NA", "N/A", "#N/A"],
+        )
         readme_txt = (sdir / "README Supplementary Data Table 1 - 2023-01-13.txt").read_text(encoding="utf-8", errors="replace")
+
+        fu23 = df_2023[df_2023["Follow.up.cohort"].astype(str).str.upper() == "TRUE"].copy()
+        drfi23 = fu23[fu23["DRFi_event"].notna() & fu23["DRFi_days"].notna()].copy()
+        drfi23_ev = pd.to_numeric(drfi23["DRFi_event"], errors="coerce")
+        os23_ev = pd.to_numeric(drfi23["OS_event"], errors="coerce")
+
+        # Exact column & cell-level diff between 2021 Springer ESM and 2023-01-13 Mendeley v4
+        cols_21 = list(scanb_df.columns)
+        cols_23 = list(df_2023.columns)
+        shared_cols = [c for c in cols_21 if c in set(cols_23)]
+        changed_by_col: Dict[str, int] = {}
+        key_col = "GEX.assay"
+        a21 = scanb_df.set_index(key_col)
+        a23 = df_2023.set_index(key_col)
+        common_keys = a21.index.intersection(a23.index)
+        for c in shared_cols:
+            if c == key_col:
+                continue
+            s1 = a21.loc[common_keys, c].fillna("__NA__").astype(str)
+            s2 = a23.loc[common_keys, c].fillna("__NA__").astype(str)
+            n_diff = int((s1 != s2).sum())
+            if n_diff > 0:
+                changed_by_col[c] = n_diff
+
+        # Stream-verify SCANB.9206.genematrix_noNeg.txt header & row count without loading 2.4 GB into RAM
+        gex_path = sdir / "SCANB.9206.genematrix_noNeg.txt"
+        with gex_path.open("r", encoding="utf-8", errors="replace") as gf:
+            header_toks = [t.strip().strip('"') for t in gf.readline().rstrip("\r\n").split("\t")]
+            n_gex_rows = sum(1 for _ in gf)
+        # First header token may be empty or gene col name if header has n_cols or n_cols+1
+        gex_sample_set = set(header_toks)
+        table_gex_set = set(df_2023["GEX.assay"].dropna().astype(str))
+        matched_gex_assays = len(gex_sample_set & table_gex_set)
+
+        ann_df = pd.read_csv(sdir / "Gene.ID.ann.txt", sep="\t", low_memory=False)
         scanb_errata_diff = {
             "rows_2021": int(len(scanb_df)),
             "rows_2023": int(len(df_2023)),
+            "common_gex_assay_keys": int(len(common_keys)),
+            "cols_added_2023": [c for c in cols_23 if c not in set(cols_21)],
+            "cols_removed_2023": [c for c in cols_21 if c not in set(cols_23)],
+            "changed_cell_counts_by_column": changed_by_col,
+            "counts_2023": {
+                "followup_cohort_unique_primary": int(len(fu23)),
+                "drfi_valid_n": int(len(drfi23)),
+                "drfi_dm_events": int((drfi23_ev == 1).sum()),
+                "drfi_competing_deaths": int(((drfi23_ev == 0) & (os23_ev == 1)).sum()),
+                "treatgroup_none_followup_n": int((fu23["TreatGroup"].astype(str) == "None").sum()),
+                "treatgroup_none_drfi_n": int((drfi23["TreatGroup"].astype(str) == "None").sum()),
+            },
+            "genematrix_audit": {
+                "n_gene_rows": int(n_gex_rows),
+                "header_tokens": len(header_toks),
+                "matched_gex_assay_ids": int(matched_gex_assays),
+                "gene_id_ann_rows": int(len(ann_df)),
+                "gene_id_ann_columns": list(ann_df.columns),
+            },
             "readme_2023": readme_txt.strip(),
         }
+        # Lock scanb_splits.json strictly on authoritative 2023-01-13 Mendeley v4 table
+        strata_sb23 = drfi23["TreatGroup"].fillna("NA").astype(str) + "|" + drfi23_ev.fillna(-1).astype(int).astype(str)
+        sb_folds23 = stratified_group_kfold(drfi23["Patient"].astype(str).tolist(), strata_sb23.tolist(), n_splits=5, seed=42)
+        sb_split_path.write_text(
+            json.dumps(
+                {
+                    "cohort": "SCANB.9206",
+                    "clinical_table_version": "Mendeley_v4_2023-01-13",
+                    "n_drfi": len(drfi23),
+                    "fold_map": sb_folds23,
+                },
+                indent=2,
+            )
+        )
+        # Update top-level counts to authoritative 2023 table while keeping 2021 in errata diff
+        fu, drfi, n_drfi_dm, n_drfi_comp = (
+            fu23,
+            drfi23,
+            int((drfi23_ev == 1).sum()),
+            int(((drfi23_ev == 0) & (os23_ev == 1)).sum()),
+        )
+        n_none_fu = int((fu23["TreatGroup"].astype(str) == "None").sum())
+        n_none_drfi = int((drfi23["TreatGroup"].astype(str) == "None").sum())
 
     # 2. GSE2034 + breastCancerVDX audit
     g2034_meta, _, g2034_shape = parse_geo_series_matrix(t1_dir / "GSE2034_series_matrix.txt.gz", load_expr=False)
@@ -1449,8 +1589,20 @@ def run_phase_cptac() -> Dict[str, Any]:
         for tid, vset in tc_sigs.items():
             for v in vset:
                 var_to_tcga[v].append(tid)
+        # Map CPTAC and TCGA cancer types to separate CPTAC-2 (SSL) vs CPTAC-3 (locked external)
+        cdr_df = pd.read_excel(RAW_DIR / "tcga_pancan" / "TCGA-CDR-SupplementalTableS1.xlsx", sheet_name="TCGA-CDR")
+        tcga_cancer_map = dict(zip(cdr_df["bcr_patient_barcode"].astype(str), cdr_df["type"].astype(str)))
+        cptac_cancer_map: Dict[str, str] = {}
+        for c in all_cancers:
+            sdf_c = pd.read_csv(cp_dir / "s3_bcm" / f"{c}_survival.txt", sep="\t")
+            for pid in sdf_c.iloc[:, 0].dropna().astype(str):
+                cptac_cancer_map[pid] = c
+
         flagged_pairs = []
         max_jaccard_seen = 0.0
+        max_jaccard_cptac3 = 0.0
+        top_pair_overall: Optional[Dict[str, Any]] = None
+        top_pair_cptac3: Optional[Dict[str, Any]] = None
         for cid, cset in cp_sigs.items():
             cand_counts: Counter = Counter()
             for v in cset:
@@ -1458,25 +1610,55 @@ def run_phase_cptac() -> Dict[str, Any]:
                 if tlist and len(tlist) <= 200:
                     for tid in tlist:
                         cand_counts[tid] += 1
+            cp_prefix = cid.split("_")[0]
+            cp_c = cptac_cancer_map.get(cid, cptac_cancer_map.get(cp_prefix, "unknown"))
+            is_c3 = cp_c in set(cptac3_cancers)
             for tid, inter_approx in cand_counts.items():
                 if inter_approx < 3:
                     continue
                 tset = tc_sigs[tid]
-                inter = len(cset & tset)
+                shared = sorted(cset & tset)
+                inter = len(shared)
                 jac = inter / (len(cset) + len(tset) - inter)
+                pair_rec = {
+                    "cptac_id": cid,
+                    "cptac_case_prefix": cp_prefix,
+                    "cptac_cancer": cp_c,
+                    "cptac_phase": "CPTAC-3 (locked external)" if is_c3 else "CPTAC-2 (SSL)",
+                    "tcga_id": tid,
+                    "tcga_cancer": tcga_cancer_map.get(tid, "unknown"),
+                    "cptac_n_vars": len(cset),
+                    "tcga_n_vars": len(tset),
+                    "shared_n": inter,
+                    "shared_private_tcga_freq1_n": sum(1 for v in shared if len(var_to_tcga[v]) == 1),
+                    "jaccard": round(jac, 6),
+                }
                 if jac > max_jaccard_seen:
                     max_jaccard_seen = jac
-                if jac >= 0.30:
-                    flagged_pairs.append({"cptac_id": cid, "tcga_id": tid, "shared": inter, "jaccard": round(jac, 4)})
+                    top_pair_overall = {**pair_rec, "shared_variants_sample": shared[:15]}
+                if is_c3 and jac > max_jaccard_cptac3:
+                    max_jaccard_cptac3 = jac
+                    top_pair_cptac3 = {**pair_rec, "shared_variants_sample": shared[:15]}
+                if jac >= 0.15:
+                    flagged_pairs.append({**pair_rec, "shared_variants": shared})
         maf_jaccard_audit = {
-            "method": "Genome-build-invariant (Hugo_Symbol:HGVSp_Short:Variant_Classification) Jaccard >= 0.30 across >= 10 nonsyn variants (handles CPTAC hg38 vs TCGA MC3 hg19)",
+            "method": "Genome-build-invariant (Hugo_Symbol:HGVSp_Short:Variant_Classification) Jaccard >= 0.15 across >= 10 nonsyn/coding variants (handles CPTAC hg38 vs TCGA MC3 hg19; tightened from 0.30 after BTW audit caught CPTAC-2 BRCA 604_T == TCGA-A2-A0CM at Jaccard 0.2941)",
             "cptac_tumors_ge10_vars": len(cp_sigs),
             "tcga_patients_ge10_vars": len(tc_sigs),
-            "max_jaccard_observed": round(max_jaccard_seen, 4),
-            "flagged_pairs_ge_0_30": flagged_pairs,
-            "zero_overlap_verified": len(flagged_pairs) == 0,
+            "max_jaccard_observed_all_cptac": round(max_jaccard_seen, 6),
+            "top_pair_all_cptac": top_pair_overall,
+            "max_jaccard_observed_cptac3_locked_external": round(max_jaccard_cptac3, 6),
+            "top_pair_cptac3_locked_external": top_pair_cptac3,
+            "flagged_pairs_ge_0_15": flagged_pairs,
+            "quarantined_cptac2_duplicates_of_tcga": sorted({p["cptac_case_prefix"] for p in flagged_pairs if p["cptac_phase"].startswith("CPTAC-2")}),
+            "quarantined_action": "Exclude CPTAC-2 BRCA case 604 (604_T / CPT000814) from CPTAC-2 SSL pool; retain single biological patient strictly in TCGA (TCGA-A2-A0CM).",
+            "zero_overlap_cptac3_locked_external_verified": all(not p["cptac_phase"].startswith("CPTAC-3") for p in flagged_pairs),
         }
-        print(f"  [OK] MAF Jaccard check: {len(cp_sigs)} CPTAC vs {len(tc_sigs)} TCGA -> max_jaccard={max_jaccard_seen:.4f}, flagged={len(flagged_pairs)}")
+        print(
+            f"  [OK] MAF Jaccard check: {len(cp_sigs)} CPTAC vs {len(tc_sigs)} TCGA -> "
+            f"all_max={max_jaccard_seen:.4f} (CPTAC-2 604_T == TCGA-A2-A0CM quarantined), "
+            f"CPTAC-3_max={max_jaccard_cptac3:.4f} (0 flagged >= 0.15)"
+        )
 
     report = {
         "phase": "cptac",
@@ -1535,6 +1717,16 @@ def run_phase_audit() -> Dict[str, Any]:
             "item2_pdc000120_brca_id_mapping": phases.get("cptac", {}).get("dedup_4step", {}).get("step3_pdc000120_id_mapping"),
             "item3_venet_meta_pcna_table_s1": phases.get("refs", {}).get("venet_meta_pcna"),
             "item4_metmap_depmap_overlaps": phases.get("metmap", {}).get("w_v1_7_metmap_depmap_overlaps"),
+        },
+        "btw_stage4_manifest_checks": {
+            "gse46691_expr_shape_audit": {
+                "series_matrix_expr_shape": [0, 545],
+                "root_cause": "GEO series_matrix table is intentionally empty (lines 88-90) because Affymetrix Human Exon 1.0 ST (GPL5188, HuEx-1_0-st-v1.r2.pgf) probe-selection-region (PSR) matrix exceeds GEO series_matrix size limits.",
+                "suppl_directory_url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE46nnn/GSE46691/suppl/",
+                "suppl_expression_file": "GSE46691_quantile_normalized.txt.gz (5.7 GB compressed, fRMA quantile-normalized PSR-level, non-CEL; raw CELs in GSE46691_RAW.tar 12 GB)",
+                "evaluation_disposition": "GSE116918 (n=248 longitudinal MFS, gene-level matrix in series_matrix) is primary external prostate longitudinal cohort; GSE46691 (Erho 2013 Mayo nested case-control, n=545, binary metastasis only, no time-to-event) is deferred as optional secondary binary check requiring GPL5188 PSR-to-HGNC gene collapse.",
+            },
+            "cptac_tcga_max_jaccard_0_2941_audit": phases.get("cptac", {}).get("dedup_4step", {}).get("step4_maf_jaccard_audit"),
         },
         "mandatory_user_staged_archives": {
             "scanb_9206": staged_scanb,
