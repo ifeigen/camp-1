@@ -4,8 +4,10 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
-# Raw large data / stage caches / scratch
+# Raw large data / staged archives / processed tensors / stage caches / scratch
 data/raw/
+data/staged/
+data/processed/
 stage_cache/
 *.tmp
 *.part

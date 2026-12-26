@@ -1,0 +1,9 @@
+{
+  "n_common_probes": 54675,
+  "threshold_r_or_rho": 0.98,
+  "max_spearman_observed": 0.870307,
+  "max_pearson_observed": 0.876902,
+  "n_duplicate_pairs_detected": 0,
+  "gse17536_duplicates_to_drop_when_pooling": [],
+  "pairs_sample": []
+}

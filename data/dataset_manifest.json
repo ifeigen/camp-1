@@ -1,0 +1,2126 @@
+{
+  "schema_version": "camp1_dataset_manifest_v1",
+  "generated_utc": "2026-12-26T22:00:04.844356+00:00",
+  "grounded_on_plan_commit": "417b9fd2bc9074e4c145c419917d850f7acc3c98",
+  "license_and_provenance_policy": {
+    "code_license": "GNU AGPLv3",
+    "raw_data_redistribution": "PROHIBITED (gitignored; manifests & scripts only)",
+    "two_track_ssl_boundary": {
+      "track1_camp1_core_ssl_cohorts": [
+        "SCANB.9206",
+        "TCGA PanCanAtlas (31 solid -01)",
+        "METABRIC",
+        "CPTAC-2 (BRCA/COAD/OV)"
+      ],
+      "strict_inductive_locked_external_zero_ssl": [
+        "GSE2034",
+        "GSE7390",
+        "GSE25066",
+        "GSE31210",
+        "GSE50081",
+        "GSE39582",
+        "GSE14333",
+        "GSE17536",
+        "GSE30219",
+        "GSE65858",
+        "GSE116918",
+        "GSE46691",
+        "CPTAC-3 (7 cohorts: CCRCC, GBM, HNSCC, LSCC, LUAD, PDAC, UCEC)",
+        "MetMap 500",
+        "DepMap 24Q4"
+      ],
+      "track2_head3_isolated_cohort": "MSK-MET (Zenodo 10.5281/zenodo.5801902, CC BY 4.0; zero gradients into CaMP-1-Core trunk)",
+      "amendment_a4_disclosure": "Internal 5-fold CV on SCAN-B, TCGA, and METABRIC is Transductive-SSL Internal OOF CV; all 12 GEO series, 7 CPTAC-3 cohorts, MetMap 500, DepMap 24Q4, and 10 Strict-LOCO lineages are 100% Strict Inductive Holdouts."
+    }
+  },
+  "stage4_verification_checklist_w_v1_7": {
+    "item1_survpath_cvpr2024_doi": "10.1109/cvpr52733.2024.01100",
+    "item2_pdc000120_brca_id_mapping": [
+      {
+        "aliquot_submitter_id": "CPT001846-0005",
+        "case_submitter_id": "01BR044",
+        "sample_submitter_id": "CPT001846",
+        "sample_type": "Primary Tumor"
+      },
+      {
+        "aliquot_submitter_id": "CPT000814-0004",
+        "case_submitter_id": "604",
+        "sample_submitter_id": "CPT000814",
+        "sample_type": "Primary Tumor"
+      }
+    ],
+    "item3_venet_meta_pcna_table_s1": {
+      "file": {
+        "bytes": 1871,
+        "md5": "cd8e368fc8bf6f91d6d671b0915cbd0b",
+        "path": "data/venet_meta_pcna_131.json",
+        "sha256": "afa5013b6162862fc9a6301b9a691efdd33529d0d69cbe07e83fc333abf1d103"
+      },
+      "n_parsed_symbols": 129,
+      "parse_note": "Extracted from official signatures.Rda prolif.metagene$super_PCNA$symb (n=129, hgnc_pc=117)",
+      "sample_symbols": [
+        "ADAMTS13",
+        "ALAS2",
+        "APOBEC3B",
+        "ARID3A",
+        "ASF1B",
+        "AURKA",
+        "AURKB",
+        "BIRC5",
+        "BPGM",
+        "BUB1B",
+        "BZRPL1",
+        "C21orf45",
+        "CCNA2",
+        "CCNB1",
+        "CCNB2"
+      ]
+    },
+    "item4_metmap_depmap_overlaps": {
+      "status": "awaiting_user_staging"
+    }
+  },
+  "mandatory_user_staged_archives": {
+    "scanb_9206": {
+      "dataset_doi": "10.17632/yzxtxn4nmd.4",
+      "dataset_url": "https://data.mendeley.com/datasets/yzxtxn4nmd/4",
+      "license": "CC BY 4.0",
+      "target_dir": "data/staged/scanb_9206",
+      "status": "awaiting_user_staging",
+      "files": [
+        {
+          "filename": "SCANB.9206.genematrix_noNeg.txt",
+          "bytes": 2386767034,
+          "sha256": "3ee8c08238adb0dec14f846e7058f83d034235b11a0c158557b0315b20ed6032",
+          "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/29d59830-01a6-49aa-82aa-8312ae669863/file_downloaded",
+          "required": true,
+          "status": "missing"
+        },
+        {
+          "filename": "Supplementary Data Table 1 - 2023-01-13.xlsx",
+          "bytes": 4745971,
+          "sha256": "0abfbda15ab0e818788589699ba7e91442c38ce95ab5cfadb567a76953a01a92",
+          "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/33d08b30-4685-4814-ab87-606a20c3092b/file_downloaded",
+          "required": true,
+          "status": "missing"
+        },
+        {
+          "filename": "README Supplementary Data Table 1 - 2023-01-13.txt",
+          "bytes": 699,
+          "sha256": "4f7b21a13b647a721ad0eb9525d73198c86410608b60b69de518c1cda441177d",
+          "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/36cf1efc-6c05-4f55-b219-ce653e577b9e/file_downloaded",
+          "required": true,
+          "status": "missing"
+        },
+        {
+          "filename": "Gene.ID.ann.txt",
+          "bytes": 2729214,
+          "sha256": "acd59a0759ef53a009a6defa08119779d4b830fe8ff3f9eb43c2c1c5f66006e4",
+          "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/4d4f41c8-efbd-4d3e-abb0-a210701dd634/file_downloaded",
+          "required": true,
+          "status": "missing"
+        }
+      ]
+    },
+    "depmap_24q4": {
+      "dataset_doi": "10.25452/figshare.plus.27993248.v1",
+      "dataset_url": "https://plus.figshare.com/articles/dataset/DepMap_24Q4_Public/27993248/1",
+      "license": "CC BY 4.0",
+      "target_dir": "data/staged/depmap_24q4",
+      "status": "awaiting_user_staging",
+      "files": [
+        {
+          "filename": "Model.csv",
+          "bytes": 645696,
+          "md5": "675210d17675f3517b0ce39a3c274f16",
+          "url": "https://ndownloader.figshare.com/files/51065297",
+          "required": true,
+          "status": "missing"
+        },
+        {
+          "filename": "OmicsExpressionProteinCodingGenesTPMLogp1.csv",
+          "bytes": 506628654,
+          "md5": "71794802b750ce77c422dad0720a40af",
+          "url": "https://ndownloader.figshare.com/files/51065489",
+          "required": true,
+          "status": "missing"
+        },
+        {
+          "filename": "OmicsSomaticMutations.csv",
+          "bytes": 338945382,
+          "md5": "7bdba347a1602fe96d5654a74d6e52f1",
+          "url": "https://ndownloader.figshare.com/files/51065732",
+          "required": true,
+          "status": "missing"
+        },
+        {
+          "filename": "OmicsCNGene.csv",
+          "bytes": 1394554236,
+          "md5": "4696565fa74dc805983bc278b4a41802",
+          "url": "https://ndownloader.figshare.com/files/51065324",
+          "required": true,
+          "status": "missing"
+        },
+        {
+          "filename": "PortalOmicsCNGeneLog2.csv",
+          "bytes": 1399915168,
+          "md5": "e7e07461820e47bfe4871e8cfb848977",
+          "url": "https://ndownloader.figshare.com/files/51065765",
+          "required": true,
+          "status": "missing"
+        },
+        {
+          "filename": "CRISPRGeneEffect.csv",
+          "bytes": 428678699,
+          "md5": "6edf7ade09b9b34199210b559d4745d3",
+          "url": "https://ndownloader.figshare.com/files/51064667",
+          "required": true,
+          "status": "missing"
+        },
+        {
+          "filename": "CRISPRInferredCommonEssentials.csv",
+          "bytes": 20795,
+          "md5": "545edef0d377f252db6e5e675201bd77",
+          "url": "https://ndownloader.figshare.com/files/51064916",
+          "required": true,
+          "status": "missing"
+        },
+        {
+          "filename": "CRISPRInferredModelGrowthRate.csv",
+          "bytes": 41408,
+          "md5": "0a3ff506d991f3f5f9a308b18c39bf5c",
+          "url": "https://ndownloader.figshare.com/files/51065027",
+          "required": true,
+          "status": "missing"
+        }
+      ]
+    }
+  },
+  "phases": {
+    "refs": {
+      "cmgene_rows": 2040,
+      "files": {
+        "cmgene_human": {
+          "bytes": 355053,
+          "cached": true,
+          "md5": "50b4f1fd41a3b9b8326610ee3e3ace60",
+          "path": "data/raw/refs/cmgene_human.txt",
+          "sha256": "8530c88afd6c20a6e0085b37bd881964fab85148368e085d196781013c494596",
+          "url": "https://bioinfo-minzhao.org/cmgene/cmgene_human.txt"
+        },
+        "hgnc_protein_coding": {
+          "bytes": 9503932,
+          "cached": true,
+          "md5": "16408daa3c029e8286b9eafe7aa882fc",
+          "path": "data/raw/refs/hgnc_protein_coding_gene.txt",
+          "sha256": "0d3f02af86af384ee622d91f7011262a055bc30904623050d271fb6ec2aa2af2",
+          "url": "https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/locus_groups/protein-coding_gene.txt"
+        },
+        "msigdb_c2_cgp": {
+          "bytes": 2852548,
+          "cached": true,
+          "md5": "bf14b16e093e8488c726c30c5f7b08b5",
+          "path": "data/raw/refs/c2.cgp.v2024.1.Hs.symbols.gmt",
+          "sha256": "2c521773f4b90615b675a743a42979e59f9f1cb6e3c3adc6833c615b579eb559",
+          "url": "https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2024.1.Hs/c2.cgp.v2024.1.Hs.symbols.gmt"
+        },
+        "msigdb_c2_kegg_legacy": {
+          "bytes": 100223,
+          "cached": true,
+          "md5": "1d546dbcf94203b834c26af424dcc3c8",
+          "path": "data/raw/refs/c2.cp.kegg_legacy.v2024.1.Hs.symbols.gmt",
+          "sha256": "06a5d7f82d90a0a6a2e464579d049fc42d279fc23fa9f79a956e56c4a442447f",
+          "url": "https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2024.1.Hs/c2.cp.kegg_legacy.v2024.1.Hs.symbols.gmt"
+        },
+        "msigdb_c2_kegg_medicus": {
+          "bytes": 177279,
+          "cached": true,
+          "md5": "6896df38436f9f4f6a22ee99c2762876",
+          "path": "data/raw/refs/c2.cp.kegg_medicus.v2024.1.Hs.symbols.gmt",
+          "sha256": "0b4e0d7c05e8fb12f9ffcc42bc69e54a590c6d68cabb4062f17bdc37ac57674b",
+          "url": "https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2024.1.Hs/c2.cp.kegg_medicus.v2024.1.Hs.symbols.gmt"
+        },
+        "msigdb_c2_reactome": {
+          "bytes": 852693,
+          "cached": true,
+          "md5": "dccd81fc2421f7ad64a123409c94a565",
+          "path": "data/raw/refs/c2.cp.reactome.v2024.1.Hs.symbols.gmt",
+          "sha256": "9ea1b5e656597daf423e41c5ebcaa9892bfedf3292fff768605d7b0d5e5e9703",
+          "url": "https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2024.1.Hs/c2.cp.reactome.v2024.1.Hs.symbols.gmt"
+        },
+        "msigdb_c5_gobp": {
+          "bytes": 4940222,
+          "cached": true,
+          "md5": "fd535c44825f9be3ea7c5d31e3d45f1d",
+          "path": "data/raw/refs/c5.go.bp.v2024.1.Hs.symbols.gmt",
+          "sha256": "71df041c352cc810c11847db328bb94925c5448a009f310d224f2e8baa60b792",
+          "url": "https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2024.1.Hs/c5.go.bp.v2024.1.Hs.symbols.gmt"
+        },
+        "msigdb_h_all": {
+          "bytes": 48690,
+          "cached": true,
+          "md5": "d3606c325b9862bf3ea7991c2c2bf7d7",
+          "path": "data/raw/refs/h.all.v2024.1.Hs.symbols.gmt",
+          "sha256": "ee2463540042078bfa3f67828e1e223bb354446d9fbb4d22845866835ba5c772",
+          "url": "https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2024.1.Hs/h.all.v2024.1.Hs.symbols.gmt"
+        },
+        "tsgene_human": {
+          "bytes": 203341,
+          "cached": true,
+          "md5": "a37e9b338cffb5422417a7082574cf2f",
+          "path": "data/raw/refs/Human_TSGs.txt",
+          "sha256": "cee4eaf31621bcef419db90826a77e41d3ba6996240b1094f9fcb9919d48a15f",
+          "url": "https://bioinfo.uth.edu/TSGene/Human_TSGs.txt"
+        },
+        "venet_table_s1": {
+          "bytes": 86717464,
+          "cached": true,
+          "md5": "1db26cfdf0ac94765557180a7ecb41e7",
+          "path": "data/raw/refs/venet_2011_table_s1.bin",
+          "sha256": "97d29de8ab85439ab1e844261237f136cc3d05281f0b0e1545fe3656f16ddc93",
+          "url": "https://journals.plos.org/ploscompbiol/article/file?type=supplementary&id=10.1371/journal.pcbi.1002240.s001"
+        }
+      },
+      "hgnc_protein_coding_count": 19279,
+      "pathway_vocab_v1": {
+        "bytes": 795689,
+        "md5": "7894c428ebfd9eb4fd2534462a67ebc1",
+        "path": "data/pathway_vocab_v1.json",
+        "sha256": "f5ad5e8ba7d128fd81f1a72b8110b99c8ac7f71aebcacfd2b2c81c13069b4eda"
+      },
+      "phase": "refs",
+      "tsgene_rows": 1217,
+      "venet_meta_pcna": {
+        "file": {
+          "bytes": 1871,
+          "md5": "cd8e368fc8bf6f91d6d671b0915cbd0b",
+          "path": "data/venet_meta_pcna_131.json",
+          "sha256": "afa5013b6162862fc9a6301b9a691efdd33529d0d69cbe07e83fc333abf1d103"
+        },
+        "n_parsed_symbols": 129,
+        "parse_note": "Extracted from official signatures.Rda prolif.metagene$super_PCNA$symb (n=129, hgnc_pc=117)",
+        "sample_symbols": [
+          "ADAMTS13",
+          "ALAS2",
+          "APOBEC3B",
+          "ARID3A",
+          "ASF1B",
+          "AURKA",
+          "AURKB",
+          "BIRC5",
+          "BPGM",
+          "BUB1B",
+          "BZRPL1",
+          "C21orf45",
+          "CCNA2",
+          "CCNB1",
+          "CCNB2"
+        ]
+      }
+    },
+    "msk": {
+      "counts": {
+        "anomalous_false_with_met_age_excluded": 386,
+        "conditional_named_organ_n": 9580,
+        "core_organs_primary": {
+          "DMETS_DX_BONE": 3191,
+          "DMETS_DX_CNS_BRAIN": 1114,
+          "DMETS_DX_LIVER": 3944,
+          "DMETS_DX_LUNG": 3705
+        },
+        "excluded_metastatic_biopsies": 10143,
+        "exploratory_kidney_primary": 380,
+        "gene_panel_counts_primary": {
+          "IMPACT341": 946,
+          "IMPACT410": 3425,
+          "IMPACT468": 11261
+        },
+        "is_dist_met_mapped_true": 11741,
+        "marginal_primary_n": 13085,
+        "msi_type_counts_primary": {
+          "Do not report": 1578,
+          "Indeterminate": 303,
+          "Instable": 473,
+          "Stable": 13278
+        },
+        "primary_only": 15632,
+        "total_patients": 25775,
+        "unspecified_only_excluded_from_marginal": 2161
+      },
+      "files": {
+        "LICENSE": {
+          "bytes": 455,
+          "cached": false,
+          "md5": "a3bff44772ccf9bb4c83e7be0b199483",
+          "path": "data/raw/msk_met_2021/LICENSE",
+          "sha256": "aa607179437132751f7c8fcd9f2b4ed97677ded9812ad97b99abd380ae77aec2",
+          "url": "https://zenodo.org/api/records/5801902/files/LICENSE/content"
+        },
+        "data_clinical_patient.txt": {
+          "bytes": 1650828,
+          "cached": false,
+          "md5": "dad0a6329b5dab9a9cd61c41de74d7a9",
+          "path": "data/raw/msk_met_2021/data_clinical_patient.txt",
+          "sha256": "6adc59b2c965fd6b163296625018650ff01369a9480a330d5641d40bfafdb623",
+          "url": "https://zenodo.org/api/records/5801902/files/data_clinical_patient.txt/content"
+        },
+        "data_clinical_sample.txt": {
+          "bytes": 6788948,
+          "cached": false,
+          "md5": "9afe6c1e457586eb6472cc5db04fb9de",
+          "path": "data/raw/msk_met_2021/data_clinical_sample.txt",
+          "sha256": "ff04df09ecbd0b5392337426ca39c7cab7328768920d1b6cfb6aea2f4777c2d5",
+          "url": "https://zenodo.org/api/records/5801902/files/data_clinical_sample.txt/content"
+        },
+        "data_cna.txt": {
+          "bytes": 28383345,
+          "cached": false,
+          "md5": "07f2f896b120d10a2037755196725d7e",
+          "path": "data/raw/msk_met_2021/data_cna.txt",
+          "sha256": "25922c46b2f339bf2ed295fc719ed7f03b796e09fc04109765cec826481214dd",
+          "url": "https://zenodo.org/api/records/5801902/files/data_cna.txt/content"
+        },
+        "data_gene_panel_matrix.txt": {
+          "bytes": 979474,
+          "cached": false,
+          "md5": "14472bcbfafbb47757cb830e07c9448e",
+          "path": "data/raw/msk_met_2021/data_gene_panel_matrix.txt",
+          "sha256": "04d14835a72cd3b90903050d28e007b5df5c1576b9b596c3b8eb75d094e2c336",
+          "url": "https://zenodo.org/api/records/5801902/files/data_gene_panel_matrix.txt/content"
+        },
+        "data_mutations.txt": {
+          "bytes": 77829326,
+          "cached": false,
+          "md5": "3d13d561785b8cd615952bfc21237773",
+          "path": "data/raw/msk_met_2021/data_mutations.txt",
+          "sha256": "6e5a19526882069a6eb7c17c5793564f6758f0e1ae76c01b2c766cf5168784cb",
+          "url": "https://zenodo.org/api/records/5801902/files/data_mutations.txt/content"
+        },
+        "data_timeline_diagnosis.txt": {
+          "bytes": 10556510,
+          "cached": false,
+          "md5": "77b597ac1d42952c9923e52f5762b576",
+          "path": "data/raw/msk_met_2021/data_timeline_diagnosis.txt",
+          "sha256": "ee70b3be8ab8cdb85901a687557f05b0a43feafc841cf8577cb6aee651ed374e",
+          "url": "https://zenodo.org/api/records/5801902/files/data_timeline_diagnosis.txt/content"
+        },
+        "data_timeline_sequencing.txt": {
+          "bytes": 1173614,
+          "cached": false,
+          "md5": "0ba0515d66740d3dc564b8e879c1d522",
+          "path": "data/raw/msk_met_2021/data_timeline_sequencing.txt",
+          "sha256": "598953bbba772f84c9a4ddfde62e81b1fd06dc37d93758114ee69767d9575bda",
+          "url": "https://zenodo.org/api/records/5801902/files/data_timeline_sequencing.txt/content"
+        },
+        "data_timeline_status.txt": {
+          "bytes": 1019080,
+          "cached": false,
+          "md5": "1a9d64918724d6ba00eb84b676be3723",
+          "path": "data/raw/msk_met_2021/data_timeline_status.txt",
+          "sha256": "fe13f6d2408284cb8f10fb66ef209385b613eeaacc3e94a3de858bda3db1e486",
+          "url": "https://zenodo.org/api/records/5801902/files/data_timeline_status.txt/content"
+        },
+        "data_timeline_surgery.txt": {
+          "bytes": 623608,
+          "cached": false,
+          "md5": "3a26b475f7d46aa2a2620dc97013b953",
+          "path": "data/raw/msk_met_2021/data_timeline_surgery.txt",
+          "sha256": "432051861d7275a26fb1de881f631e4b456b47dd5467ed8bef7e878568529849",
+          "url": "https://zenodo.org/api/records/5801902/files/data_timeline_surgery.txt/content"
+        },
+        "meta_study.txt": {
+          "bytes": 1081,
+          "cached": false,
+          "md5": "6adbe2dae4135bd6a76f0e0ba16b2070",
+          "path": "data/raw/msk_met_2021/meta_study.txt",
+          "sha256": "326350ebe402108a7179d3f02d0b45324ccff6e44a55c2df303b1322ba38c29c",
+          "url": "https://zenodo.org/api/records/5801902/files/meta_study.txt/content"
+        }
+      },
+      "license_file_text": "The data are available under the ODC Open Database License (ODbL)(http://opendatacommons.org/licenses/odbl/1.0/) (summary available here: http://www.opendatacommons.org/licenses/odbl/1-0/summary/): you are free to share and modify the data so long as you attribute any public use of the database, or works produced from the database; keep the resulting data-sets open; and offer your shared or adapted version of the data-set under the same ODbL license.",
+      "license_zenodo": {
+        "id": "cc-by-4.0"
+      },
+      "panels_cbioportal": {
+        "IMPACT341": {
+          "file": {
+            "bytes": 16135,
+            "cached": false,
+            "md5": "5ad257140bc0338874f29978f1ca0c25",
+            "path": "data/raw/cbioportal/panel_IMPACT341.json",
+            "sha256": "39c73b0bb30f55d36738635e1833bba537573f4d22af33692dccd8face7d4d47",
+            "url": "https://www.cbioportal.org/api/gene-panels/IMPACT341"
+          },
+          "n_genes": 341
+        },
+        "IMPACT410": {
+          "file": {
+            "bytes": 19374,
+            "cached": false,
+            "md5": "2c02bfb56438d0b483d54a0e3ed88f32",
+            "path": "data/raw/cbioportal/panel_IMPACT410.json",
+            "sha256": "33993250208653234e0eacc1623784def3c33e8eeb78aea49cbf963933e3fe7e",
+            "url": "https://www.cbioportal.org/api/gene-panels/IMPACT410"
+          },
+          "n_genes": 410
+        },
+        "IMPACT468": {
+          "file": {
+            "bytes": 22168,
+            "cached": false,
+            "md5": "623fc9b0209a425f08757a4dae16161d",
+            "path": "data/raw/cbioportal/panel_IMPACT468.json",
+            "sha256": "1229743fa5052ce2cf681d0de76965001d72f6ef8387bea29220174e8f673a6d",
+            "url": "https://www.cbioportal.org/api/gene-panels/IMPACT468"
+          },
+          "n_genes": 469
+        }
+      },
+      "phase": "msk",
+      "splits_file": {
+        "bytes": 262104,
+        "md5": "e61375f56c311182c0894e2a200a26f3",
+        "path": "data/splits/msk_met_splits.json",
+        "sha256": "76dda57e779e658fc4844ada8be0606d72dade25289d1c30c024f830fd1a5d26"
+      },
+      "top10_strict_loco_lineages": [
+        "Non-Small Cell Lung Cancer",
+        "Colorectal Cancer",
+        "Breast Cancer",
+        "Prostate Cancer",
+        "Pancreatic Cancer",
+        "Endometrial Cancer",
+        "Bladder Cancer",
+        "Hepatobiliary Cancer",
+        "Esophagogastric Cancer",
+        "Ovarian Cancer"
+      ],
+      "w_v1_4_timing_audit": {
+        "age_at_sequencing_column": "AGE_AT_SEQUENCING",
+        "age_at_surgery_missingness_by_cancer_type": {
+          "Anal Cancer": {
+            "n_missing_age_at_surgery": 1,
+            "n_primary": 52,
+            "pct_missing": 1.92
+          },
+          "Appendiceal Cancer": {
+            "n_missing_age_at_surgery": 0,
+            "n_primary": 88,
+            "pct_missing": 0.0
+          },
+          "Bladder Cancer": {
+            "n_missing_age_at_surgery": 14,
+            "n_primary": 915,
+            "pct_missing": 1.53
+          },
+          "Breast Cancer": {
+            "n_missing_age_at_surgery": 62,
+            "n_primary": 1561,
+            "pct_missing": 3.97
+          },
+          "Cervical Cancer": {
+            "n_missing_age_at_surgery": 3,
+            "n_primary": 66,
+            "pct_missing": 4.55
+          },
+          "Colorectal Cancer": {
+            "n_missing_age_at_surgery": 134,
+            "n_primary": 2401,
+            "pct_missing": 5.58
+          },
+          "Endometrial Cancer": {
+            "n_missing_age_at_surgery": 14,
+            "n_primary": 972,
+            "pct_missing": 1.44
+          },
+          "Esophagogastric Cancer": {
+            "n_missing_age_at_surgery": 8,
+            "n_primary": 630,
+            "pct_missing": 1.27
+          },
+          "Gastrointestinal Neuroendocrine Tumor": {
+            "n_missing_age_at_surgery": 1,
+            "n_primary": 79,
+            "pct_missing": 1.27
+          },
+          "Gastrointestinal Stromal Tumor": {
+            "n_missing_age_at_surgery": 5,
+            "n_primary": 270,
+            "pct_missing": 1.85
+          },
+          "Germ Cell Tumor": {
+            "n_missing_age_at_surgery": 4,
+            "n_primary": 183,
+            "pct_missing": 2.19
+          },
+          "Head and Neck Cancer": {
+            "n_missing_age_at_surgery": 15,
+            "n_primary": 197,
+            "pct_missing": 7.61
+          },
+          "Hepatobiliary Cancer": {
+            "n_missing_age_at_surgery": 7,
+            "n_primary": 638,
+            "pct_missing": 1.1
+          },
+          "Melanoma": {
+            "n_missing_age_at_surgery": 15,
+            "n_primary": 333,
+            "pct_missing": 4.5
+          },
+          "Mesothelioma": {
+            "n_missing_age_at_surgery": 4,
+            "n_primary": 211,
+            "pct_missing": 1.9
+          },
+          "Non-Small Cell Lung Cancer": {
+            "n_missing_age_at_surgery": 56,
+            "n_primary": 2923,
+            "pct_missing": 1.92
+          },
+          "Ovarian Cancer": {
+            "n_missing_age_at_surgery": 7,
+            "n_primary": 443,
+            "pct_missing": 1.58
+          },
+          "Pancreatic Cancer": {
+            "n_missing_age_at_surgery": 8,
+            "n_primary": 1170,
+            "pct_missing": 0.68
+          },
+          "Prostate Cancer": {
+            "n_missing_age_at_surgery": 26,
+            "n_primary": 1312,
+            "pct_missing": 1.98
+          },
+          "Renal Cell Carcinoma": {
+            "n_missing_age_at_surgery": 2,
+            "n_primary": 275,
+            "pct_missing": 0.73
+          },
+          "Salivary Gland Cancer": {
+            "n_missing_age_at_surgery": 2,
+            "n_primary": 50,
+            "pct_missing": 4.0
+          },
+          "Skin Cancer, Non-Melanoma": {
+            "n_missing_age_at_surgery": 6,
+            "n_primary": 54,
+            "pct_missing": 11.11
+          },
+          "Small Bowel Cancer": {
+            "n_missing_age_at_surgery": 1,
+            "n_primary": 58,
+            "pct_missing": 1.72
+          },
+          "Small Cell Lung Cancer": {
+            "n_missing_age_at_surgery": 1,
+            "n_primary": 152,
+            "pct_missing": 0.66
+          },
+          "Soft Tissue Sarcoma": {
+            "n_missing_age_at_surgery": 10,
+            "n_primary": 327,
+            "pct_missing": 3.06
+          },
+          "Thyroid Cancer": {
+            "n_missing_age_at_surgery": 7,
+            "n_primary": 200,
+            "pct_missing": 3.5
+          },
+          "Uterine Sarcoma": {
+            "n_missing_age_at_surgery": 1,
+            "n_primary": 72,
+            "pct_missing": 1.39
+          }
+        },
+        "n_post_sequencing_metachronous_gt_0yr": 1279,
+        "n_post_surgery_metachronous_gt_0_25yr": 2433,
+        "timeline_sequencing_columns": [
+          "PATIENT_ID",
+          "START_DATE",
+          "STOP_DATE",
+          "EVENT_TYPE",
+          "SAMPLE_ID"
+        ]
+      }
+    },
+    "metmap": {
+      "counts": {
+        "corrected_site_of_origin": {
+          "metastasis": 188,
+          "primary": 300
+        },
+        "gygi_unique_lines": 375,
+        "metmap500_gygi_overlap": 251,
+        "metmap500_lines": 488,
+        "metmap500_missing_cells": 0,
+        "metmap500_rows": 2928,
+        "metmap500_sanger_cmp_overlap": 486,
+        "primary_met_3category": {
+          "metastasis": 186,
+          "primary": 264,
+          "primary_with_met": 38
+        },
+        "table03_cleaned_rows": 493,
+        "table03_raw_rows": 895
+      },
+      "files": {
+        "gygi_proteomics": {
+          "bytes": 30916232,
+          "cached": true,
+          "md5": "09482951df57c0c045fc17696b86c424",
+          "path": "data/raw/metmap_depmap/protein_quant_current_normalized.csv.gz",
+          "sha256": "b72a9ff39b123c801249ea212844ac1f500c3f38fa0f399ec6ad08ee1be2a7ed",
+          "url": "https://gygi.hms.harvard.edu/data/ccle/protein_quant_current_normalized.csv.gz"
+        },
+        "gygi_sample_info": {
+          "bytes": 28246,
+          "cached": true,
+          "md5": "4dace0147c517238dd701b811108c651",
+          "path": "data/raw/metmap_depmap/Table_S1_Sample_Information.xlsx",
+          "sha256": "53946743f232f9f123b0d6092d14789ead7ab9d36bc2aeac76f75426be8398cb",
+          "url": "https://gygi.hms.harvard.edu/data/ccle/Table_S1_Sample_Information.xlsx"
+        },
+        "metmap125": {
+          "bytes": 38543,
+          "cached": true,
+          "md5": "3e66b7c3cfbbf438ce0ea52b9cda11fa",
+          "path": "data/raw/metmap_depmap/MetMap125.csv",
+          "sha256": "aee9451a0e1cb569ae22d78733c758808afd6483c21e3c3720ce360073f8bb4c",
+          "url": "https://depmap.org/metmap/vis-app/data/MetMap125.csv"
+        },
+        "metmap500": {
+          "bytes": 197990,
+          "cached": true,
+          "md5": "cde85294b86af912b5d41d232f0f7847",
+          "path": "data/raw/metmap_depmap/MetMap500.csv",
+          "sha256": "a18d9f4b395c46390aecebfe66f7df3534e6e4d90f64774830e9105a8560fe87",
+          "url": "https://depmap.org/metmap/vis-app/data/MetMap500.csv"
+        },
+        "metmap_table03": {
+          "bytes": 124324,
+          "cached": true,
+          "md5": "1d8e6fed3cecd09521aebd0a4e378079",
+          "path": "data/raw/metmap_depmap/Supplementary_Table_03_MetMap_cell_line_annotation.csv",
+          "sha256": "d790b86a18146584751267ccae4818c293f969af3f5022cd64509d2c174c9985",
+          "url": "https://depmap.org/metmap/vis-app/data/Supplementary_Table_03_MetMap_cell_line_annotation.csv"
+        },
+        "sanger_cmp": {
+          "bytes": 145029,
+          "cached": true,
+          "md5": "28f53085bf4db7b855bd8b251ca7d841",
+          "path": "data/raw/metmap_depmap/sanger_cmp_model_list_latest.csv.gz",
+          "sha256": "333affaa690c9f7e517467a6f78b00ffb418cb8449e2eb1cc5d93d85f7b0862e",
+          "url": "https://cog.sanger.ac.uk/cmp/download/model_list_latest.csv.gz"
+        }
+      },
+      "phase": "metmap",
+      "staged_depmap_24q4": {
+        "dataset_doi": "10.25452/figshare.plus.27993248.v1",
+        "dataset_url": "https://plus.figshare.com/articles/dataset/DepMap_24Q4_Public/27993248/1",
+        "files": [
+          {
+            "bytes": 645696,
+            "filename": "Model.csv",
+            "md5": "675210d17675f3517b0ce39a3c274f16",
+            "required": true,
+            "status": "missing",
+            "url": "https://ndownloader.figshare.com/files/51065297"
+          },
+          {
+            "bytes": 506628654,
+            "filename": "OmicsExpressionProteinCodingGenesTPMLogp1.csv",
+            "md5": "71794802b750ce77c422dad0720a40af",
+            "required": true,
+            "status": "missing",
+            "url": "https://ndownloader.figshare.com/files/51065489"
+          },
+          {
+            "bytes": 338945382,
+            "filename": "OmicsSomaticMutations.csv",
+            "md5": "7bdba347a1602fe96d5654a74d6e52f1",
+            "required": true,
+            "status": "missing",
+            "url": "https://ndownloader.figshare.com/files/51065732"
+          },
+          {
+            "bytes": 1394554236,
+            "filename": "OmicsCNGene.csv",
+            "md5": "4696565fa74dc805983bc278b4a41802",
+            "required": true,
+            "status": "missing",
+            "url": "https://ndownloader.figshare.com/files/51065324"
+          },
+          {
+            "bytes": 1399915168,
+            "filename": "PortalOmicsCNGeneLog2.csv",
+            "md5": "e7e07461820e47bfe4871e8cfb848977",
+            "required": true,
+            "status": "missing",
+            "url": "https://ndownloader.figshare.com/files/51065765"
+          },
+          {
+            "bytes": 428678699,
+            "filename": "CRISPRGeneEffect.csv",
+            "md5": "6edf7ade09b9b34199210b559d4745d3",
+            "required": true,
+            "status": "missing",
+            "url": "https://ndownloader.figshare.com/files/51064667"
+          },
+          {
+            "bytes": 20795,
+            "filename": "CRISPRInferredCommonEssentials.csv",
+            "md5": "545edef0d377f252db6e5e675201bd77",
+            "required": true,
+            "status": "missing",
+            "url": "https://ndownloader.figshare.com/files/51064916"
+          },
+          {
+            "bytes": 41408,
+            "filename": "CRISPRInferredModelGrowthRate.csv",
+            "md5": "0a3ff506d991f3f5f9a308b18c39bf5c",
+            "required": true,
+            "status": "missing",
+            "url": "https://ndownloader.figshare.com/files/51065027"
+          }
+        ],
+        "license": "CC BY 4.0",
+        "status": "awaiting_user_staging",
+        "target_dir": "data/staged/depmap_24q4"
+      },
+      "w_v1_7_metmap_depmap_overlaps": {
+        "status": "awaiting_user_staging"
+      }
+    },
+    "tier1": {
+      "files": {
+        "breastCancerVDX_tar": {
+          "bytes": 41439465,
+          "cached": true,
+          "md5": "e402037015a788072f71e16a7c6d8b9a",
+          "path": "data/raw/tier1_breast/breastCancerVDX_1.52.0.tar.gz",
+          "sha256": "8623fa4cc0a353b96470b50969e4ab83783ce649000bfc0b0b2ee986a9e952a0",
+          "url": "https://bioconductor.org/packages/release/data/experiment/src/contrib/breastCancerVDX_1.52.0.tar.gz"
+        },
+        "gse2034_matrix": {
+          "bytes": 14344700,
+          "cached": true,
+          "md5": "197a2c6fb18f262272f6823f4e813ff8",
+          "path": "data/raw/tier1_breast/GSE2034_series_matrix.txt.gz",
+          "sha256": "f6a99c62f0a291858f14806ad7b5faf1da159f88630d11cfe994815ff3bf9ea3",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE2nnn/GSE2034/matrix/GSE2034_series_matrix.txt.gz"
+        },
+        "gse25066_matrix": {
+          "bytes": 61627399,
+          "cached": true,
+          "md5": "bb8ba628105514111aa818db5a3e3ac6",
+          "path": "data/raw/tier1_breast/GSE25066_series_matrix.txt.gz",
+          "sha256": "beef319fba17f38e05ff0994513763dfbc7c9cfa9f6c4b2b7c31dcdd036060fb",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE25nnn/GSE25066/matrix/GSE25066_series_matrix.txt.gz"
+        },
+        "gse7390_demo": {
+          "bytes": 7269,
+          "cached": true,
+          "md5": "84f30740e7e5829fd1d77b8534af67ef",
+          "path": "data/raw/tier1_breast/GSE7390_transbig2006affy_demo.txt.gz",
+          "sha256": "c127ef5aa0bab82ef4b86fe204e7040b822a839183409d2f8614a3aeb992e87e",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE7nnn/GSE7390/suppl/GSE7390_transbig2006affy_demo.txt.gz"
+        },
+        "gse7390_matrix": {
+          "bytes": 24203878,
+          "cached": true,
+          "md5": "bc908388c0f6178e26328065fe2fc0ef",
+          "path": "data/raw/tier1_breast/GSE7390_series_matrix.txt.gz",
+          "sha256": "950cde4ba15f919d11cd446657798600776b1f9c84db180ff8e7c1af727780cc",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE7nnn/GSE7390/matrix/GSE7390_series_matrix.txt.gz"
+        },
+        "gse7390_readme": {
+          "bytes": 2996,
+          "cached": true,
+          "md5": "df6796a0173bc9617a24319a60815ad4",
+          "path": "data/raw/tier1_breast/GSE7390_transbig2006affy_README.txt",
+          "sha256": "cc93c6ee10b490e6077baf705e02eb2fdd118d9a663cd2f07ccc049e99997056",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE7nnn/GSE7390/suppl/GSE7390_transbig2006affy_README.txt"
+        },
+        "metabric_clin_pt": {
+          "bytes": 7969136,
+          "cached": true,
+          "md5": "9ce8fefb25d6a35918fd6bd99ddbc04d",
+          "path": "data/raw/cbioportal/brca_metabric_clin_patient.json",
+          "sha256": "21dbdfd0195c2310e7153c3c1bf21e04e0277ff5ae7defc0ed595f7f09300e9e",
+          "url": "https://www.cbioportal.org/api/studies/brca_metabric/clinical-data?clinicalDataType=PATIENT&pageSize=100000"
+        },
+        "metabric_clin_sm": {
+          "bytes": 6348451,
+          "cached": true,
+          "md5": "57d49e19c9b9162b8330156f93873ad3",
+          "path": "data/raw/cbioportal/brca_metabric_clin_sample.json",
+          "sha256": "ae1201cd0d2f7196ec247b96d36fd46b88ccd461526a6b4c9c3be542b7b6e680",
+          "url": "https://www.cbioportal.org/api/studies/brca_metabric/clinical-data?clinicalDataType=SAMPLE&pageSize=100000"
+        },
+        "metabric_profiles": {
+          "bytes": 2202,
+          "cached": true,
+          "md5": "6ac53052a39e3d43e253b2c1381777fe",
+          "path": "data/raw/cbioportal/brca_metabric_profiles.json",
+          "sha256": "6510b58522d93555fb284e1e65924d5cb0864628a6f223fdcc3b87ebdf3b7041",
+          "url": "https://www.cbioportal.org/api/studies/brca_metabric/molecular-profiles"
+        },
+        "metabric_study": {
+          "bytes": 951,
+          "cached": true,
+          "md5": "6e627d38ab978f027c53fb011a33a9e2",
+          "path": "data/raw/cbioportal/brca_metabric_study.json",
+          "sha256": "39b192433c081b471febeb10f6eacfb614110eece305e3e0015b50f1810415ce",
+          "url": "https://www.cbioportal.org/api/studies/brca_metabric"
+        },
+        "scanb_springer_esm_xlsx": {
+          "bytes": 5253636,
+          "cached": true,
+          "md5": "959cf99e3644efca186fc06e568ebeb6",
+          "path": "data/raw/tier1_breast/41523_2022_465_MOESM2_ESM.xlsx",
+          "sha256": "edf9947cbe6ff27ff058232792ddfa34b21e2e927f51d732638de379344ee419",
+          "url": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41523-022-00465-3/MediaObjects/41523_2022_465_MOESM2_ESM.xlsx"
+        }
+      },
+      "gse2034": {
+        "bone_relapse_events": 69,
+        "breastCancerVDX_audit": {
+          "dmfs_events_e_dmfs_1": 107,
+          "excluded_gse5327_rows": 58,
+          "gse2034_matched_rows": 286,
+          "t_dmfs_min_max_days": [
+            61.0,
+            5201.0
+          ],
+          "vdx_total_rows": 344
+        },
+        "expr_shape": [
+          22283,
+          286
+        ],
+        "geo_samples": 286
+      },
+      "gse25066": {
+        "banned_leakage_col": "pathologic_response_pcr_rd",
+        "drfs_censored": 397,
+        "drfs_events": 111,
+        "evaluation_target": "Head 1 total event 1 - S(tau) = F1(tau) + F2(tau) & Head 2 (HB-V1-5)",
+        "exact_time_col": "drfs_even_time_years",
+        "expr_shape": [
+          22283,
+          508
+        ],
+        "samples": 508
+      },
+      "gse7390": {
+        "all_node_zero": true,
+        "competing_deaths_e_tdm0_eos1": 11,
+        "expr_shape": [
+          22283,
+          198
+        ],
+        "pure_dm_events_e_tdm": 51,
+        "readme_typo_verified": {
+          "mean_tos_eos0_days": 4797.6,
+          "mean_tos_eos1_days": 2507.3,
+          "size_min_max_cm": [
+            0.6,
+            5.0
+          ]
+        },
+        "samples": 198
+      },
+      "metabric": {
+        "assigned_head": "Head 2 (Composite RFS) strictly",
+        "clean_primary_stage_lt4_rfs_gt0": 2371,
+        "raw_samples": 2509,
+        "rfs_status_counts": {
+          "0:Not Recurred": 1413,
+          "1:Recurred": 950,
+          "nan": 8
+        },
+        "rueda_table_s5_status": "pmc_js_gated_http_200_default_head2_rfs",
+        "splits_file": {
+          "bytes": 43556,
+          "md5": "56e5599e7f648246842d1926db52888c",
+          "path": "data/splits/metabric_splits.json",
+          "sha256": "7def37ed23419cf9068702e828680792dacd6004d73aebbfc99a9474d8f128b3"
+        },
+        "vital_status_counts": {
+          "Died of Disease": 634,
+          "Died of Other Causes": 497,
+          "Living": 833,
+          "nan": 407
+        }
+      },
+      "phase": "tier1",
+      "scanb": {
+        "drfi_competing_deaths": 574,
+        "drfi_dm_events": 379,
+        "drfi_valid_n": 5034,
+        "errata_diff_2021_vs_2023": null,
+        "followup_cohort_unique_primary": 6660,
+        "raw_rows": 9206,
+        "splits_file": {
+          "bytes": 90678,
+          "md5": "f5ff94b5b86460e4d145d842a08a97ff",
+          "path": "data/splits/scanb_splits.json",
+          "sha256": "8c225e5ca6b4cbdef0e80abe6f537e96790652b4aa34b1f58295f43238e480a5"
+        },
+        "staged_mendeley_v4": {
+          "dataset_doi": "10.17632/yzxtxn4nmd.4",
+          "dataset_url": "https://data.mendeley.com/datasets/yzxtxn4nmd/4",
+          "files": [
+            {
+              "bytes": 2386767034,
+              "filename": "SCANB.9206.genematrix_noNeg.txt",
+              "required": true,
+              "sha256": "3ee8c08238adb0dec14f846e7058f83d034235b11a0c158557b0315b20ed6032",
+              "status": "missing",
+              "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/29d59830-01a6-49aa-82aa-8312ae669863/file_downloaded"
+            },
+            {
+              "bytes": 4745971,
+              "filename": "Supplementary Data Table 1 - 2023-01-13.xlsx",
+              "required": true,
+              "sha256": "0abfbda15ab0e818788589699ba7e91442c38ce95ab5cfadb567a76953a01a92",
+              "status": "missing",
+              "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/33d08b30-4685-4814-ab87-606a20c3092b/file_downloaded"
+            },
+            {
+              "bytes": 699,
+              "filename": "README Supplementary Data Table 1 - 2023-01-13.txt",
+              "required": true,
+              "sha256": "4f7b21a13b647a721ad0eb9525d73198c86410608b60b69de518c1cda441177d",
+              "status": "missing",
+              "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/36cf1efc-6c05-4f55-b219-ce653e577b9e/file_downloaded"
+            },
+            {
+              "bytes": 2729214,
+              "filename": "Gene.ID.ann.txt",
+              "required": true,
+              "sha256": "acd59a0759ef53a009a6defa08119779d4b830fe8ff3f9eb43c2c1c5f66006e4",
+              "status": "missing",
+              "url": "https://data.mendeley.com/public-files/datasets/yzxtxn4nmd/files/4d4f41c8-efbd-4d3e-abb0-a210701dd634/file_downloaded"
+            }
+          ],
+          "license": "CC BY 4.0",
+          "status": "awaiting_user_staging",
+          "target_dir": "data/staged/scanb_9206"
+        },
+        "treatgroup_none_drfi_n": 524,
+        "treatgroup_none_followup_n": 700
+      }
+    },
+    "tier2_geo": {
+      "files": {
+        "GSE116918": {
+          "bytes": 43878660,
+          "cached": true,
+          "md5": "2ec3080a0930f02272a5cd367ab1bb7d",
+          "path": "data/raw/tier2_geo/GSE116918_series_matrix.txt.gz",
+          "sha256": "c5663421aa7fa1dd0b0a0de97b6658941908d221a7cb68fa1c68a4ad7f08e6e6",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE116nnn/GSE116918/matrix/GSE116918_series_matrix.txt.gz"
+        },
+        "GSE14333": {
+          "bytes": 84725407,
+          "cached": true,
+          "md5": "83a29656ad1207364c9d29df86e888fa",
+          "path": "data/raw/tier2_geo/GSE14333_series_matrix.txt.gz",
+          "sha256": "f2610b7190b17488a748a522d10ba20b3d8343557d0018a98dd1416ce429f00f",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE14nnn/GSE14333/matrix/GSE14333_series_matrix.txt.gz"
+        },
+        "GSE17536": {
+          "bytes": 52242943,
+          "cached": true,
+          "md5": "762cf6ee30ef0a5bfb0d73f43878e544",
+          "path": "data/raw/tier2_geo/GSE17536_series_matrix.txt.gz",
+          "sha256": "803a797b0af96f14cb7d068ad902902f0ce75482afe84fb4839bd8297ad6f39f",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE17nnn/GSE17536/matrix/GSE17536_series_matrix.txt.gz"
+        },
+        "GSE30219": {
+          "bytes": 70069140,
+          "cached": true,
+          "md5": "7d7f2a0056397cde7262a54f83f9f8fe",
+          "path": "data/raw/tier2_geo/GSE30219_series_matrix.txt.gz",
+          "sha256": "c587ad74755691a6084d0d8fc57213e88e44cc98bce7ac910b89cc0b88bacc42",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE30nnn/GSE30219/matrix/GSE30219_series_matrix.txt.gz"
+        },
+        "GSE31210": {
+          "bytes": 59914213,
+          "cached": true,
+          "md5": "1a7ea5ccf96f5a78e24a2f2cdf43bc6a",
+          "path": "data/raw/tier2_geo/GSE31210_series_matrix.txt.gz",
+          "sha256": "6d74024711fcb64ce6a6db3565682045e140b60ecdc8c214302e25b8f92847fb",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE31nnn/GSE31210/matrix/GSE31210_series_matrix.txt.gz"
+        },
+        "GSE39582": {
+          "bytes": 172157430,
+          "cached": true,
+          "md5": "9192d6561b8724caab6a5554c076eab6",
+          "path": "data/raw/tier2_geo/GSE39582_series_matrix.txt.gz",
+          "sha256": "5b88fa71c5268fa1a6ac52b062ee6e676def6c997ab4a09c36ea7acd90ef3968",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE39nnn/GSE39582/matrix/GSE39582_series_matrix.txt.gz"
+        },
+        "GSE46691": {
+          "bytes": 20218,
+          "cached": true,
+          "md5": "1d6746a847500ca2175962bcab5ec116",
+          "path": "data/raw/tier2_geo/GSE46691_series_matrix.txt.gz",
+          "sha256": "3c13bf7ecb90945442b50339d91e394a04076312cf436a500c4ea8f6aa76ed87",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE46nnn/GSE46691/matrix/GSE46691_series_matrix.txt.gz"
+        },
+        "GSE50081": {
+          "bytes": 53819644,
+          "cached": true,
+          "md5": "9dee944f1cc4254180e284a603c02897",
+          "path": "data/raw/tier2_geo/GSE50081_series_matrix.txt.gz",
+          "sha256": "6f987e2f59a4542cbb563fa6cbd289b7f7ae35d034fd64abb2735c844cea99a3",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE50nnn/GSE50081/matrix/GSE50081_series_matrix.txt.gz"
+        },
+        "GSE65858": {
+          "bytes": 21329581,
+          "cached": true,
+          "md5": "71cbba1b059e52ce6920257e04090c3b",
+          "path": "data/raw/tier2_geo/GSE65858_series_matrix.txt.gz",
+          "sha256": "ff787eb1c3adc43aca01094d3bd9a83d120387f19a23c2b2afef3f3f715c9261",
+          "url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE65nnn/GSE65858/matrix/GSE65858_series_matrix.txt.gz"
+        }
+      },
+      "moffitt_crc_dedup": {
+        "dedup_file": {
+          "bytes": 240,
+          "md5": "80be39c727ce5b1c1c1234c539003a7e",
+          "path": "data/splits/geo_moffitt_dedup.json",
+          "sha256": "1bdf4157bb85601e1b135d4c49bef6843565d784f9a69e3977159054080da22c"
+        },
+        "n_common_probes": 54675,
+        "n_duplicate_pairs_r_gt_0_98": 0,
+        "n_unique_gse17536_duplicates": 0
+      },
+      "phase": "tier2_geo",
+      "series": {
+        "GSE116918": {
+          "expr_shape": [
+            65531,
+            248
+          ],
+          "meta_columns": [
+            "gsm",
+            "title",
+            "source",
+            "tissue",
+            "patient age (years)",
+            "psa (ng/ml)",
+            "t-stage",
+            "gleason grade",
+            "bcr event (1=yes, 0=no)",
+            "follow-up time (bcr, months)",
+            "met event (1=yes, 0=no)",
+            "follow-up time (met, months)"
+          ],
+          "raw_n": 248
+        },
+        "GSE14333": {
+          "expr_shape": [
+            54675,
+            290
+          ],
+          "meta_columns": [
+            "gsm",
+            "title",
+            "source",
+            "location"
+          ],
+          "raw_n": 290
+        },
+        "GSE17536": {
+          "expr_shape": [
+            54675,
+            177
+          ],
+          "meta_columns": [
+            "gsm",
+            "title",
+            "source",
+            "age",
+            "gender",
+            "ethnicity",
+            "ajcc_stage",
+            "grade",
+            "overall_event (death from any cause)",
+            "dss_event (disease specific survival; death from cancer)",
+            "dfs_event (disease free survival; cancer recurrence)",
+            "overall survival follow-up time",
+            "dss_time",
+            "dfs_time"
+          ],
+          "raw_n": 177
+        },
+        "GSE30219": {
+          "expr_shape": [
+            54675,
+            307
+          ],
+          "meta_columns": [
+            "gsm",
+            "title",
+            "source",
+            "tissue",
+            "age at surgery",
+            "gender",
+            "histology",
+            "pt stage",
+            "pn stage",
+            "pm stage",
+            "follow-up time (months)",
+            "status",
+            "disease free survival in months",
+            "relapse (event=1; no event=0)"
+          ],
+          "raw_n": 307
+        },
+        "GSE31210": {
+          "expr_shape": [
+            54675,
+            246
+          ],
+          "meta_columns": [
+            "gsm",
+            "title",
+            "source",
+            "tissue",
+            "age (years)",
+            "gender",
+            "smoking status",
+            "bi",
+            "pathological stage",
+            "pstage iorii",
+            "gene alteration status",
+            "myc",
+            "myc_copy",
+            "cluster",
+            "relapse",
+            "days before relapse/censor",
+            "months before relapse/censor",
+            "death",
+            "days before death/censor",
+            "months before relapse/censor_16",
+            "exclude for prognosis analysis due to incomplete resection or adjuvant therapy",
+            "months before relapse/censor_15",
+            "group",
+            "months before relapse/censor_17",
+            "age"
+          ],
+          "raw_n": 246
+        },
+        "GSE39582": {
+          "expr_shape": [
+            54675,
+            585
+          ],
+          "meta_columns": [
+            "gsm",
+            "title",
+            "source",
+            "organism",
+            "dataset",
+            "sex",
+            "age.at.diagnosis (year)",
+            "tnm.stage",
+            "tnm.t",
+            "tnm.n",
+            "tnm.m",
+            "tumor.location",
+            "chemotherapy.adjuvant",
+            "chemotherapy.adjuvant.type",
+            "rfs.event",
+            "rfs.delay",
+            "os.event",
+            "os.delay (months)",
+            "mmr.status",
+            "cimp.status",
+            "cin.status",
+            "tp53.mutation",
+            "tp53.mutation.dna",
+            "tp53.mutation.exon.number",
+            "tp53.mutation.protein"
+          ],
+          "raw_n": 585
+        },
+        "GSE46691": {
+          "expr_shape": [
+            0,
+            545
+          ],
+          "meta_columns": [
+            "gsm",
+            "title",
+            "source",
+            "gleason score",
+            "metastatic event"
+          ],
+          "raw_n": 545
+        },
+        "GSE50081": {
+          "expr_shape": [
+            54675,
+            181
+          ],
+          "meta_columns": [
+            "gsm",
+            "title",
+            "source",
+            "sex",
+            "histology",
+            "t-stage",
+            "n-stage",
+            "m-stage",
+            "stage",
+            "age",
+            "smoking",
+            "survival time",
+            "status",
+            "disease-free survival time",
+            "recurrence"
+          ],
+          "raw_n": 181
+        },
+        "GSE65858": {
+          "expr_shape": [
+            31330,
+            270
+          ],
+          "meta_columns": [
+            "gsm",
+            "title",
+            "source",
+            "id",
+            "gender",
+            "age",
+            "smoking",
+            "packyears",
+            "alcohol",
+            "tumor_type",
+            "tumor_site",
+            "uicc_stage",
+            "t_category",
+            "n_category",
+            "distant_metastasis",
+            "treatment",
+            "hpv_dna",
+            "hpv16_dna_rna",
+            "os",
+            "os_event",
+            "pfs",
+            "pfs_event",
+            "consensus_cluster",
+            "akt1_mutation",
+            "apc_mutation"
+          ],
+          "raw_n": 270
+        }
+      }
+    },
+    "tier2_tcga": {
+      "counts": {
+        "cdr_raw_patients": 11160,
+        "excluded_redacted": 57,
+        "excluded_stage4_or_m1_hb_v1_5": 1015,
+        "head2_canonical_m0_pfi_cr_n": 8351,
+        "head2_dfi_cr_competing_deaths": 315,
+        "head2_dfi_cr_events": 841,
+        "head2_liu_table3_dfi_cr_n": 4694,
+        "head2_pfi_cr_competing_deaths": 661,
+        "head2_pfi_cr_events": 2465,
+        "rna_01_primary_unique_patients": 9702,
+        "rna_06_met_excluded_patients": 395,
+        "solid31_rna01_all_stages": 9479
+      },
+      "files": {
+        "cbioportal_tcga_2018_studies": {
+          "bytes": 97961,
+          "cached": true,
+          "md5": "c110dbd2b42cd01042b4f296833fa347",
+          "path": "data/raw/cbioportal/tcga_pancan_2018_studies.json",
+          "sha256": "867e807043bd8d64fb555eae6637651d516e7763c4456ff1b3cb093687dbd594",
+          "url": "https://www.cbioportal.org/api/studies?keyword=tcga_pan_can_atlas_2018"
+        },
+        "tcga_absolute": {
+          "bytes": 901812,
+          "cached": true,
+          "md5": "8ea2ca92c8ae58350538999dfa1174da",
+          "path": "data/raw/tcga_pancan/TCGA_mastercalls.abs_tables_JSedit.fixed.txt",
+          "sha256": "f430a975433d82e0098d7405619d4f12a0c765fcd97e7d63cc9b1de7f2d763cd",
+          "url": "https://api.gdc.cancer.gov/data/4f277128-f793-4354-a13d-30cc7fe9f6b5"
+        },
+        "tcga_cdr_xlsx": {
+          "bytes": 2945129,
+          "cached": true,
+          "md5": "a4591b2dcee39591f59e5e25a6ce75fa",
+          "path": "data/raw/tcga_pancan/TCGA-CDR-SupplementalTableS1.xlsx",
+          "sha256": "ea594c0fbb6731477c7ac511fab449ca9c38b0d42d269591ed9f5c4090e75a5a",
+          "url": "https://api.gdc.cancer.gov/data/1b5f413e-a8d1-4d10-92eb-7c4ae739ed81"
+        },
+        "tcga_clinical_fu": {
+          "bytes": 18633685,
+          "cached": true,
+          "md5": "ffcb35edda305dd8d615497f9214eb92",
+          "path": "data/raw/tcga_pancan/clinical_PANCAN_patient_with_followup.tsv",
+          "sha256": "a435418dfa8f488c75a5acc9247e70a2da06c86ac0e11cd1cc7a147cfc167816",
+          "url": "https://api.gdc.cancer.gov/data/0fc78496-818b-4896-bd83-52db1f533c5c"
+        },
+        "tcga_ebpp_rna": {
+          "bytes": 1882540959,
+          "cached": true,
+          "md5": "02e72c33071307ff6570621480d3c90b",
+          "path": "data/raw/tcga_pancan/EBPlusPlusAdjustPANCAN_IlluminaHiSeq_RNASeqV2.geneExp.tsv",
+          "sha256": "674b19b7ed9ae4c5ef35ee2824936429aa5d46c0735a3d180f41552fcbbdb658",
+          "url": "https://api.gdc.cancer.gov/data/3586c0da-64d0-4b74-a449-5ff4d9136611"
+        },
+        "tcga_mc3_maf": {
+          "bytes": 753339089,
+          "cached": true,
+          "md5": "639ad8f8386e98dacc22e439188aa8fa",
+          "path": "data/raw/tcga_pancan/mc3.v0.2.8.PUBLIC.maf.gz",
+          "sha256": "cb0caa0e3a80a24cc4ccaaacc95c690a4032cc87c8ac78519a5b33f3aa3f6b81",
+          "url": "https://api.gdc.cancer.gov/data/1c8cfe5f-e52d-41ba-94da-f15ea1337efc"
+        },
+        "tcga_qc_whitelist": {
+          "bytes": 8463670,
+          "cached": true,
+          "md5": "05ddd2270fb1fb24fbdc2fe9bf7384e5",
+          "path": "data/raw/tcga_pancan/merged_sample_quality_annotations.tsv",
+          "sha256": "e3190253ccb55f9f5ccc558b7f994577b2e90c2ee306814231b7d5f077364deb",
+          "url": "https://api.gdc.cancer.gov/data/1a7d7be8-675d-4e60-a105-19d4121bdebf"
+        },
+        "tcga_snp6_seg": {
+          "bytes": 166238394,
+          "cached": true,
+          "md5": "7fafc537807d5b3ddf0bb89665279a9d",
+          "path": "data/raw/tcga_pancan/broad.mit.edu_PANCAN_Genome_Wide_SNP_6_whitelisted.seg",
+          "sha256": "dd27bcf0068a537ec052653d4a856a85e5e47b2471196e846dee138758be4504",
+          "url": "https://api.gdc.cancer.gov/data/00a32f7a-c85f-4f86-850d-be53973cbc4d"
+        }
+      },
+      "phase": "tier2_tcga",
+      "splits_file": {
+        "bytes": 192152,
+        "md5": "75afb5aad8f21bbecfd9170df345f173",
+        "path": "data/splits/tcga_splits.json",
+        "sha256": "7ff3e6838ca2758d22ebca1c2bc1a42878aa44096f0f2f9ffcf9d955e8ccf743"
+      }
+    },
+    "cptac": {
+      "dedup_4step": {
+        "step1_tcga_regex_hits": 0,
+        "step2_blocklisted_retrospective_pdc": [
+          "PDC000111",
+          "PDC000113",
+          "PDC000114",
+          "PDC000115",
+          "PDC000173",
+          "PDC000174"
+        ],
+        "step3_pdc000120_id_mapping": [
+          {
+            "aliquot_submitter_id": "CPT001846-0005",
+            "case_submitter_id": "01BR044",
+            "sample_submitter_id": "CPT001846",
+            "sample_type": "Primary Tumor"
+          },
+          {
+            "aliquot_submitter_id": "CPT000814-0004",
+            "case_submitter_id": "604",
+            "sample_submitter_id": "CPT000814",
+            "sample_type": "Primary Tumor"
+          }
+        ],
+        "step4_maf_jaccard_audit": {
+          "cptac_tumors_ge10_vars": 1054,
+          "flagged_pairs_ge_0_30": [],
+          "max_jaccard_observed": 0.2941,
+          "method": "Genome-build-invariant (Hugo_Symbol:HGVSp_Short:Variant_Classification) Jaccard >= 0.30 across >= 10 nonsyn variants (handles CPTAC hg38 vs TCGA MC3 hg19)",
+          "tcga_patients_ge10_vars": 9854,
+          "zero_overlap_verified": true
+        }
+      },
+      "files": {
+        "s3:BRCA_meta.txt": {
+          "bytes": 7369,
+          "cached": true,
+          "md5": "a012cc87f1a79c2ae398386427de17b0",
+          "path": "data/raw/cptac_pancan/s3_bcm/BRCA_meta.txt",
+          "sha256": "16d00a3022fbafa9d29e74c0ee689ae63279911f04aeef2d21344ed51a0a5cb7",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/BRCA/BRCA_meta.txt"
+        },
+        "s3:BRCA_phospho_tumor": {
+          "bytes": 50633530,
+          "cached": true,
+          "md5": "43190f63b42ee64d3a82e4bd7a08d30f",
+          "path": "data/raw/cptac_pancan/s3_bcm/BRCA_phospho_tumor.txt",
+          "sha256": "64b2f52e9148747a0380b088892cd5d31cce6ac044c97e8bef88d599e084e190",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/BRCA/BRCA_phospho_site_abundance_log2_reference_intensity_normalized_Tumor.txt"
+        },
+        "s3:BRCA_survival.txt": {
+          "bytes": 2444,
+          "cached": true,
+          "md5": "44d1c74180ba4c0ddf032d860f2e19a5",
+          "path": "data/raw/cptac_pancan/s3_bcm/BRCA_survival.txt",
+          "sha256": "5fbd6f8e00efb747f3a0c8b98415ab77914f65e086f0db11bf14d2c2ea90dc30",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/BRCA/BRCA_survival.txt"
+        },
+        "s3:CCRCC_meta.txt": {
+          "bytes": 10979,
+          "cached": true,
+          "md5": "acb3504fe09e22f2d89b1cdbd43b35f8",
+          "path": "data/raw/cptac_pancan/s3_bcm/CCRCC_meta.txt",
+          "sha256": "c332231f3cbd204094236dfd302977e70bbdddcf0049e862b60dd10244d04dae",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/CCRCC/CCRCC_meta.txt"
+        },
+        "s3:CCRCC_phospho_tumor": {
+          "bytes": 46018835,
+          "cached": true,
+          "md5": "bdcb12abfc7e3c730c6102c7443e8880",
+          "path": "data/raw/cptac_pancan/s3_bcm/CCRCC_phospho_tumor.txt",
+          "sha256": "e373b43f03df3ddb5c648f5af4b57e4caa61e767c911dfd5aa1b3ded1b772d98",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/CCRCC/CCRCC_phospho_site_abundance_log2_reference_intensity_normalized_Tumor.txt"
+        },
+        "s3:CCRCC_survival.txt": {
+          "bytes": 2365,
+          "cached": true,
+          "md5": "c37d93205993f228c3aee89e18ccbdec",
+          "path": "data/raw/cptac_pancan/s3_bcm/CCRCC_survival.txt",
+          "sha256": "79a02dd8f4bea4a5246d26c5d1433d4289961b34461f914ba305d1ec3bce9120",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/CCRCC/CCRCC_survival.txt"
+        },
+        "s3:COAD_meta.txt": {
+          "bytes": 11672,
+          "cached": true,
+          "md5": "7ccdf9b12fb31f9210d1b8088b2901d4",
+          "path": "data/raw/cptac_pancan/s3_bcm/COAD_meta.txt",
+          "sha256": "5242103f57fb5d919ab7e228dd36c97b669915d6bee88ae1e5a43c3aa270295e",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/COAD/COAD_meta.txt"
+        },
+        "s3:COAD_phospho_tumor": {
+          "bytes": 30662724,
+          "cached": true,
+          "md5": "d2c5abbbd39978749c41281b41fc9775",
+          "path": "data/raw/cptac_pancan/s3_bcm/COAD_phospho_tumor.txt",
+          "sha256": "dfa526d0ec65755195269148edd5c4f87079a32645ef8cdb78fac7cd07167c4b",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/COAD/COAD_phospho_site_abundance_log2_reference_intensity_normalized_Tumor.txt"
+        },
+        "s3:COAD_survival.txt": {
+          "bytes": 2196,
+          "cached": true,
+          "md5": "490633e46fd844ce516fdcab0894054a",
+          "path": "data/raw/cptac_pancan/s3_bcm/COAD_survival.txt",
+          "sha256": "42cb95dde9c4f67fd2cb33d30c86de0a3483bd9bec8f69ca024e44d514f51acb",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/COAD/COAD_survival.txt"
+        },
+        "s3:GBM_meta.txt": {
+          "bytes": 6809,
+          "cached": true,
+          "md5": "e8509bf0492a8cddf0f53f26ce97936c",
+          "path": "data/raw/cptac_pancan/s3_bcm/GBM_meta.txt",
+          "sha256": "6617ef2f9010acec1eba09a765ca3e35e4ba2ea7ba75ba9e8734ed9ad94feecc",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/GBM/GBM_meta.txt"
+        },
+        "s3:GBM_phospho_tumor": {
+          "bytes": 65019693,
+          "cached": true,
+          "md5": "42248252cdb60fb818d9334a5dab561c",
+          "path": "data/raw/cptac_pancan/s3_bcm/GBM_phospho_tumor.txt",
+          "sha256": "6dfbe3a23e70fabb428b81b30ec3493a96cbb09ca7cf9c48e0d093f777f6c467",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/GBM/GBM_phospho_site_abundance_log2_reference_intensity_normalized_Tumor.txt"
+        },
+        "s3:GBM_survival.txt": {
+          "bytes": 2206,
+          "cached": true,
+          "md5": "da26abcfcd261bd4da0a43ddc5c073d0",
+          "path": "data/raw/cptac_pancan/s3_bcm/GBM_survival.txt",
+          "sha256": "92db5ea227ada51cecf14d9f3f8a79cb99489d30ac05e0cc071d1461ca6e659c",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/GBM/GBM_survival.txt"
+        },
+        "s3:HNSCC_meta.txt": {
+          "bytes": 12087,
+          "cached": true,
+          "md5": "faa579fde61dbd3cbd7e8a75e4de61c1",
+          "path": "data/raw/cptac_pancan/s3_bcm/HNSCC_meta.txt",
+          "sha256": "3c9e32ff8b51b4a22f967ca753185e01d79f69d860f9530f5587314bd06c80ac",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/HNSCC/HNSCC_meta.txt"
+        },
+        "s3:HNSCC_phospho_tumor": {
+          "bytes": 54793177,
+          "cached": true,
+          "md5": "96bc99e876c18457cc5569cc77d6b6a0",
+          "path": "data/raw/cptac_pancan/s3_bcm/HNSCC_phospho_tumor.txt",
+          "sha256": "c793e056d97bb39dd11e0490f3ff44d8af9b2b5e368c609ca99912b38603e861",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/HNSCC/HNSCC_phospho_site_abundance_log2_reference_intensity_normalized_Tumor.txt"
+        },
+        "s3:HNSCC_survival.txt": {
+          "bytes": 2476,
+          "cached": true,
+          "md5": "65443fa8109f44632129bb88c5047088",
+          "path": "data/raw/cptac_pancan/s3_bcm/HNSCC_survival.txt",
+          "sha256": "fad996eb4d0744421b47bbda1b993b1430e917c78995b41f2f21e6ec7576a2c7",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/HNSCC/HNSCC_survival.txt"
+        },
+        "s3:LSCC_meta.txt": {
+          "bytes": 12051,
+          "cached": true,
+          "md5": "02bbca5d40a1821fe4b04cfe00169724",
+          "path": "data/raw/cptac_pancan/s3_bcm/LSCC_meta.txt",
+          "sha256": "6c334bbd8c9c4acfc94709a7fea5fd0181efa0881cee8ce1793085a5281a9d99",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/LSCC/LSCC_meta.txt"
+        },
+        "s3:LSCC_phospho_tumor": {
+          "bytes": 62042879,
+          "cached": true,
+          "md5": "e23e02209ccc9cdca824184b16f1450b",
+          "path": "data/raw/cptac_pancan/s3_bcm/LSCC_phospho_tumor.txt",
+          "sha256": "e14fe8506376ed8f755b6066873756971013d6371092d1b7e9e7644f1e370077",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/LSCC/LSCC_phospho_site_abundance_log2_reference_intensity_normalized_Tumor.txt"
+        },
+        "s3:LSCC_survival.txt": {
+          "bytes": 2471,
+          "cached": true,
+          "md5": "d5d4b15be34b0a5d298fccb628d80eb7",
+          "path": "data/raw/cptac_pancan/s3_bcm/LSCC_survival.txt",
+          "sha256": "58561010e511669bb8f5484f51aaad50862454c57de12a8f9ab02c73b31edc75",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/LSCC/LSCC_survival.txt"
+        },
+        "s3:LUAD_meta.txt": {
+          "bytes": 12232,
+          "cached": true,
+          "md5": "ef333ebea984527098b6c5af23de8e31",
+          "path": "data/raw/cptac_pancan/s3_bcm/LUAD_meta.txt",
+          "sha256": "f9facf713af130ad097c56794f1fbc9107334e02ad9bf0df3958b40d68b6af10",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/LUAD/LUAD_meta.txt"
+        },
+        "s3:LUAD_phospho_tumor": {
+          "bytes": 57949691,
+          "cached": true,
+          "md5": "96caa1baf0241e50da4621199cb21944",
+          "path": "data/raw/cptac_pancan/s3_bcm/LUAD_phospho_tumor.txt",
+          "sha256": "5dbdb71093de80b5f8c4e8893c754ea7b3db065c461d5f10e424aa70559d1868",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/LUAD/LUAD_phospho_site_abundance_log2_reference_intensity_normalized_Tumor.txt"
+        },
+        "s3:LUAD_survival.txt": {
+          "bytes": 2485,
+          "cached": true,
+          "md5": "ed432271bc2c5d5967eee1b1b15eb163",
+          "path": "data/raw/cptac_pancan/s3_bcm/LUAD_survival.txt",
+          "sha256": "ec420eae54ddc38eb4edc2b9ec5522f066f28f8e37675dde9394f59518de3080",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/LUAD/LUAD_survival.txt"
+        },
+        "s3:OV_meta.txt": {
+          "bytes": 6029,
+          "cached": true,
+          "md5": "115db0626cf14ef2d9abcfd506b424e9",
+          "path": "data/raw/cptac_pancan/s3_bcm/OV_meta.txt",
+          "sha256": "ab6b3bb70460c682492a98f7620cbbeda61baab6e4d8bc1e25d19c0580390123",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/OV/OV_meta.txt"
+        },
+        "s3:OV_phospho_tumor": {
+          "bytes": 29097272,
+          "cached": true,
+          "md5": "e83a328013f04ee381235292721cac5f",
+          "path": "data/raw/cptac_pancan/s3_bcm/OV_phospho_tumor.txt",
+          "sha256": "509b6daee400feff78896eda5b9ce3ddba13ffb45e94f4165711834b0a0a943e",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/OV/OV_phospho_site_abundance_log2_reference_intensity_normalized_Tumor.txt"
+        },
+        "s3:OV_survival.txt": {
+          "bytes": 1689,
+          "cached": true,
+          "md5": "b4443200eb24636c5238eed1fbcd2adb",
+          "path": "data/raw/cptac_pancan/s3_bcm/OV_survival.txt",
+          "sha256": "b1f5907fafb1594e39c6e3b196dfa791c3b8086ce0a9c6e4c93ad724553d3bb8",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/OV/OV_survival.txt"
+        },
+        "s3:PDAC_meta.txt": {
+          "bytes": 11358,
+          "cached": true,
+          "md5": "ed49d065289becf6c1764cafd5425c21",
+          "path": "data/raw/cptac_pancan/s3_bcm/PDAC_meta.txt",
+          "sha256": "ce53f0acf92cbbbf165c8c27425c27b7b6de301c2e95279eaf124c37a2316d33",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/PDAC/PDAC_meta.txt"
+        },
+        "s3:PDAC_phospho_tumor": {
+          "bytes": 48706052,
+          "cached": true,
+          "md5": "968b72da6d0159d6e74c5b2733d4973d",
+          "path": "data/raw/cptac_pancan/s3_bcm/PDAC_phospho_tumor.txt",
+          "sha256": "be6834314f24daaebab9f56ad5736e314af87d7868115963e25b9e82aaf1a89f",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/PDAC/PDAC_phospho_site_abundance_log2_reference_intensity_normalized_Tumor.txt"
+        },
+        "s3:PDAC_survival.txt": {
+          "bytes": 2340,
+          "cached": true,
+          "md5": "25f1fd53bf9764665c1b7e2e0bc31b65",
+          "path": "data/raw/cptac_pancan/s3_bcm/PDAC_survival.txt",
+          "sha256": "d953102e92d1cd8749d47b85fba99ad6fe67ff70737edf5bbbbe945033510ed4",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/PDAC/PDAC_survival.txt"
+        },
+        "s3:UCEC_meta.txt": {
+          "bytes": 13972,
+          "cached": true,
+          "md5": "cd37b41d3e913fbf8fa70e42e0e16daa",
+          "path": "data/raw/cptac_pancan/s3_bcm/UCEC_meta.txt",
+          "sha256": "4058a8420129dd37f4d9035e1d87beb70a800ce9cb42754f74e7ad3d35f3020b",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/UCEC/UCEC_meta.txt"
+        },
+        "s3:UCEC_phospho_tumor": {
+          "bytes": 57212205,
+          "cached": true,
+          "md5": "de983b7b2fa2be004aff3bf513b798fa",
+          "path": "data/raw/cptac_pancan/s3_bcm/UCEC_phospho_tumor.txt",
+          "sha256": "0cb6fe7b534b00018cffbc77a64d014f72571baa4b49ad4fc4009cb060c0c70f",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/UCEC/UCEC_phospho_site_abundance_log2_reference_intensity_normalized_Tumor.txt"
+        },
+        "s3:UCEC_survival.txt": {
+          "bytes": 2212,
+          "cached": true,
+          "md5": "ceecb8a8b08da66f721ed9750f6c367c",
+          "path": "data/raw/cptac_pancan/s3_bcm/UCEC_survival.txt",
+          "sha256": "2f5b5396a65d86a057275abf8f8ec9c3b3d6cd721179f705f8c19b74a19f4088",
+          "url": "https://cptac-pancancer-data.s3.us-west-2.amazonaws.com/data_freeze_v1.2_reorganized/UCEC/UCEC_survival.txt"
+        },
+        "z8394329:bcm-brca-CNV-BRCA_WES_CNV_gene_ratio_log2.txt.gz": {
+          "bytes": 801597,
+          "cached": true,
+          "md5": "fdcf617e2fc60e2359b74b1a9ba3cde7",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-brca-CNV-BRCA_WES_CNV_gene_ratio_log2.txt.gz",
+          "sha256": "abfc4b042834840ef813c888d32a9a3b087a82e8e6e5642aebcdd457a15e4507",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-brca-CNV-BRCA_WES_CNV_gene_ratio_log2.txt.gz/content"
+        },
+        "z8394329:bcm-brca-proteomics-BRCA_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz": {
+          "bytes": 9480132,
+          "cached": true,
+          "md5": "a74586b63f55f0730f16adc0b32e41b8",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-brca-proteomics-BRCA_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz",
+          "sha256": "e42744563db3d4be060d814f5c3eb6ab2c775075254afab9e96494f715804fe9",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-brca-proteomics-BRCA_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz/content"
+        },
+        "z8394329:bcm-brca-transcriptomics-BRCA-gene_RSEM_tumor_normal_UQ_log2(x+1)_BCM.txt.gz": {
+          "bytes": 7264462,
+          "cached": true,
+          "md5": "e4de5faf4bdc233d6b20206fa8274ed1",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-brca-transcriptomics-BRCA-gene_RSEM_tumor_normal_UQ_log2(x+1)_BCM.txt.gz",
+          "sha256": "4823afc443eea101a004a3e237f4ef98d5bf3c95caa683ffea0484147eeb8754",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-brca-transcriptomics-BRCA-gene_RSEM_tumor_normal_UQ_log2(x+1)_BCM.txt.gz/content"
+        },
+        "z8394329:bcm-ccrcc-CNV-ccRCC_WES_CNV_gene_ratio_log2.txt.gz": {
+          "bytes": 583327,
+          "cached": true,
+          "md5": "c7055ca8c435cdd527606b9a10b21fc0",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-ccrcc-CNV-ccRCC_WES_CNV_gene_ratio_log2.txt.gz",
+          "sha256": "26f18dbd8b09575bf8cfcb4e8a1f98258f41dd772e2e7bb2c458e779deb11f07",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-ccrcc-CNV-ccRCC_WES_CNV_gene_ratio_log2.txt.gz/content"
+        },
+        "z8394329:bcm-ccrcc-proteomics-CCRCC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz": {
+          "bytes": 7315241,
+          "cached": true,
+          "md5": "264d093f48ba9662bd56b9b19d9af73b",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-ccrcc-proteomics-CCRCC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz",
+          "sha256": "332fae39663b095bf9de8596ef9d3a5ef077d80964d2c439d613ae79b999b401",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-ccrcc-proteomics-CCRCC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz/content"
+        },
+        "z8394329:bcm-ccrcc-transcriptomics-CCRCC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz": {
+          "bytes": 12923771,
+          "cached": true,
+          "md5": "a799ffebbfadff815afa5f8d9596e230",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-ccrcc-transcriptomics-CCRCC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz",
+          "sha256": "23e91730fa2039cd45ef3013dda3d794c718a289a9317c848e9aa31d381f62a8",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-ccrcc-transcriptomics-CCRCC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz/content"
+        },
+        "z8394329:bcm-coad-CNV-COAD_WES_CNV_gene_ratio_log2.txt.gz": {
+          "bytes": 809144,
+          "cached": true,
+          "md5": "7e661d470c1a9edc1d0148fb90f6c850",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-coad-CNV-COAD_WES_CNV_gene_ratio_log2.txt.gz",
+          "sha256": "bcdd96d02f63c957a54805570d2e687531bb63b6567161de7665f7a665d5487d",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-coad-CNV-COAD_WES_CNV_gene_ratio_log2.txt.gz/content"
+        },
+        "z8394329:bcm-coad-proteomics-COAD_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz": {
+          "bytes": 5383204,
+          "cached": true,
+          "md5": "6a146072cbcbe64db8764b632c2e94ae",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-coad-proteomics-COAD_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz",
+          "sha256": "ec6760f51d834eebc20413ff0ebcee4cec99f49c753b420854ab3c7bd2324438",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-coad-proteomics-COAD_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz/content"
+        },
+        "z8394329:bcm-coad-transcriptomics-CRC-gene_RSEM_tumor_normal_UQ_log2(x+1)_BCM.txt.gz": {
+          "bytes": 5681583,
+          "cached": true,
+          "md5": "ef362745740685122c81377fbd8fa770",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-coad-transcriptomics-CRC-gene_RSEM_tumor_normal_UQ_log2(x+1)_BCM.txt.gz",
+          "sha256": "f7ff5ff936b5242cf6e709d37060b7b09d7b4d0e56e8b85f6d32392ef045b342",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-coad-transcriptomics-CRC-gene_RSEM_tumor_normal_UQ_log2(x+1)_BCM.txt.gz/content"
+        },
+        "z8394329:bcm-gbm-CNV-GBM_WES_CNV_gene_ratio_log2.txt.gz": {
+          "bytes": 577221,
+          "cached": true,
+          "md5": "33900fdde81bfc7149a592cad2423a54",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-gbm-CNV-GBM_WES_CNV_gene_ratio_log2.txt.gz",
+          "sha256": "62896793b39d631f6b324f5d412de327a8261bfc849af33226bf12629fbd6530",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-gbm-CNV-GBM_WES_CNV_gene_ratio_log2.txt.gz/content"
+        },
+        "z8394329:bcm-gbm-proteomics-GBM_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz": {
+          "bytes": 8032786,
+          "cached": true,
+          "md5": "6380e8188f8e52326e4e3badc5935be3",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-gbm-proteomics-GBM_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz",
+          "sha256": "9a35dbfda67701e3a5455de4e0a121eac4d79765402c0ae97cc7bd2888b0f4ef",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-gbm-proteomics-GBM_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz/content"
+        },
+        "z8394329:bcm-gbm-transcriptomics-GBM-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz": {
+          "bytes": 7371499,
+          "cached": true,
+          "md5": "2013e880041365f4ff50e65b870e28d7",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-gbm-transcriptomics-GBM-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz",
+          "sha256": "ac280fa7fd18282ed7e1631c1a20cc453b83fd6906767ec962b96598483397f0",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-gbm-transcriptomics-GBM-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz/content"
+        },
+        "z8394329:bcm-hnscc-proteomics-HNSCC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz": {
+          "bytes": 8046367,
+          "cached": true,
+          "md5": "0f5eb0976fcf774639f53df780c1d4ae",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-hnscc-proteomics-HNSCC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz",
+          "sha256": "be6d0527b8d282fcd7271473028a18caef4b0c71b6347a2b9344d156ccb14fcb",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-hnscc-proteomics-HNSCC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz/content"
+        },
+        "z8394329:bcm-hnscc-transcriptomics-HNSCC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz": {
+          "bytes": 11979018,
+          "cached": true,
+          "md5": "6112161c3eb093b4fabc66711a5e1b1b",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-hnscc-transcriptomics-HNSCC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz",
+          "sha256": "c60e014b822d4d5dbea25d946de2fea134c0093770b3417531fdfda91cb655d2",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-hnscc-transcriptomics-HNSCC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz/content"
+        },
+        "z8394329:bcm-lscc-CNV-LSCC_WES_CNV_gene_ratio_log2.txt.gz": {
+          "bytes": 612061,
+          "cached": true,
+          "md5": "d2a4699acedf9aa6903399b8cedbb80b",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-lscc-CNV-LSCC_WES_CNV_gene_ratio_log2.txt.gz",
+          "sha256": "841cc2a6f5f47a1ea154dfba682f58b5b9f07beaad6a60b01f720f75d87d3720",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-lscc-CNV-LSCC_WES_CNV_gene_ratio_log2.txt.gz/content"
+        },
+        "z8394329:bcm-lscc-proteomics-LSCC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz": {
+          "bytes": 9191334,
+          "cached": true,
+          "md5": "c585436d5dd4e4d2b50e184e96029db3",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-lscc-proteomics-LSCC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz",
+          "sha256": "9a53bae94fffc33c44a7c594b923b3f2948c2508d80796097fe784cec5f7c441",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-lscc-proteomics-LSCC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz/content"
+        },
+        "z8394329:bcm-lscc-transcriptomics-LSCC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz": {
+          "bytes": 14887786,
+          "cached": true,
+          "md5": "79e5f0c46f1f8bfcd7386add33c9fcdb",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-lscc-transcriptomics-LSCC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz",
+          "sha256": "17f6263c9e634de886c79c98273f8e5cb4e49114b9ff8ff31457c163bc868e6e",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-lscc-transcriptomics-LSCC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz/content"
+        },
+        "z8394329:bcm-luad-CNV-LUAD_WES_CNV_gene_ratio_log2.txt.gz": {
+          "bytes": 655773,
+          "cached": true,
+          "md5": "25fcb97879e7750a4808bc33c5afb816",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-luad-CNV-LUAD_WES_CNV_gene_ratio_log2.txt.gz",
+          "sha256": "4c15618196ae28808eca4b290801dea45a65880c9ee1d6a94843de7996d6bbdd",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-luad-CNV-LUAD_WES_CNV_gene_ratio_log2.txt.gz/content"
+        },
+        "z8394329:bcm-luad-proteomics-LUAD_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz": {
+          "bytes": 8625334,
+          "cached": true,
+          "md5": "c234a021ab39f4bf1023ca86cf323818",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-luad-proteomics-LUAD_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz",
+          "sha256": "f02a79d3ec697ce6066205357ccd8cb8358591512e82a43ee050aab71160bc73",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-luad-proteomics-LUAD_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz/content"
+        },
+        "z8394329:bcm-luad-transcriptomics-LUAD-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz": {
+          "bytes": 14875822,
+          "cached": true,
+          "md5": "179aef2812603a70ed2b03958762d51d",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-luad-transcriptomics-LUAD-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz",
+          "sha256": "e852160a3c11805475b1818cd1fcc447a9958f49745b5f3f1d60228aa6f82678",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-luad-transcriptomics-LUAD-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz/content"
+        },
+        "z8394329:bcm-ov-CNV-HGSC_WES_CNV_gene_ratio_log2.txt.gz": {
+          "bytes": 725650,
+          "cached": true,
+          "md5": "ea7b26916468d99d6738bfbf4a5fd0b4",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-ov-CNV-HGSC_WES_CNV_gene_ratio_log2.txt.gz",
+          "sha256": "e6885cce0a24f4ea280cabcd7df4dc8eb9b7a93a519b84413872ba6a6af496ae",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-ov-CNV-HGSC_WES_CNV_gene_ratio_log2.txt.gz/content"
+        },
+        "z8394329:bcm-ov-proteomics-OV_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz": {
+          "bytes": 5510992,
+          "cached": true,
+          "md5": "9889ca9f499a24e416fe44ec8726bfb6",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-ov-proteomics-OV_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz",
+          "sha256": "d6128ab8b112dbdb0b97e85ee486ef5c9b6e1374082f1e86127e87037c0859b5",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-ov-proteomics-OV_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz/content"
+        },
+        "z8394329:bcm-ov-transcriptomics-OV-gene_RSEM_tumor_normal_UQ_log2(x+1)_BCM.txt.gz": {
+          "bytes": 5337223,
+          "cached": true,
+          "md5": "cb8d4b78dda29ef774d5fdcae56a556b",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-ov-transcriptomics-OV-gene_RSEM_tumor_normal_UQ_log2(x+1)_BCM.txt.gz",
+          "sha256": "84b321f6b03d46c3fa40d4ed1509af2b5333a7dd043ecc6bf78674bbd2a34874",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-ov-transcriptomics-OV-gene_RSEM_tumor_normal_UQ_log2(x+1)_BCM.txt.gz/content"
+        },
+        "z8394329:bcm-pdac-CNV-PDAC_WES_CNV_gene_ratio_log2.txt.gz": {
+          "bytes": 610820,
+          "cached": true,
+          "md5": "3b7a940fe4fd4701439f8a3de21c1999",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-pdac-CNV-PDAC_WES_CNV_gene_ratio_log2.txt.gz",
+          "sha256": "422c7e2a3424d4154e9974cd310b54bfb71f8a73a20010ce9ae2b42fe685d8ac",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-pdac-CNV-PDAC_WES_CNV_gene_ratio_log2.txt.gz/content"
+        },
+        "z8394329:bcm-pdac-proteomics-PDAC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz": {
+          "bytes": 7382441,
+          "cached": true,
+          "md5": "988150c28a2c1db14a3c0e62d08c06d2",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-pdac-proteomics-PDAC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz",
+          "sha256": "682b725cef0f2f815f6dc1b3966376450d414c30ffc2a561ca78a1211038375f",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-pdac-proteomics-PDAC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz/content"
+        },
+        "z8394329:bcm-pdac-transcriptomics-PDAC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz": {
+          "bytes": 14701755,
+          "cached": true,
+          "md5": "202f0a5ba11d7ede7b70f6f88ae69dfb",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-pdac-transcriptomics-PDAC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz",
+          "sha256": "e0bbed598d2d123a37df1013c00dae3e298d81241f86fcbcd4d6da7380c830fd",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-pdac-transcriptomics-PDAC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz/content"
+        },
+        "z8394329:bcm-ucec-CNV-UCEC_WES_CNV_gene_ratio_log2.txt.gz": {
+          "bytes": 608573,
+          "cached": true,
+          "md5": "b85710a7c40f0b71f1b772c92211d183",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-ucec-CNV-UCEC_WES_CNV_gene_ratio_log2.txt.gz",
+          "sha256": "f8e0e1c0b45085358b3f12602094056737c61b132817d98a72003ca096ee2c48",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-ucec-CNV-UCEC_WES_CNV_gene_ratio_log2.txt.gz/content"
+        },
+        "z8394329:bcm-ucec-proteomics-UCEC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz": {
+          "bytes": 7335302,
+          "cached": true,
+          "md5": "7b4e2e7172869d812255f9f7acf44f3d",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-ucec-proteomics-UCEC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz",
+          "sha256": "8a540d75c6b93fe3321a6a86a50022f41104a2ca2083e5e907f59dcceb72b079",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-ucec-proteomics-UCEC_proteomics_gene_abundance_log2_reference_intensity_normalized_Tumor.txt.gz/content"
+        },
+        "z8394329:bcm-ucec-transcriptomics-UCEC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz": {
+          "bytes": 8500206,
+          "cached": true,
+          "md5": "c98263541e80b4f7d0c0aa972474321c",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/bcm-ucec-transcriptomics-UCEC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz",
+          "sha256": "d7a70b257487dd5275aaa9e0fd75c94efaa5678102bb0354e46aaccb31866eee",
+          "url": "https://zenodo.org/api/records/8394329/files/bcm-ucec-transcriptomics-UCEC-gene_rsem_removed_circRNA_tumor_normal_UQ_log2(x+1)_BCM.txt.gz/content"
+        },
+        "z8394329:harmonized-all_cancers-somatic_mutation-PanCan_Union_Maf_Broad_WashU_v1.1.maf.gz": {
+          "bytes": 137758131,
+          "cached": true,
+          "md5": "93605378348864c9c40eaf497512c2b1",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/harmonized-all_cancers-somatic_mutation-PanCan_Union_Maf_Broad_WashU_v1.1.maf.gz",
+          "sha256": "cfe6500594522a711929a3c922e371481185d7515b7d15dfe56c23c5f25490b1",
+          "url": "https://zenodo.org/api/records/8394329/files/harmonized-all_cancers-somatic_mutation-PanCan_Union_Maf_Broad_WashU_v1.1.maf.gz/content"
+        },
+        "z8394329:mssm-all_cancers-clinical-clinical_Pan-cancer.May2022.tsv.gz": {
+          "bytes": 242872,
+          "cached": true,
+          "md5": "718195847eeba955b00c5a9355cb004f",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/mssm-all_cancers-clinical-clinical_Pan-cancer.May2022.tsv.gz",
+          "sha256": "6f87d995bd478fb09748b653f3fd02723d75015f478a2e89ce416c852cdb2645",
+          "url": "https://zenodo.org/api/records/8394329/files/mssm-all_cancers-clinical-clinical_Pan-cancer.May2022.tsv.gz/content"
+        },
+        "z8394329:umich-brca-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz": {
+          "bytes": 53027970,
+          "cached": true,
+          "md5": "ba50a51b408e53960b216afab9408bc5",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/umich-brca-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz",
+          "sha256": "e7ee767e8e4a1be97a95aaf8bbf51161f432a91044b58a59aa2a77aa790a8c5d",
+          "url": "https://zenodo.org/api/records/8394329/files/umich-brca-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz/content"
+        },
+        "z8394329:umich-ccrcc-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz": {
+          "bytes": 73559975,
+          "cached": true,
+          "md5": "b35b3f02732ebd846a00fd288be67eb5",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/umich-ccrcc-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz",
+          "sha256": "154f2d213ce78eab8b3f187539d31e8153d373af8304eda05b5f61c2d42c3232",
+          "url": "https://zenodo.org/api/records/8394329/files/umich-ccrcc-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz/content"
+        },
+        "z8394329:umich-coad-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz": {
+          "bytes": 39493889,
+          "cached": true,
+          "md5": "c757792079e155f1219e085c73cf6fe7",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/umich-coad-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz",
+          "sha256": "e85994f2e0e1ccdd3c9244d667db7e143969f0b3a876d05db9d33c11b2ab60c8",
+          "url": "https://zenodo.org/api/records/8394329/files/umich-coad-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz/content"
+        },
+        "z8394329:umich-gbm-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz": {
+          "bytes": 50614788,
+          "cached": true,
+          "md5": "3484fbce97d99d0f18d7eaeea3544c56",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/umich-gbm-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz",
+          "sha256": "704554ed71193e6c52a44433b3e79d681cd56b82de0576c333e9a8d93aca2b51",
+          "url": "https://zenodo.org/api/records/8394329/files/umich-gbm-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz/content"
+        },
+        "z8394329:umich-hnscc-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz": {
+          "bytes": 76436609,
+          "cached": true,
+          "md5": "19069cb29fb6a19165439bb335926a90",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/umich-hnscc-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz",
+          "sha256": "e72fd042f402df48f748175145c7cf2ee76a3d11e612bc4c76ee415e63feed23",
+          "url": "https://zenodo.org/api/records/8394329/files/umich-hnscc-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz/content"
+        },
+        "z8394329:umich-lscc-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz": {
+          "bytes": 97636657,
+          "cached": true,
+          "md5": "477a38b31ce9394213281f24f7e6abdd",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/umich-lscc-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz",
+          "sha256": "97fbcdfd7d1f301220f30cd3ad1ca5c3c00971ffcfa048762fe81a1e15284c60",
+          "url": "https://zenodo.org/api/records/8394329/files/umich-lscc-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz/content"
+        },
+        "z8394329:umich-luad-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz": {
+          "bytes": 91701794,
+          "cached": true,
+          "md5": "19bb3f93a0ed263ebb4f3ab40edfde64",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/umich-luad-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz",
+          "sha256": "957c826a6c5e428ea45a5eeac8b312634dd3b04558e9429ba52f768c00fd6cb5",
+          "url": "https://zenodo.org/api/records/8394329/files/umich-luad-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz/content"
+        },
+        "z8394329:umich-pdac-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz": {
+          "bytes": 75648459,
+          "cached": true,
+          "md5": "7f8a56a443a4f032730bb667b99b59fa",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/umich-pdac-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz",
+          "sha256": "9f46c19738025ea7a0905e65cfaa3a0adef04ea03734c94e298aece19c49c633",
+          "url": "https://zenodo.org/api/records/8394329/files/umich-pdac-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz/content"
+        },
+        "z8394329:umich-ucec-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz": {
+          "bytes": 61455081,
+          "cached": true,
+          "md5": "41b8b311c42c378d1fe83a7f82926515",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/umich-ucec-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz",
+          "sha256": "0e4f9132448a3d5dbf20050b6ef42c2902ff454a275f913a57381d75142a4aee",
+          "url": "https://zenodo.org/api/records/8394329/files/umich-ucec-phosphoproteomics-Report_abundance_groupby=multi-site_protNorm=MD_gu=2.tsv.gz/content"
+        },
+        "z8394329:washu-hnscc-CNV-HNSCC.gene_level.from_seg.filtered.tsv.gz": {
+          "bytes": 4037883,
+          "cached": true,
+          "md5": "4de63ec69723902baff82ce642e332e3",
+          "path": "data/raw/cptac_pancan/zenodo_8394329/washu-hnscc-CNV-HNSCC.gene_level.from_seg.filtered.tsv.gz",
+          "sha256": "2d456d1c863e104b8fa5d2ef9796598dab99b2adeefbc5e28b9f4bdebab3f751",
+          "url": "https://zenodo.org/api/records/8394329/files/washu-hnscc-CNV-HNSCC.gene_level.from_seg.filtered.tsv.gz/content"
+        },
+        "zenodo_index": {
+          "bytes": 30203,
+          "cached": true,
+          "md5": "410a3eced962a60092a1f568ac789fd1",
+          "path": "data/raw/cptac_pancan/zenodo_10573663_index.tsv",
+          "sha256": "92fbfab45bac5fe8df4e642cc42a4d462581bec5caa4a75667ef28cbb5188782",
+          "url": "https://zenodo.org/api/records/10573663/files/index.tsv/content"
+        }
+      },
+      "phase": "cptac",
+      "survival_audit": {
+        "cptac2_ssl_only": {
+          "BRCA": {
+            "at_risk_1yr": 63,
+            "at_risk_2yr": 0,
+            "at_risk_5yr": 0,
+            "competing_deaths": 0,
+            "pfs_events": 0,
+            "valid_pfs_n": 95
+          },
+          "COAD": {
+            "at_risk_1yr": 46,
+            "at_risk_2yr": 0,
+            "at_risk_5yr": 0,
+            "competing_deaths": 0,
+            "pfs_events": 0,
+            "valid_pfs_n": 91
+          },
+          "OV": {
+            "at_risk_1yr": 24,
+            "at_risk_2yr": 4,
+            "at_risk_5yr": 2,
+            "competing_deaths": 0,
+            "pfs_events": 0,
+            "valid_pfs_n": 62
+          }
+        },
+        "cptac3_locked_external": {
+          "CCRCC": {
+            "at_risk_1yr": 71,
+            "at_risk_2yr": 46,
+            "at_risk_5yr": 3,
+            "competing_deaths": 12,
+            "pfs_events": 18,
+            "valid_pfs_n": 94
+          },
+          "GBM": {
+            "at_risk_1yr": 38,
+            "at_risk_2yr": 12,
+            "at_risk_5yr": 0,
+            "competing_deaths": 23,
+            "pfs_events": 52,
+            "valid_pfs_n": 87
+          },
+          "HNSCC": {
+            "at_risk_1yr": 80,
+            "at_risk_2yr": 43,
+            "at_risk_5yr": 0,
+            "competing_deaths": 25,
+            "pfs_events": 19,
+            "valid_pfs_n": 102
+          },
+          "LSCC": {
+            "at_risk_1yr": 69,
+            "at_risk_2yr": 49,
+            "at_risk_5yr": 1,
+            "competing_deaths": 10,
+            "pfs_events": 20,
+            "valid_pfs_n": 92
+          },
+          "LUAD": {
+            "at_risk_1yr": 72,
+            "at_risk_2yr": 29,
+            "at_risk_5yr": 3,
+            "competing_deaths": 14,
+            "pfs_events": 23,
+            "valid_pfs_n": 104
+          },
+          "PDAC": {
+            "at_risk_1yr": 45,
+            "at_risk_2yr": 11,
+            "at_risk_5yr": 0,
+            "competing_deaths": 26,
+            "pfs_events": 55,
+            "valid_pfs_n": 100
+          },
+          "UCEC": {
+            "at_risk_1yr": 86,
+            "at_risk_2yr": 50,
+            "at_risk_5yr": 1,
+            "competing_deaths": 5,
+            "pfs_events": 12,
+            "valid_pfs_n": 94
+          }
+        },
+        "cptac3_pooled": {
+          "at_risk_1yr": 461,
+          "at_risk_2yr": 240,
+          "at_risk_5yr": 8,
+          "competing_deaths": 115,
+          "n_cohorts": 7,
+          "pfs_events": 199,
+          "valid_pfs_n": 673
+        }
+      }
+    }
+  }
+}
