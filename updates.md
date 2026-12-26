@@ -12,8 +12,8 @@
 | **Stage 8: Paper & Gate V4** | `Q1–Q3` | Write LaTeX preprint grounded in `INTERPRETATION.md` + `gate-V3.md` → **Hard Stop Gate `V4`** | `paper/*.pdf` | **PENDING** |
 | **Stage 9: Release & Outreach** | — | Private GH backup → public tag → Zenodo Concept DOI → open `Publisher` | GH Release + DOI | **PENDING** |
 
-- **Deliverable:** Synthesized all 12 verified specialist tracks into [deep-research-result.md](file://wsl.localhost/Debian/home/ifeigen/lab/workspaces/camp-1/deep-research-result.md) and initialized the `camp-1` git repository with Stage 1 + Stage 2 committed (SHA recorded below).
+- **Deliverable:** Synthesized all 12 verified specialist tracks into [deep-research-result.md](file://wsl.localhost/Debian/home/ifeigen/lab/workspaces/camp-1/deep-research-result.md) and initialized the `camp-1` git repository with Stage 1 + Stage 2 committed at `ff67c0f` (`ff67c0f1f928f5d3b6a770215a203cca6aff4225`).
 - **Exact next step:** Open **`BTW`** (and optionally **`Teacher`** early) to inspect `deep-research-result.md` and resolve the Stage 3 design decisions (e.g., `MSK-MET` Zenodo CC-BY verification, `MSK-CHORD` Phase-2 scope, DepMap 24Q4 staging) before drafting `plan.md` for Gate `V1`.
 
 ## Milestone Log
-- **2026-12-27 (Stage 1 + Stage 2):** Completed Track A A100 triage + `problem-statement.md` and 12-track Stage 2 deep research bible (`deep-research-result.md`). Initializing git repo and logging commit SHA.
+- **2026-12-27 (Stage 1 + Stage 2 — `ff67c0f`):** Completed Track A A100 triage + `problem-statement.md` and 12-track Stage 2 deep research bible (`deep-research-result.md`); ran `git init` and committed Stage 1 + Stage 2 (`ff67c0f1f928f5d3b6a770215a203cca6aff4225`).
