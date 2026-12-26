@@ -1,5 +1,7 @@
 # Python / virtualenvs / caches
 .venv/
+.r_env/
+.wt/
 __pycache__/
 *.py[cod]
 .pytest_cache/

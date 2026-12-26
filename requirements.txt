@@ -1,0 +1,16 @@
+# CaMP-1 Core Dependencies (GNU AGPLv3 codebase; zero non-permissive benchmark libs)
+# NOTE: On Qualia Max A100 pods, install CUDA torch wheel before/with this file.
+# On local CPU WSL tests, install CPU torch wheel from https://download.pytorch.org/whl/cpu.
+numpy>=1.26.0
+pandas>=2.1.0
+scipy>=1.11.0
+pyarrow>=15.0.0
+openpyxl>=3.1.0
+requests>=2.31.0
+torch>=2.3.0
+scikit-learn>=1.4.0
+lightgbm>=4.3.0
+lifelines>=0.28.0
+statsmodels>=0.14.0
+rdata>=0.11.0
+pytest>=8.0.0

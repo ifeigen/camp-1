@@ -1,0 +1,13 @@
+# CaMP-1 Isolated Optional Benchmark Dependencies (Stage 6 Comparators ONLY)
+#
+# LICENSE NOTICE (Gate V1 W-V1-8):
+# - tabpfn (pinned to ModelVersion.V2, Prior-Labs/TabPFN-v2-clf & -reg) is
+#   governed by the Prior Labs License v1.1 (Apache 2.0 + attribution notice;
+#   strictly avoid v2.5/v3+ non-commercial terms). Zero TabPFN weights are
+#   redistributed by CaMP-1; install optionally only when running comparator
+#   benchmarks.
+# - BulkRNABert (InstaDeepAI/BulkRNABert, Apache-2.0) requires transformers +
+#   safetensors for frozen bulk RNA-seq embedding extraction on non-TCGA cohorts.
+tabpfn>=2.0.0,<2.5.0
+transformers>=4.41.0
+safetensors>=0.4.3
