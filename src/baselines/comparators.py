@@ -2991,13 +2991,23 @@ _GENE_SYMBOL_ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 
-def _load_genefu_spec(spec: Optional[Union[Mapping[str, Any], str, Path]]) -> Optional[dict[str, Any]]:
+def _load_genefu_spec(
+    spec: Optional[Union[Mapping[str, Any], str, Path]],
+    section: Optional[str] = None,
+) -> Optional[dict[str, Any]]:
     if spec is None:
         return None
     if isinstance(spec, (str, Path)):
         with Path(spec).open("r", encoding="utf-8") as fh:
-            return dict(json.load(fh))
-    return dict(spec)
+            data = dict(json.load(fh))
+    else:
+        data = dict(spec)
+    if section is not None:
+        if "signatures" in data and isinstance(data["signatures"], Mapping) and section in data["signatures"]:
+            return dict(data["signatures"][section])
+        if section in data and isinstance(data[section], Mapping):
+            return dict(data[section])
+    return data
 
 
 def _extract_gene_dataframe(
@@ -3129,14 +3139,14 @@ class PAM50Proxy:
     """Canonical Bioconductor `genefu` PAM50 (`pam50.robust`) & Parker ROR-S proxy.
 
     Supports:
-    - `input_mode='canonical_log2'` (default): robust gene-wise median/quantile
-      centering (training-frozen when `fit()` is called, or cohort median if
-      called directly) + Spearman rank correlation to the 5 subtype centroids +
-      exact Parker 2009 / `genefu::rorS` score.
+    - `input_mode='canonical_log2'` (default): robust gene-wise quantile scaling
+      (`q=0.05`, matching `genefu::pam50.robust`) for subtype calls & probabilities
+      (`max(cor, 0) / sum(max(cor, 0))`), plus exact `genefu::rorS` Spearman
+      correlation risk scoring (`0.05*Basal + 0.12*Her2 - 0.34*LumA + 0.23*LumB`).
     - `input_mode='rank_n1'`: strictly N=1 single-sample within-sample Rank-Gauss
       transformation before Spearman centroid correlation.
     - `spec`: optional dict or path to `r_genefu_golden.json` supplying exact R
-      `genefu::pam50.robust$centroids` & scaling parameters for r > 0.999 parity.
+      `genefu::pam50.robust` centroids & parameters for r > 0.999 parity.
     """
 
     def __init__(
@@ -3145,21 +3155,41 @@ class PAM50Proxy:
         spec: Optional[Union[Mapping[str, Any], str, Path]] = None,
         robust_rescale: bool = True,
         rescale_q: float = 0.05,
+        rors_use_scaled: bool = False,
     ) -> None:
         if input_mode not in {"canonical_log2", "rank_n1"}:
             raise ValueError(f"Unsupported input_mode: {input_mode!r}")
         self.input_mode = input_mode
         self.robust_rescale = bool(robust_rescale)
         self.rescale_q = float(rescale_q)
+        self.rors_use_scaled = bool(rors_use_scaled)
 
-        loaded = _load_genefu_spec(spec)
-        pam_spec = loaded.get("pam50", loaded) if loaded is not None else None
+        pam_spec = _load_genefu_spec(spec, section="pam50")
         if pam_spec is not None and "centroids" in pam_spec:
-            self.genes_: tuple[str, ...] = tuple(str(g).upper() for g in pam_spec["genes"])
-            self.subtypes_: tuple[str, ...] = tuple(str(s) for s in pam_spec["subtypes"])
-            self.centroids_: np.ndarray = np.asarray(pam_spec["centroids"], dtype=np.float64)
+            raw_centroids = pam_spec["centroids"]
+            if isinstance(raw_centroids, list) and raw_centroids and isinstance(raw_centroids[0], Mapping):
+                # Bioconductor r_genefu_golden.json schema: list of per-gene dicts
+                self.subtypes_: tuple[str, ...] = tuple(
+                    str(s) for s in pam_spec.get("subtype_names", pam_spec.get("subtypes", PAM50_SUBTYPES))
+                )
+                self.genes_: tuple[str, ...] = tuple(str(row["symbol"]).upper() for row in raw_centroids)
+                self.centroids_: np.ndarray = np.asarray(
+                    [[float(row[s]) for s in self.subtypes_] for row in raw_centroids],
+                    dtype=np.float64,
+                )
+                if "rescale_q" in pam_spec:
+                    self.rescale_q = float(pam_spec["rescale_q"])
+                if "std" in pam_spec:
+                    self.robust_rescale = str(pam_spec["std"]).lower() == "robust"
+            else:
+                self.genes_ = tuple(str(g).upper() for g in pam_spec["genes"])
+                self.subtypes_ = tuple(
+                    str(s) for s in pam_spec.get("subtypes", pam_spec.get("subtype_names", PAM50_SUBTYPES))
+                )
+                self.centroids_ = np.asarray(raw_centroids, dtype=np.float64)
             self.rors_weights_: dict[str, float] = {
-                str(k): float(v) for k, v in pam_spec.get("rors_weights", PAM50_RORS_WEIGHTS).items()
+                str(k): float(v)
+                for k, v in pam_spec.get("rors_weights", PAM50_RORS_WEIGHTS).items()
             }
         else:
             self.genes_ = PAM50_GENES
@@ -3172,6 +3202,8 @@ class PAM50Proxy:
         self.ref_medians_: Optional[np.ndarray] = None
         self.ref_q_low_: Optional[np.ndarray] = None
         self.ref_q_high_: Optional[np.ndarray] = None
+        self.rors_q_low_: Optional[float] = None
+        self.rors_q_high_: Optional[float] = None
 
     def _extract_pam50_matrix(
         self,
@@ -3193,20 +3225,49 @@ class PAM50Proxy:
             )
         return mat, present
 
+    def _spearman_to_centroids(self, mat: np.ndarray) -> np.ndarray:
+        n = mat.shape[0]
+        n_sub = len(self.subtypes_)
+        corrs = np.zeros((n, n_sub), dtype=np.float64)
+        for i in range(n):
+            row = mat[i]
+            valid = np.isfinite(row)
+            if int(np.sum(valid)) < 3:
+                continue
+            r_valid = row[valid]
+            if np.std(r_valid) < 1e-12:
+                continue
+            for s in range(n_sub):
+                c_valid = self.centroids_[valid, s]
+                if np.std(c_valid) < 1e-12:
+                    corrs[i, s] = 0.0
+                else:
+                    rho = spearmanr(r_valid, c_valid).statistic
+                    corrs[i, s] = 0.0 if not np.isfinite(rho) else float(rho)
+        return corrs
+
     def fit(
         self,
         X: Union[pd.DataFrame, np.ndarray],
         gene_names: Optional[Sequence[str]] = None,
     ) -> "PAM50Proxy":
-        """Fit training-fold robust gene centering/scaling statistics (zero test leakage)."""
+        """Fit training-fold robust gene & ROR-S scaling statistics (zero test leakage)."""
         mat, _ = self._extract_pam50_matrix(X, gene_names=gene_names)
-        if self.input_mode == "rank_n1":
-            mat = _within_sample_rank_gauss(mat)
+        work = _within_sample_rank_gauss(mat) if self.input_mode == "rank_n1" else mat
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
-            self.ref_medians_ = np.nanmedian(mat, axis=0)
-            self.ref_q_low_ = np.nanquantile(mat, self.rescale_q / 2.0, axis=0)
-            self.ref_q_high_ = np.nanquantile(mat, 1.0 - self.rescale_q / 2.0, axis=0)
+            self.ref_medians_ = np.nanmedian(work, axis=0)
+            self.ref_q_low_ = np.nanquantile(work, self.rescale_q / 2.0, axis=0)
+            self.ref_q_high_ = np.nanquantile(work, 1.0 - self.rescale_q / 2.0, axis=0)
+
+        ror_mat = self._scale_matrix(mat) if (self.rors_use_scaled or self.input_mode == "rank_n1") else mat
+        corrs_ror = self._spearman_to_centroids(ror_mat)
+        ror_raw = np.zeros(mat.shape[0], dtype=np.float64)
+        for s_idx, s_name in enumerate(self.subtypes_):
+            ror_raw += self.rors_weights_.get(s_name, 0.0) * corrs_ror[:, s_idx]
+        if ror_raw.size > 1:
+            self.rors_q_low_ = float(np.quantile(ror_raw, self.rescale_q / 2.0))
+            self.rors_q_high_ = float(np.quantile(ror_raw, 1.0 - self.rescale_q / 2.0))
         return self
 
     def _scale_matrix(self, mat: np.ndarray) -> np.ndarray:
@@ -3227,16 +3288,18 @@ class PAM50Proxy:
                 ql = np.nanquantile(mat, self.rescale_q / 2.0, axis=0)
                 qh = np.nanquantile(mat, 1.0 - self.rescale_q / 2.0, axis=0)
         else:
-            # N=1 without fitted reference: center within sample
             return mat - np.nanmedian(mat, axis=1, keepdims=True)
 
         med = np.where(np.isfinite(med), med, 0.0)
         if self.robust_rescale and ql is not None and qh is not None:
-            # Bioconductor genefu::rescale(q=0.05): (x - q_low) / (q_high - q_low) * 2 - 1
+            # Bioconductor genefu::rescale(q=0.05): 2 * ((x - q_low) / (q_high - q_low) - 0.5)
             span = qh - ql
             valid_span = np.isfinite(span) & (span > 1e-8)
-            out = np.where(valid_span, 2.0 * (mat - ql) / np.where(valid_span, span, 1.0) - 1.0, mat - med)
-            return out
+            return np.where(
+                valid_span,
+                2.0 * ((mat - ql) / np.where(valid_span, span, 1.0) - 0.5),
+                mat - med,
+            )
         return mat - med
 
     def predict_scores(
@@ -3244,41 +3307,52 @@ class PAM50Proxy:
         X: Union[pd.DataFrame, np.ndarray],
         gene_names: Optional[Sequence[str]] = None,
     ) -> dict[str, Any]:
-        """Compute PAM50 centroid Spearman correlations, subtype calls, and ROR-S."""
+        """Compute PAM50 centroid Spearman correlations, subtype calls, probabilities, and ROR-S."""
         mat, _ = self._extract_pam50_matrix(X, gene_names=gene_names)
         scaled = self._scale_matrix(mat)
-        n = scaled.shape[0]
-        n_sub = len(self.subtypes_)
-        corrs = np.zeros((n, n_sub), dtype=np.float64)
-
-        for i in range(n):
-            row = scaled[i]
-            valid = np.isfinite(row)
-            if int(np.sum(valid)) < 3:
-                continue
-            r_valid = row[valid]
-            for s in range(n_sub):
-                c_valid = self.centroids_[valid, s]
-                if np.std(r_valid) < 1e-12 or np.std(c_valid) < 1e-12:
-                    corrs[i, s] = 0.0
-                else:
-                    rho = spearmanr(r_valid, c_valid).statistic
-                    corrs[i, s] = 0.0 if not np.isfinite(rho) else float(rho)
+        corrs = self._spearman_to_centroids(scaled)
 
         subtype_idx = np.argmax(corrs, axis=1)
         subtypes = np.array([self.subtypes_[int(idx)] for idx in subtype_idx], dtype=object)
 
-        # Exact Parker 2009 / genefu::rorS formula
-        ror_raw = np.zeros(n, dtype=np.float64)
-        for s_idx, s_name in enumerate(self.subtypes_):
-            ror_raw += self.rors_weights_.get(s_name, 0.0) * corrs[:, s_idx]
+        # Bioconductor genefu::intrinsic.cluster.predict posterior probabilities
+        pos_c = np.maximum(corrs, 0.0)
+        row_sums = np.sum(pos_c, axis=1, keepdims=True)
+        subtype_proba = np.where(row_sums > 0.0, pos_c / np.maximum(row_sums, 1e-12), 1.0 / len(self.subtypes_))
 
-        # Canonical linear scaling to [0, 100] (min possible ~ -0.74, max ~ +0.74;
-        # standard Parker/genefu map: 100 * (ror_raw + 0.34) / 0.57 clipped to [0, 100])
-        ror_scaled = np.clip(100.0 * (ror_raw + 0.34) / 0.57, 0.0, 100.0)
+        # Exact Bioconductor genefu::rorS: Spearman correlation on canonical log2 matrix
+        # (unless rors_use_scaled=True or rank_n1 mode)
+        if self.input_mode == "rank_n1" or self.rors_use_scaled:
+            corrs_ror = corrs
+        else:
+            corrs_ror = self._spearman_to_centroids(mat)
+
+        ror_raw = np.zeros(mat.shape[0], dtype=np.float64)
+        for s_idx, s_name in enumerate(self.subtypes_):
+            ror_raw += self.rors_weights_.get(s_name, 0.0) * corrs_ror[:, s_idx]
+
+        # Exact genefu::rorS quantile rescaling (q=0.05) to [0, 100] when cohort/ref quantiles exist
+        if self.rors_q_low_ is not None and self.rors_q_high_ is not None and (self.rors_q_high_ - self.rors_q_low_) > 1e-8:
+            ror_scaled = np.clip(
+                100.0 * (ror_raw - self.rors_q_low_) / (self.rors_q_high_ - self.rors_q_low_),
+                0.0,
+                100.0,
+            )
+        elif ror_raw.size > 1 and self.robust_rescale:
+            ql = float(np.quantile(ror_raw, self.rescale_q / 2.0))
+            qh = float(np.quantile(ror_raw, 1.0 - self.rescale_q / 2.0))
+            if (qh - ql) > 1e-8:
+                ror_scaled = np.clip(100.0 * (ror_raw - ql) / (qh - ql), 0.0, 100.0)
+            else:
+                ror_scaled = np.clip(100.0 * (ror_raw + 0.34) / 0.57, 0.0, 100.0)
+        else:
+            ror_scaled = np.clip(100.0 * (ror_raw + 0.34) / 0.57, 0.0, 100.0)
+
         return {
             "subtype": subtypes,
             "subtype_corrs": corrs,
+            "subtype_proba": subtype_proba,
+            "rors_corrs": corrs_ror,
             "subtypes_order": self.subtypes_,
             "ror_s_raw": ror_raw,
             "ror_s_scaled": ror_scaled,
@@ -3318,33 +3392,60 @@ MAMMAPRINT70_GENES_AND_WEIGHTS: tuple[tuple[str, float], ...] = (
 class MammaPrint70Proxy:
     """Canonical Bioconductor `genefu::gene70` (van 't Veer 70-gene) proxy.
 
-    Computes Pearson/cosine correlation to the good-prognosis centroid profile
-    (higher correlation = better prognosis, lower distant-metastasis risk).
-    Supports canonical log2 and N=1 rank-reference sensitivity modes plus
-    exact R `genefu` spec loading for r > 0.999 parity.
+    Computes correlation to the good-prognosis centroid profile (higher
+    good-prognosis correlation = lower distant-metastasis risk; `risk_score =
+    -good_prog_corr` matches `genefu::gene70$score` directly!).
+    Supports canonical log2 (`std='none'` or `std='robust'`) and N=1
+    rank-reference sensitivity modes plus exact R `genefu` golden spec loading
+    (deduplicating mapped EntrezGene.IDs identically to `genefu::gene70`) for
+    r > 0.999 parity.
     """
 
     def __init__(
         self,
         input_mode: str = "canonical_log2",
         spec: Optional[Union[Mapping[str, Any], str, Path]] = None,
-        corr_method: str = "pearson",
+        corr_method: Optional[str] = None,
+        std: str = "none",
+        rescale_q: float = 0.05,
         good_prog_threshold: float = 0.4,
     ) -> None:
         if input_mode not in {"canonical_log2", "rank_n1"}:
             raise ValueError(f"Unsupported input_mode: {input_mode!r}")
-        if corr_method not in {"pearson", "cosine", "spearman"}:
-            raise ValueError(f"Unsupported corr_method: {corr_method!r}")
+        if std not in {"none", "robust", "median"}:
+            raise ValueError(f"Unsupported std: {std!r}")
         self.input_mode = input_mode
-        self.corr_method = corr_method
+        self.std = std
+        self.rescale_q = float(rescale_q)
         self.good_prog_threshold = float(good_prog_threshold)
 
-        loaded = _load_genefu_spec(spec)
-        mp_spec = loaded.get("mammaprint70", loaded) if loaded is not None else None
-        if mp_spec is not None and "centroid_good" in mp_spec:
-            self.genes_: tuple[str, ...] = tuple(str(g).upper() for g in mp_spec["genes"])
-            self.centroid_good_: np.ndarray = np.asarray(mp_spec["centroid_good"], dtype=np.float64)
-            self.corr_method = str(mp_spec.get("corr_method", self.corr_method))
+        mp_spec = _load_genefu_spec(spec, section="mammaprint70")
+        if mp_spec is not None and "gene_table" in mp_spec:
+            # Bioconductor r_genefu_golden.json schema: exact Entrez-deduped gene70 mapping
+            genes_list: list[str] = []
+            centroid_list: list[float] = []
+            seen_entrez: set[int] = set()
+            for row in mp_spec["gene_table"]:
+                eid = row.get("EntrezGene.ID")
+                if eid is None or int(eid) in seen_entrez:
+                    continue
+                seen_entrez.add(int(eid))
+                hugo = row.get("HUGO.gene.symbol")
+                ncbi = row.get("NCBI.gene.symbol")
+                sym = (
+                    hugo if isinstance(hugo, str) and hugo.strip()
+                    else (ncbi if isinstance(ncbi, str) and ncbi.strip() else str(row.get("probe", "")))
+                )
+                genes_list.append(sym.strip().upper())
+                centroid_list.append(float(row["average_good_prognosis_profile"]))
+            self.genes_: tuple[str, ...] = tuple(genes_list)
+            self.centroid_good_: np.ndarray = np.asarray(centroid_list, dtype=np.float64)
+            # genefu::gene70 uses Spearman rank correlation against average.good.prognosis.profile
+            self.corr_method = str(corr_method or mp_spec.get("corr_method", "spearman"))
+        elif mp_spec is not None and "centroid_good" in mp_spec:
+            self.genes_ = tuple(str(g).upper() for g in mp_spec["genes"])
+            self.centroid_good_ = np.asarray(mp_spec["centroid_good"], dtype=np.float64)
+            self.corr_method = str(corr_method or mp_spec.get("corr_method", "pearson"))
             self.good_prog_threshold = float(
                 mp_spec.get("good_prog_threshold", self.good_prog_threshold)
             )
@@ -3353,7 +3454,14 @@ class MammaPrint70Proxy:
             self.centroid_good_ = np.asarray(
                 [w for _, w in MAMMAPRINT70_GENES_AND_WEIGHTS], dtype=np.float64
             )
+            self.corr_method = str(corr_method or "pearson")
+
+        if self.corr_method not in {"pearson", "cosine", "spearman"}:
+            raise ValueError(f"Unsupported corr_method: {self.corr_method!r}")
+
         self.ref_medians_: Optional[np.ndarray] = None
+        self.ref_q_low_: Optional[np.ndarray] = None
+        self.ref_q_high_: Optional[np.ndarray] = None
 
     def _extract_matrix(
         self,
@@ -3381,11 +3489,12 @@ class MammaPrint70Proxy:
         gene_names: Optional[Sequence[str]] = None,
     ) -> "MammaPrint70Proxy":
         mat = self._extract_matrix(X, gene_names=gene_names)
-        if self.input_mode == "rank_n1":
-            mat = _within_sample_rank_gauss(mat)
+        work = _within_sample_rank_gauss(mat) if self.input_mode == "rank_n1" else mat
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
-            self.ref_medians_ = np.nanmedian(mat, axis=0)
+            self.ref_medians_ = np.nanmedian(work, axis=0)
+            self.ref_q_low_ = np.nanquantile(work, self.rescale_q / 2.0, axis=0)
+            self.ref_q_high_ = np.nanquantile(work, 1.0 - self.rescale_q / 2.0, axis=0)
         return self
 
     def predict_scores(
@@ -3398,7 +3507,25 @@ class MammaPrint70Proxy:
             prof = _within_sample_rank_gauss(mat)
             if self.ref_medians_ is not None:
                 prof = prof - np.where(np.isfinite(self.ref_medians_), self.ref_medians_, 0.0)
-        else:
+        elif self.std == "robust":
+            if self.ref_q_low_ is not None and self.ref_q_high_ is not None:
+                ql, qh = self.ref_q_low_, self.ref_q_high_
+            elif mat.shape[0] > 1:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", RuntimeWarning)
+                    ql = np.nanquantile(mat, self.rescale_q / 2.0, axis=0)
+                    qh = np.nanquantile(mat, 1.0 - self.rescale_q / 2.0, axis=0)
+            else:
+                ql = np.nanmin(mat, axis=1, keepdims=True)
+                qh = np.nanmax(mat, axis=1, keepdims=True)
+            span = qh - ql
+            valid_span = np.isfinite(span) & (span > 1e-8)
+            prof = np.where(
+                valid_span,
+                2.0 * ((mat - ql) / np.where(valid_span, span, 1.0) - 0.5),
+                mat,
+            )
+        elif self.std == "median":
             if self.ref_medians_ is not None:
                 prof = mat - np.where(np.isfinite(self.ref_medians_), self.ref_medians_, 0.0)
             elif mat.shape[0] > 1:
@@ -3408,6 +3535,9 @@ class MammaPrint70Proxy:
                 prof = mat - np.where(np.isfinite(med), med, 0.0)
             else:
                 prof = mat - np.nanmedian(mat, axis=1, keepdims=True)
+        else:
+            # std == "none" (matches Bioconductor genefu::gene70 std="none")
+            prof = mat
 
         n = prof.shape[0]
         good_corr = np.zeros(n, dtype=np.float64)
@@ -3428,7 +3558,6 @@ class MammaPrint70Proxy:
                     val = spearmanr(rv, cv).statistic
                     good_corr[i] = 0.0 if not np.isfinite(val) else float(val)
             else:
-                # Pearson correlation (genefu::gene70 canonical metric)
                 rc = rv - np.mean(rv)
                 cc = cv - np.mean(cv)
                 denom = float(np.linalg.norm(rc) * np.linalg.norm(cc))
@@ -3469,14 +3598,19 @@ class Oncotype21Proxy:
     """Exact Paik et al. (NEJM 2004) / Bioconductor `genefu::oncotypedx` 21-gene proxy.
 
     Mathematical formulation:
-    1. 5 reference genes (`ACTB, GAPDH, GUSB, RPLP0, TFRC`) normalization:
-       `x'_g = x_g - mean(x_ref) + ref_offset` (strictly shift-invariant to adding
-       any per-sample constant across all 21 genes!).
+    1. Input scaling modes:
+       - `use_reference_norm=True` (Paik 2004 RT-PCR mode): normalizes the 16
+         cancer genes against the 5 reference genes (`ACTB, GAPDH, GUSB, RPLP0,
+         TFRC`) via `x'_g = x_g - mean(x_ref) + ref_offset` (shift-invariant).
+       - `genefu_rescale=True` (`genefu::oncotypedx(do.scaling=TRUE)`): rescales
+         each gene to `[0, 15]` via min-max (`15 * (x - min) / (max - min)`).
+       - `use_reference_norm=False, genefu_rescale=False` (`genefu::oncotypedx(do.scaling=FALSE)`):
+         evaluates Paik 2004 group equations directly on canonical log2 inputs.
     2. Exact group scores & Paik 2004 lower thresholds:
-       - `GRB7_score  = max(0.9 * GRB7 + 0.1 * ERBB2, 8.0)`
-       - `ER_score    = (0.8 * ESR1 + 1.2 * PGR + BCL2 + SCUBE2) / 4.0`
+       - `GRB7_score   = max(0.9 * GRB7 + 0.1 * ERBB2, 8.0)`
+       - `ER_score     = (0.8 * ESR1 + 1.2 * PGR + BCL2 + SCUBE2) / 4.0`
        - `Prolif_score = max((BIRC5 + MKI67 + MYBL2 + CCNB1 + AURKA) / 5.0, 6.5)`
-       - `Inv_score   = (CTSV + MMP11) / 2.0`
+       - `Inv_score    = (CTSV + MMP11) / 2.0`
     3. Unscaled Recurrence Score (`RSU`):
        `RSU = 0.47*GRB7 - 0.34*ER + 1.04*Prolif + 0.10*Inv + 0.05*CD68 - 0.08*GSTM1 - 0.07*BAG1`
     4. Scaled Recurrence Score (`RS`):
@@ -3487,7 +3621,7 @@ class Oncotype21Proxy:
         self,
         input_mode: str = "canonical_log2",
         spec: Optional[Union[Mapping[str, Any], str, Path]] = None,
-        use_reference_norm: bool = True,
+        use_reference_norm: Optional[bool] = None,
         ref_offset: float = 10.0,
         genefu_rescale: bool = False,
         rescale_q: float = 0.05,
@@ -3495,13 +3629,11 @@ class Oncotype21Proxy:
         if input_mode not in {"canonical_log2", "rank_n1"}:
             raise ValueError(f"Unsupported input_mode: {input_mode!r}")
         self.input_mode = input_mode
-        self.use_reference_norm = bool(use_reference_norm)
         self.ref_offset = float(ref_offset)
         self.genefu_rescale = bool(genefu_rescale)
         self.rescale_q = float(rescale_q)
 
-        loaded = _load_genefu_spec(spec)
-        onc_spec = loaded.get("oncotype21", loaded) if loaded is not None else None
+        onc_spec = _load_genefu_spec(spec, section="oncotype21")
         if onc_spec is not None:
             self.grb7_thresh_ = float(onc_spec.get("grb7_threshold", 8.0))
             self.prolif_thresh_ = float(onc_spec.get("prolif_threshold", 6.5))
@@ -3509,17 +3641,22 @@ class Oncotype21Proxy:
             self.rs_scale_ = float(onc_spec.get("rs_scale", 20.0))
             self.genefu_rescale = bool(onc_spec.get("genefu_rescale", self.genefu_rescale))
             self.ref_offset = float(onc_spec.get("ref_offset", self.ref_offset))
+            # Bioconductor genefu::oncotypedx does not subtract reference genes
+            default_ref = False if ("gene_table" in onc_spec or onc_spec.get("model") == "sig.oncotypedx") else True
             self.use_reference_norm = bool(
-                onc_spec.get("use_reference_norm", self.use_reference_norm)
+                onc_spec.get("use_reference_norm", default_ref)
+                if use_reference_norm is None
+                else use_reference_norm
             )
         else:
             self.grb7_thresh_ = 8.0
             self.prolif_thresh_ = 6.5
             self.rsu_shift_ = 6.7
             self.rs_scale_ = 20.0
+            self.use_reference_norm = True if use_reference_norm is None else bool(use_reference_norm)
 
-        self.ref_q_low_: Optional[np.ndarray] = None
-        self.ref_q_high_: Optional[np.ndarray] = None
+        self.ref_min_: Optional[np.ndarray] = None
+        self.ref_max_: Optional[np.ndarray] = None
 
     def _extract_21_matrix(
         self,
@@ -3533,7 +3670,6 @@ class Oncotype21Proxy:
             col = _resolve_gene_column(df, g)
             if col is not None:
                 mat[:, j] = col
-        # Require at least the core cancer genes to be present
         n_cancer = int(np.sum(np.any(np.isfinite(mat[:, :16]), axis=0)))
         if n_cancer < 10:
             raise ValueError(
@@ -3546,14 +3682,13 @@ class Oncotype21Proxy:
         X: Union[pd.DataFrame, np.ndarray],
         gene_names: Optional[Sequence[str]] = None,
     ) -> "Oncotype21Proxy":
-        """Fit training-fold quantile scaling bounds when `genefu_rescale=True`."""
+        """Fit training-fold min/max scaling bounds when `genefu_rescale=True`."""
         mat = self._extract_21_matrix(X, gene_names=gene_names)
-        if self.input_mode == "rank_n1":
-            mat = _within_sample_rank_gauss(mat)
+        work = _within_sample_rank_gauss(mat) if self.input_mode == "rank_n1" else mat
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
-            self.ref_q_low_ = np.nanquantile(mat, self.rescale_q / 2.0, axis=0)
-            self.ref_q_high_ = np.nanquantile(mat, 1.0 - self.rescale_q / 2.0, axis=0)
+            self.ref_min_ = np.nanmin(work, axis=0)
+            self.ref_max_ = np.nanmax(work, axis=0)
         return self
 
     def predict_scores(
@@ -3566,23 +3701,22 @@ class Oncotype21Proxy:
         n = mat.shape[0]
 
         if self.input_mode == "rank_n1":
-            # Map within-sample rank-gauss cleanly onto canonical [0, 15] RT-PCR scale
             rg = _within_sample_rank_gauss(mat)
             work = np.clip(7.5 + 2.5 * rg, 0.0, 15.0)
         elif self.genefu_rescale:
-            # genefu::oncotypedx do.rescale=TRUE maps [q_0.025, q_0.975] to [0, 15]
-            if self.ref_q_low_ is not None and self.ref_q_high_ is not None:
-                ql, qh = self.ref_q_low_, self.ref_q_high_
+            # Exact Bioconductor genefu::oncotypedx(do.scaling=TRUE): per-gene min-max -> [0, 15]
+            if self.ref_min_ is not None and self.ref_max_ is not None:
+                vmin, vmax = self.ref_min_, self.ref_max_
             elif n > 1:
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", RuntimeWarning)
-                    ql = np.nanquantile(mat, self.rescale_q / 2.0, axis=0)
-                    qh = np.nanquantile(mat, 1.0 - self.rescale_q / 2.0, axis=0)
+                    vmin = np.nanmin(mat, axis=0)
+                    vmax = np.nanmax(mat, axis=0)
             else:
-                ql = np.nanmin(mat, axis=1, keepdims=True)
-                qh = np.nanmax(mat, axis=1, keepdims=True)
-            span = np.where(np.isfinite(qh - ql) & ((qh - ql) > 1e-8), qh - ql, 1.0)
-            work = np.clip(15.0 * (mat - ql) / span, 0.0, 15.0)
+                vmin = np.nanmin(mat, axis=1, keepdims=True)
+                vmax = np.nanmax(mat, axis=1, keepdims=True)
+            span = np.where(np.isfinite(vmax - vmin) & ((vmax - vmin) > 1e-8), vmax - vmin, 1.0)
+            work = 15.0 * (mat - vmin) / span
         else:
             work = mat.copy()
             if self.use_reference_norm:
