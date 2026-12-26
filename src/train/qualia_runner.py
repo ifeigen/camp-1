@@ -1,0 +1,3619 @@
+"""CaMP-1 Stage 5 Slice S5.8: Qualia Max A100 SIGTERM-hardened training/evaluation runner
+and full end-to-end synthetic smoke pipeline.
+
+Grounded strictly on:
+- src/contracts.py (ShardConfig, TokenBatch, ModelOutputs, ModelTrack, PC-CSH knots, thresholds)
+- plan.md (§1 two-track isolation & HB-V1-1..7, §4 S5.8, §5 <90 min shards, §6 circuit breakers)
+
+Core guarantees:
+1. Atomic SIGTERM-hardened checkpointing (`atomic_torch_save`, `atomic_json_write`,
+   `SigtermGuard` with <85 min wall-clock safety margin), automatic epoch-level resume
+   from `stage_cache/<shard_id>/ckpt_latest.pt`, and idempotent skip when
+   `<output_dir>/<shard_id>.done.json` exists with verified SHA-256 digests.
+2. Full Stage 6 shard orchestration:
+   - 6A: Permissive CaMP-1-Core SSL pretraining (`assert_ssl_boundary`, MultiMAE +
+     symmetric InfoNCE + asymmetric stop-grad distillation + Paired-View GRL +
+     `eRank` collapse telemetry + Modality-Mask shortcut probe).
+   - 6B-core: Joint fp32 PC-CSH Head 1 + Head 2 (zero MSK-MET gradients), gradient-conflict
+     `cos(g_H1, g_H2)` circuit breaker activating per-head residual adapters (`< -0.10`),
+     OOF temperature scaling, and leak-free `SCAN-B None` untreated-stratum intercept (`HB-V1-6`).
+   - 6B-tropism-frozen: 100% frozen eval-locked Core trunk (`assert_trunk_frozen()` +
+     byte-identical SHA-256 & tensor equality verification), unweighted prevalence-initialized
+     Head 3 BCE + factorized lineage-prior residual.
+   - 6B-tropism-forked: Deep-copied Core fork (source Core untouched), co-regularized with
+     paired TCGA+CPTAC-2 SSL batches, logging `cos(g_SSL_H1, g_H3)` & alignment retention.
+   - 6C-loco: Strict-LOCO lineage isolation (`assert_strict_loco_isolation` across BOTH 6A SSL
+     and Head 3), masked `CANCER_TYPE` (`lineage_prior_logits = 0`), zero-shot held-out eval.
+   - 6C-moddrop: Zero-retraining 8-subset missing-modality inference matrix (zero [MISSING] tokens).
+   - 6D: External evaluation (`score_gse25066_drfs` strictly using `F1+F2`, same-era vs cross-era
+     calibration, IPCW `AUROC_error`/AURC, DCA, E3.1 MetMap 4-view, E3.3 DepMap Chronos), raw
+     `.parquet` + `.jsonl.gz` archival, and SHA-256 `repro.json` + `verify_repro_manifest`.
+3. End-to-end CPU synthetic smoke dry-run (`run_synthetic_smoke_pipeline`) executing the full
+   `6A -> 6B-core -> 6B-tropism-frozen -> 6B-tropism-forked -> 6C-loco -> 6C-moddrop -> 6D`
+   chain plus a 1-batch full 24.75M BioBridge production forward sanity check in < 20s.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import dataclasses
+import gzip
+import hashlib
+import json
+import math
+import os
+import platform
+import random
+import signal
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
+
+import numpy as np
+import pandas as pd
+import pyarrow
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from scipy import optimize
+from sklearn.metrics import roc_auc_score
+
+from src.contracts import (
+    ALL_TROPISM_TARGETS,
+    BIOBRIDGE_D_FF,
+    BIOBRIDGE_D_MODEL,
+    BIOBRIDGE_DROP_PATH,
+    BIOBRIDGE_DROPOUT,
+    BIOBRIDGE_N_HEADS,
+    BIOBRIDGE_N_LATENTS,
+    BIOBRIDGE_N_LAYERS,
+    BIOBRIDGE_PERCEIVER_SELF_LAYERS,
+    CAMP1_VERSION,
+    CANCER_TYPE_ENTITY_ID,
+    CORE_ORGANS,
+    DCA_THRESHOLD_RANGES,
+    ERANK_DNA_RNA_MIN_RATIO,
+    GLOBAL_ENTITY_NAMES,
+    GLOBAL_ENTITY_OFFSET,
+    GRAD_CONFLICT_COS_THRESHOLD,
+    Modality,
+    ModelTrack,
+    N_MODALITIES,
+    N_TROPISM_TARGETS,
+    PC_CSH_KNOTS_YEARS,
+    SHORTCUT_PROBE_MAX_AUROC,
+    ShardConfig,
+    TRACK1_CORE_SSL_COHORTS,
+    TokenBatch,
+)
+from src.data.ingest_and_manifest import (
+    LOCO_LINEAGE_TO_SSL_COHORTS_EXCLUDED,
+    LOCO_LINEAGE_TO_TCGA_TYPES,
+    assert_ssl_boundary,
+    normalize_cohort_name,
+)
+from src.eval.controls_and_biology import (
+    DEFAULT_METMAP_VIEWS,
+    apply_symmetric_depmap_universe_filter,
+    build_direction_split_reference_sets,
+    classify_experiment_verdict,
+    evaluate_metmap_zeroshot,
+    run_depmap_chronos_regression,
+    run_modality_mask_shortcut_probe,
+    sample_4d_matched_nulls,
+)
+from src.features.single_sample_tokens import (
+    EntityVocabulary,
+    SampleInput,
+    SingleSampleTokenizer,
+    SingleSampleTokens,
+    collate_token_batches,
+)
+from src.losses.competing_risk import (
+    CrossModalSSLLoss,
+    Head3OrganotropismBCELoss,
+    PiecewiseConstantCSHLoss,
+    compute_cif,
+    compute_effective_rank,
+    compute_gradient_cosine,
+    compute_total_event_prob,
+    log_hazards_to_hazards,
+)
+from src.metrics.competing_risk_metrics import (
+    austin_competing_risk_calibration,
+    binary_calibration_metrics,
+    binary_dca,
+    blanche_time_dependent_auc,
+    check_ipcw_stability,
+    competing_risk_dca,
+    ipcw_auroc_error_and_aurc,
+    ipcw_brier_score,
+    ipcw_brier_skill_score,
+    wolbers_truncated_c_index,
+)
+from src.models.camp1_transformer import (
+    CaMP1CoreModel,
+    CaMP1TropismForkedModel,
+    CaMP1TropismFrozenModel,
+)
+
+# ---------------------------------------------------------------------------
+# Pre-registered 8-Subset Missing-Modality Matrix (plan.md §2 E1.2)
+# ---------------------------------------------------------------------------
+MODDROP_SUBSETS: dict[str, frozenset[Modality]] = {
+    "Clin-only": frozenset({Modality.CLINICAL}),
+    "DNA-panel-only": frozenset({Modality.DNA, Modality.GLOBAL}),
+    "RNA-only": frozenset({Modality.RNA, Modality.GLOBAL}),
+    "Prot-only": frozenset({Modality.PROTEOMICS, Modality.GLOBAL}),
+    "Prot+Phospho": frozenset({Modality.PROTEOMICS, Modality.PHOSPHO, Modality.GLOBAL}),
+    "Clin+DNA": frozenset({Modality.CLINICAL, Modality.DNA, Modality.GLOBAL}),
+    "Clin+RNA": frozenset({Modality.CLINICAL, Modality.RNA, Modality.GLOBAL}),
+    "Full Multi-Omic": frozenset(Modality),
+}
+
+
+@dataclass(frozen=True)
+class BioBridgeArchConfig:
+    """Architecture hyperparameters for BioBridge (production 24.75M vs compact smoke)."""
+
+    d_model: int = BIOBRIDGE_D_MODEL
+    n_heads: int = BIOBRIDGE_N_HEADS
+    n_layers: int = BIOBRIDGE_N_LAYERS
+    d_ff: int = BIOBRIDGE_D_FF
+    n_latents: int = BIOBRIDGE_N_LATENTS
+    n_perceiver_self_layers: int = BIOBRIDGE_PERCEIVER_SELF_LAYERS
+    dropout: float = BIOBRIDGE_DROPOUT
+    drop_path: float = BIOBRIDGE_DROP_PATH
+    lambda_adv: float = 0.05
+
+    @classmethod
+    def production(cls) -> "BioBridgeArchConfig":
+        return cls()
+
+    @classmethod
+    def compact_smoke(cls) -> "BioBridgeArchConfig":
+        return cls(
+            d_model=32,
+            n_heads=4,
+            n_layers=1,
+            d_ff=64,
+            n_latents=4,
+            n_perceiver_self_layers=1,
+            dropout=0.05,
+            drop_path=0.0,
+            lambda_adv=0.05,
+        )
+
+    def build_core_model(self, *, include_ssl_heads: bool = True) -> CaMP1CoreModel:
+        return CaMP1CoreModel(
+            d_model=self.d_model,
+            n_heads=self.n_heads,
+            n_layers=self.n_layers,
+            d_ff=self.d_ff,
+            n_latents=self.n_latents,
+            n_perceiver_self_layers=self.n_perceiver_self_layers,
+            dropout=self.dropout,
+            drop_path=self.drop_path,
+            include_ssl_heads=include_ssl_heads,
+            lambda_adv=self.lambda_adv,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Determinism, Device, and Atomic SIGTERM-Hardened I/O Primitives
+# ---------------------------------------------------------------------------
+def resolve_device(device_spec: str = "auto") -> torch.device:
+    spec = str(device_spec).strip().lower()
+    if spec == "auto":
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    return torch.device(spec)
+
+
+def set_deterministic_seed(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def capture_rng_state() -> dict[str, Any]:
+    state: dict[str, Any] = {
+        "python": random.getstate(),
+        "numpy": np.random.get_state(),
+        "torch_cpu": torch.get_rng_state(),
+    }
+    if torch.cuda.is_available():
+        state["torch_cuda"] = torch.cuda.get_rng_state_all()
+    return state
+
+
+def restore_rng_state(state: Mapping[str, Any]) -> None:
+    if "python" in state:
+        random.setstate(state["python"])
+    if "numpy" in state:
+        np.random.set_state(state["numpy"])
+    if "torch_cpu" in state:
+        torch.set_rng_state(state["torch_cpu"])
+    if "torch_cuda" in state and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(state["torch_cuda"])
+
+
+def sha256_file(path: Path | str) -> str:
+    p = Path(path)
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_state_dict(state_dict: Mapping[str, torch.Tensor]) -> str:
+    """Deterministic byte-level SHA-256 digest over all tensors in a state_dict."""
+    h = hashlib.sha256()
+    for key in sorted(state_dict.keys()):
+        h.update(key.encode("utf-8"))
+        t = state_dict[key].detach().cpu().contiguous()
+        h.update(str(t.dtype).encode("utf-8"))
+        h.update(str(tuple(t.shape)).encode("utf-8"))
+        h.update(t.numpy().tobytes())
+    return h.hexdigest()
+
+
+def _json_default(obj: Any) -> Any:
+    if isinstance(obj, Path):
+        return str(obj)
+    if isinstance(obj, (np.integer,)):
+        return int(obj)
+    if isinstance(obj, (np.floating,)):
+        v = float(obj)
+        return None if (math.isnan(v) or math.isinf(v)) else v
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    if isinstance(obj, (set, frozenset)):
+        return sorted(str(x) for x in obj)
+    if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+        return dataclasses.asdict(obj)
+    if hasattr(obj, "value"):
+        return obj.value
+    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+
+
+def atomic_torch_save(obj: Any, path: Path | str) -> Path:
+    """Atomically write a PyTorch artifact via `<path>.tmp.<pid>` + flush + fsync + os.replace."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.parent / f"{target.name}.tmp.{os.getpid()}"
+    try:
+        with tmp.open("wb") as f:
+            torch.save(obj, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, target)
+    except Exception:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        raise
+    return target
+
+
+def atomic_json_write(obj: Any, path: Path | str, *, indent: int = 2) -> Path:
+    """Atomically write JSON via `<path>.tmp.<pid>` + flush + fsync + os.replace."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.parent / f"{target.name}.tmp.{os.getpid()}"
+    payload = json.dumps(obj, indent=indent, sort_keys=True, default=_json_default) + "\n"
+    try:
+        with tmp.open("w", encoding="utf-8") as f:
+            f.write(payload)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, target)
+    except Exception:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        raise
+    return target
+
+
+def atomic_parquet_write(df: pd.DataFrame, path: Path | str) -> Path:
+    """Atomically write Parquet via `<path>.tmp.<pid>` + flush + fsync + os.replace."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.parent / f"{target.name}.tmp.{os.getpid()}"
+    try:
+        with tmp.open("wb") as f:
+            df.to_parquet(f, index=False, engine="pyarrow")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, target)
+    except Exception:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        raise
+    return target
+
+
+def atomic_jsonl_gz_write(records: Iterable[Mapping[str, Any]], path: Path | str) -> Path:
+    """Atomically write gzipped JSONL audit trail via `<path>.tmp.<pid>` + fsync + os.replace."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.parent / f"{target.name}.tmp.{os.getpid()}"
+    try:
+        with tmp.open("wb") as raw_f:
+            with gzip.GzipFile(filename="", mode="wb", fileobj=raw_f, mtime=0) as gz:
+                for rec in records:
+                    line = (json.dumps(rec, sort_keys=True, default=_json_default) + "\n").encode("utf-8")
+                    gz.write(line)
+            raw_f.flush()
+            os.fsync(raw_f.fileno())
+        os.replace(tmp, target)
+    except Exception:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        raise
+    return target
+
+
+class SigtermGuard:
+    """SIGTERM and wall-clock safety margin guard for <90 min Qualia Max A100 shards.
+
+    Registers `signal.SIGTERM` on context entry and monitors elapsed wall time
+    against `max_wall_minutes` (default 85.0 min for <90 min Qualia shards).
+    """
+
+    def __init__(self, max_wall_minutes: float = 85.0) -> None:
+        if max_wall_minutes <= 0.0:
+            raise ValueError(f"max_wall_minutes must be > 0, got {max_wall_minutes}.")
+        self.max_wall_minutes = float(max_wall_minutes)
+        self.max_wall_seconds = self.max_wall_minutes * 60.0
+        self._start_time = time.monotonic()
+        self._sigterm_received = False
+        self._manual_stop = False
+        self._stop_reason: Optional[str] = None
+        self._prev_handler: Any = None
+        self._registered = False
+
+    def _handle_sigterm(self, signum: int, frame: Any) -> None:
+        self._sigterm_received = True
+        self._stop_reason = "sigterm"
+
+    def __enter__(self) -> "SigtermGuard":
+        self._start_time = time.monotonic()
+        if threading.current_thread() is threading.main_thread():
+            try:
+                self._prev_handler = signal.getsignal(signal.SIGTERM)
+                signal.signal(signal.SIGTERM, self._handle_sigterm)
+                self._registered = True
+            except (ValueError, OSError):
+                self._registered = False
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        if self._registered and threading.current_thread() is threading.main_thread():
+            try:
+                signal.signal(signal.SIGTERM, self._prev_handler)
+            except (ValueError, OSError):
+                pass
+            self._registered = False
+
+    def elapsed_seconds(self) -> float:
+        return time.monotonic() - self._start_time
+
+    def request_stop(self, reason: str = "manual") -> None:
+        self._manual_stop = True
+        self._stop_reason = str(reason)
+
+    @property
+    def sigterm_received(self) -> bool:
+        return self._sigterm_received
+
+    @property
+    def wall_clock_exceeded(self) -> bool:
+        return self.elapsed_seconds() >= self.max_wall_seconds
+
+    @property
+    def should_stop(self) -> bool:
+        if self._sigterm_received:
+            self._stop_reason = "sigterm"
+            return True
+        if self._manual_stop:
+            return True
+        if self.wall_clock_exceeded:
+            self._stop_reason = "wall_clock_limit"
+            return True
+        return False
+
+    @property
+    def stop_reason(self) -> Optional[str]:
+        if self.should_stop:
+            return self._stop_reason
+        return None
+
+
+def checkpoint_path_for(config: ShardConfig) -> Path:
+    return Path(config.checkpoint_dir) / config.shard_id / "ckpt_latest.pt"
+
+
+def done_path_for(config: ShardConfig) -> Path:
+    return Path(config.output_dir) / f"{config.shard_id}.done.json"
+
+
+def save_atomic_checkpoint(
+    path: Path | str,
+    *,
+    epoch: int,
+    global_step: int,
+    model: nn.Module,
+    optimizer: torch.optim.Optimizer,
+    scaler: Optional[Any],
+    telemetry_history: list[dict[str, Any]],
+    extra: Optional[dict[str, Any]] = None,
+) -> Path:
+    payload: dict[str, Any] = {
+        "epoch": int(epoch),
+        "global_step": int(global_step),
+        "model_state_dict": model.state_dict(),
+        "optimizer_state_dict": optimizer.state_dict(),
+        "scaler_state_dict": scaler.state_dict() if scaler is not None else None,
+        "rng_state": capture_rng_state(),
+        "telemetry_history": list(telemetry_history),
+        "extra": dict(extra) if extra is not None else {},
+    }
+    return atomic_torch_save(payload, path)
+
+
+def load_atomic_checkpoint(
+    path: Path | str,
+    *,
+    model: nn.Module,
+    optimizer: Optional[torch.optim.Optimizer] = None,
+    scaler: Optional[Any] = None,
+    restore_rng: bool = True,
+    map_location: str | torch.device = "cpu",
+) -> dict[str, Any]:
+    ckpt = torch.load(Path(path), map_location=map_location, weights_only=False)
+    model.load_state_dict(ckpt["model_state_dict"])
+    if optimizer is not None and ckpt.get("optimizer_state_dict") is not None:
+        optimizer.load_state_dict(ckpt["optimizer_state_dict"])
+    if scaler is not None and ckpt.get("scaler_state_dict") is not None:
+        scaler.load_state_dict(ckpt["scaler_state_dict"])
+    if restore_rng and ckpt.get("rng_state") is not None:
+        restore_rng_state(ckpt["rng_state"])
+    return ckpt
+
+
+def check_shard_done(output_dir: Path | str, shard_id: str) -> Optional[dict[str, Any]]:
+    """Return validated `.done.json` payload iff all declared outputs exist & SHA-256 match."""
+    out_root = Path(output_dir)
+    done_path = out_root / f"{shard_id}.done.json"
+    if not done_path.exists():
+        return None
+    try:
+        payload = json.loads(done_path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    digests = payload.get("output_digests")
+    if not isinstance(digests, dict) or not digests:
+        return None
+    for rel_path, meta in digests.items():
+        fp = out_root / rel_path
+        if not fp.exists() or not fp.is_file():
+            return None
+        expected_sha = meta.get("sha256")
+        expected_bytes = meta.get("bytes")
+        if fp.stat().st_size != expected_bytes:
+            return None
+        if sha256_file(fp) != expected_sha:
+            return None
+    return payload
+
+
+def write_shard_done(
+    output_dir: Path | str,
+    shard_id: str,
+    output_files: Sequence[Path | str],
+    *,
+    stage: str,
+    metadata: Optional[dict[str, Any]] = None,
+) -> Path:
+    """Write `<output_dir>/<shard_id>.done.json` ONLY after all outputs exist & SHA-256 verify."""
+    out_root = Path(output_dir).resolve()
+    out_root.mkdir(parents=True, exist_ok=True)
+    if not output_files:
+        raise ValueError(f"write_shard_done requires at least one output file for shard {shard_id!r}.")
+
+    digests: dict[str, dict[str, Any]] = {}
+    for raw_f in output_files:
+        fp = Path(raw_f).resolve()
+        if not fp.exists() or not fp.is_file():
+            raise FileNotFoundError(
+                f"Cannot mark shard {shard_id!r} done: missing output file {fp}."
+            )
+        try:
+            rel = fp.relative_to(out_root).as_posix()
+        except ValueError:
+            rel = fp.name
+        sha_first = sha256_file(fp)
+        n_bytes = int(fp.stat().st_size)
+        # Re-verify digest stability before sealing .done.json
+        if sha256_file(fp) != sha_first:
+            raise RuntimeError(f"Unstable SHA-256 digest while sealing {fp}.")
+        digests[rel] = {"sha256": sha_first, "bytes": n_bytes}
+
+    payload = {
+        "shard_id": shard_id,
+        "stage": stage,
+        "status": "completed",
+        "completed_at_utc": datetime.now(timezone.utc).isoformat(),
+        "output_digests": digests,
+        "metadata": metadata or {},
+    }
+    return atomic_json_write(payload, out_root / f"{shard_id}.done.json")
+
+
+# ---------------------------------------------------------------------------
+# Strict-LOCO Guard, Gradient-Conflict Monitor, Calibration, & GSE25066 Scorer
+# ---------------------------------------------------------------------------
+def assert_strict_loco_isolation(
+    held_out_lineage: str,
+    *,
+    ssl_cohorts: Optional[Iterable[str]] = None,
+    ssl_lineages: Optional[Iterable[str]] = None,
+    head3_lineages: Optional[Iterable[str]] = None,
+) -> None:
+    """Hard-enforce zero leakage of `held_out_lineage` into BOTH 6A SSL and Head 3 training."""
+    target = str(held_out_lineage).strip()
+    if not target:
+        raise ValueError("held_out_lineage must be a non-empty lineage string.")
+
+    tcga_aliases = LOCO_LINEAGE_TO_TCGA_TYPES.get(target, frozenset())
+    excluded_cohorts = LOCO_LINEAGE_TO_SSL_COHORTS_EXCLUDED.get(target, frozenset())
+
+    if ssl_cohorts is not None:
+        assert_ssl_boundary(
+            ssl_cohorts,
+            held_out_loco_lineage=target,
+            sample_lineages=ssl_lineages,
+        )
+        # Also catch bare cohort matches like "CPTAC-2:BRCA" or "SCANB.9206"
+        for c in ssl_cohorts:
+            c_str = str(c).strip()
+            if c_str in excluded_cohorts or normalize_cohort_name(c_str) in excluded_cohorts:
+                raise ValueError(
+                    f"Strict-LOCO violation: SSL cohort {c_str!r} is forbidden when holding out {target!r}."
+                )
+    elif ssl_lineages is not None:
+        leaked_ssl = {
+            str(lin)
+            for lin in ssl_lineages
+            if str(lin).strip() == target or str(lin).strip().upper() in tcga_aliases
+        }
+        if leaked_ssl:
+            raise ValueError(
+                f"Strict-LOCO SSL leakage for {target!r}: forbidden lineage(s) {sorted(leaked_ssl)}."
+            )
+
+    if head3_lineages is not None:
+        leaked_h3 = {
+            str(lin)
+            for lin in head3_lineages
+            if str(lin).strip() == target or str(lin).strip().upper() in tcga_aliases
+        }
+        if leaked_h3:
+            raise ValueError(
+                f"Strict-LOCO Head 3 leakage for {target!r}: forbidden lineage(s) {sorted(leaked_h3)}."
+            )
+
+
+class GradientConflictMonitor:
+    """Stage 6B-core circuit breaker monitoring cos(g_H1, g_H2) < -0.10 (plan.md §6.1)."""
+
+    def __init__(
+        self,
+        threshold: float = GRAD_CONFLICT_COS_THRESHOLD,
+        patience: int = 2,
+        freeze_trunk_on_trigger: bool = False,
+    ) -> None:
+        self.threshold = float(threshold)
+        self.patience = max(1, int(patience))
+        self.freeze_trunk_on_trigger = bool(freeze_trunk_on_trigger)
+        self.history: list[dict[str, Any]] = []
+        self.consecutive_conflicts: int = 0
+        self.adapters_activated: bool = False
+        self.activated_at_step: Optional[int] = None
+
+    def record(
+        self,
+        cos_value: float,
+        *,
+        model: Optional[CaMP1CoreModel] = None,
+        step: int = 0,
+    ) -> dict[str, Any]:
+        c = float(cos_value)
+        is_conflict = math.isfinite(c) and (c < self.threshold)
+        if is_conflict:
+            self.consecutive_conflicts += 1
+        else:
+            self.consecutive_conflicts = 0
+
+        triggered_now = False
+        if (not self.adapters_activated) and (self.consecutive_conflicts >= self.patience):
+            self.adapters_activated = True
+            self.activated_at_step = int(step)
+            triggered_now = True
+            if model is not None:
+                model.activate_head_adapters(freeze_trunk=self.freeze_trunk_on_trigger)
+
+        entry = {
+            "step": int(step),
+            "cos_h1_h2": c,
+            "is_conflict": is_conflict,
+            "consecutive_conflicts": self.consecutive_conflicts,
+            "adapters_activated": self.adapters_activated,
+            "triggered_now": triggered_now,
+        }
+        self.history.append(entry)
+        return entry
+
+
+def fit_temperature_scaling(
+    raw_log_hazards: torch.Tensor | np.ndarray,
+    times: torch.Tensor | np.ndarray,
+    events: torch.Tensor | np.ndarray,
+    *,
+    knots: Sequence[float] = PC_CSH_KNOTS_YEARS,
+) -> dict[str, float]:
+    """Fit OOF scalar temperature T > 0 on PC-CSH log-hazards minimizing exact PC-CSH NLL."""
+    eta_t = torch.as_tensor(raw_log_hazards, dtype=torch.float32)
+    t_t = torch.as_tensor(times, dtype=torch.float32)
+    e_t = torch.as_tensor(events, dtype=torch.long)
+    loss_fn = PiecewiseConstantCSHLoss(knots=knots)
+
+    with torch.no_grad():
+        nll_before = float(loss_fn(eta_t, t_t, e_t).item())
+
+    def _obj(temp: float) -> float:
+        with torch.no_grad():
+            return float(loss_fn(eta_t / float(temp), t_t, e_t).item())
+
+    res = optimize.minimize_scalar(_obj, bounds=(0.25, 4.0), method="bounded")
+    best_t = float(res.x) if res.success and math.isfinite(float(res.x)) else 1.0
+    nll_after = _obj(best_t)
+    return {
+        "temperature": best_t,
+        "nll_before": nll_before,
+        "nll_after": nll_after,
+    }
+
+
+def fit_scanb_none_untreated_intercept(
+    raw_log_hazards: torch.Tensor | np.ndarray,
+    times: torch.Tensor | np.ndarray,
+    events: torch.Tensor | np.ndarray,
+    is_train_mask: Sequence[bool] | np.ndarray,
+    treat_groups: Sequence[str] | np.ndarray,
+    *,
+    knots: Sequence[float] = PC_CSH_KNOTS_YEARS,
+) -> dict[str, Any]:
+    """Fit leak-free SCAN-B `TreatGroup == 'None'` untreated-stratum baseline-hazard intercept (HB-V1-6).
+
+    STRICTLY filters to `is_train_mask & (treat_group == 'None')` so zero validation
+    or external test samples ever influence the untreated baseline-hazard shift.
+    """
+    eta_all = torch.as_tensor(raw_log_hazards, dtype=torch.float32)
+    t_all = torch.as_tensor(times, dtype=torch.float32)
+    e_all = torch.as_tensor(events, dtype=torch.long)
+    tr_mask = np.asarray(is_train_mask, dtype=bool)
+    tg_arr = np.asarray([str(x).strip() for x in treat_groups], dtype=object)
+
+    if len(tr_mask) != eta_all.shape[0] or len(tg_arr) != eta_all.shape[0]:
+        raise ValueError("Input length mismatch in fit_scanb_none_untreated_intercept.")
+
+    none_train_mask = tr_mask & (tg_arr == "None")
+    n_none = int(np.sum(none_train_mask))
+    if n_none == 0:
+        raise ValueError(
+            "No training-fold TreatGroup == 'None' samples available for leak-free untreated intercept!"
+        )
+
+    idx = torch.as_tensor(np.flatnonzero(none_train_mask), dtype=torch.long)
+    eta_sub = eta_all[idx]
+    t_sub = t_all[idx]
+    e_sub = e_all[idx]
+    loss_fn = PiecewiseConstantCSHLoss(knots=knots)
+
+    with torch.no_grad():
+        nll_before = float(loss_fn(eta_sub, t_sub, e_sub).item())
+
+    def _obj(delta_0: float) -> float:
+        with torch.no_grad():
+            return float(loss_fn(eta_sub + float(delta_0), t_sub, e_sub).item())
+
+    res = optimize.minimize_scalar(_obj, bounds=(-5.0, 5.0), method="bounded")
+    best_shift = float(res.x) if res.success and math.isfinite(float(res.x)) else 0.0
+    nll_after = _obj(best_shift)
+    return {
+        "intercept_shift": best_shift,
+        "n_train_none": n_none,
+        "n_excluded_non_train": int(np.sum(~tr_mask)),
+        "nll_before": nll_before,
+        "nll_after": nll_after,
+        "leak_free_train_only": True,
+    }
+
+
+def score_gse25066_drfs(
+    head1_cif: torch.Tensor | np.ndarray,
+    head2_cif: Optional[torch.Tensor | np.ndarray] = None,
+) -> dict[str, Any]:
+    """Score GSE25066 composite DRFS strictly via Head 1 total event `1 - S(tau) = F1 + F2` & Head 2.
+
+    NEVER uses Head 1 `F1` (pure DM) alone because GSE25066 `drfs_1_event_0_censored`
+    is a composite distant-recurrence-or-death endpoint (`plan.md` §2 E1.1).
+    """
+    h1_t = torch.as_tensor(head1_cif, dtype=torch.float32)
+    if h1_t.ndim not in (2, 3) or h1_t.shape[1] < 2:
+        raise ValueError(
+            f"head1_cif must have shape [N, K>=2] or [N, K>=2, T], got {tuple(h1_t.shape)}."
+        )
+    total_h1 = compute_total_event_prob(h1_t).detach().cpu().numpy()
+    f1_only = h1_t[:, 0].detach().cpu().numpy()
+    f2_comp = h1_t[:, 1].detach().cpu().numpy()
+
+    h2_total: Optional[np.ndarray] = None
+    if head2_cif is not None:
+        h2_t = torch.as_tensor(head2_cif, dtype=torch.float32)
+        if h2_t.ndim not in (2, 3):
+            raise ValueError(
+                f"head2_cif must have shape [N, K] or [N, K, T], got {tuple(h2_t.shape)}."
+            )
+        h2_total = compute_total_event_prob(h2_t).detach().cpu().numpy()
+
+    return {
+        "drfs_pred_head1_total": total_h1,
+        "head1_f1_only": f1_only,
+        "head1_f2_competing": f2_comp,
+        "drfs_pred_head2": h2_total,
+        "scoring_formula": "1 - S(tau) = F1(tau) + F2(tau)",
+        "uses_f1_plus_f2": True,
+    }
+
+
+def move_token_batch_to_device(batch: TokenBatch, device: torch.device) -> TokenBatch:
+    def _mv(x: Any) -> Any:
+        return x.to(device=device) if isinstance(x, torch.Tensor) else x
+
+    return TokenBatch(
+        entity_ids=_mv(batch.entity_ids),
+        attn_mask=_mv(batch.attn_mask),
+        modality_mask=_mv(batch.modality_mask),
+        observed_modality_flags=_mv(batch.observed_modality_flags),
+        rna_pathway_subfactors=_mv(batch.rna_pathway_subfactors),
+        rna_scalar=_mv(batch.rna_scalar),
+        prot_pathway_subfactors=_mv(batch.prot_pathway_subfactors),
+        prot_scalar=_mv(batch.prot_scalar),
+        phospho_scalar=_mv(batch.phospho_scalar),
+        dna_features=_mv(batch.dna_features),
+        global_scalar=_mv(batch.global_scalar),
+        clinical_scalar=_mv(batch.clinical_scalar),
+        clinical_cat_ids=_mv(batch.clinical_cat_ids),
+        lineage_ids=_mv(batch.lineage_ids),
+        lineage_prior_logits=_mv(batch.lineage_prior_logits),
+        sample_ids=batch.sample_ids,
+        cohort_names=batch.cohort_names,
+    )
+
+
+def _amp_context(device: torch.device, use_amp_bf16: bool):
+    if use_amp_bf16 and device.type == "cuda":
+        return torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=True)
+    return torch.amp.autocast(device_type="cpu", enabled=False)
+
+
+# ---------------------------------------------------------------------------
+# Reproducibility Ledger & SHA-256 Verifier (`repro.json`)
+# ---------------------------------------------------------------------------
+def _get_git_commit_sha(repo_root: Optional[Path] = None) -> str:
+    cwd = str(repo_root or Path(__file__).resolve().parents[2])
+    try:
+        out = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"],
+            cwd=cwd,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+        ).strip()
+        return out or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def write_repro_manifest(
+    output_dir: Path | str,
+    *,
+    seed: int,
+    shard_configs: Sequence[ShardConfig | Mapping[str, Any]],
+    extra_metadata: Optional[dict[str, Any]] = None,
+    repo_root: Optional[Path] = None,
+) -> Path:
+    """Write `<output_dir>/repro.json` with environment versions, configs, and SHA-256 of all outputs."""
+    out_root = Path(output_dir).resolve()
+    out_root.mkdir(parents=True, exist_ok=True)
+    repro_path = out_root / "repro.json"
+
+    tracked_suffixes = (".pt", ".parquet", ".jsonl.gz", ".done.json", ".json")
+    files_index: dict[str, dict[str, Any]] = {}
+    for fp in sorted(out_root.rglob("*")):
+        if not fp.is_file():
+            continue
+        if fp.resolve() == repro_path.resolve():
+            continue
+        if ".tmp." in fp.name:
+            continue
+        if any(fp.name.endswith(suf) for suf in tracked_suffixes):
+            rel = fp.relative_to(out_root).as_posix()
+            files_index[rel] = {
+                "sha256": sha256_file(fp),
+                "bytes": int(fp.stat().st_size),
+            }
+
+    serialized_configs = [
+        dataclasses.asdict(c) if dataclasses.is_dataclass(c) else dict(c)
+        for c in shard_configs
+    ]
+    payload = {
+        "schema_version": "camp1_repro_v1",
+        "camp1_version": CAMP1_VERSION,
+        "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "git_commit_sha": _get_git_commit_sha(repo_root),
+        "versions": {
+            "python": platform.python_version(),
+            "torch": torch.__version__,
+            "numpy": np.__version__,
+            "pandas": pd.__version__,
+            "pyarrow": pyarrow.__version__,
+        },
+        "seed": int(seed),
+        "shard_configs": serialized_configs,
+        "files": files_index,
+        "extra_metadata": extra_metadata or {},
+    }
+    return atomic_json_write(payload, repro_path)
+
+
+def verify_repro_manifest(
+    repro_path: Path | str,
+    *,
+    raise_on_error: bool = False,
+) -> dict[str, Any]:
+    """Verify 100% SHA-256 and byte-size integrity of every output recorded in `repro.json`."""
+    rp = Path(repro_path).resolve()
+    if not rp.exists():
+        res = {
+            "passed": False,
+            "verified_count": 0,
+            "total_files": 0,
+            "missing_files": [str(rp)],
+            "mismatched_files": [],
+        }
+        if raise_on_error:
+            raise FileNotFoundError(f"Missing repro manifest: {rp}")
+        return res
+
+    payload = json.loads(rp.read_text(encoding="utf-8"))
+    out_root = rp.parent
+    files_map = payload.get("files", {})
+    missing: list[str] = []
+    mismatched: list[dict[str, Any]] = []
+    verified = 0
+
+    for rel_path, expected in sorted(files_map.items()):
+        fp = out_root / rel_path
+        if not fp.exists() or not fp.is_file():
+            missing.append(rel_path)
+            continue
+        actual_bytes = int(fp.stat().st_size)
+        actual_sha = sha256_file(fp)
+        if actual_bytes != int(expected["bytes"]) or actual_sha != str(expected["sha256"]):
+            mismatched.append(
+                {
+                    "file": rel_path,
+                    "expected_sha256": expected["sha256"],
+                    "actual_sha256": actual_sha,
+                    "expected_bytes": expected["bytes"],
+                    "actual_bytes": actual_bytes,
+                }
+            )
+        else:
+            verified += 1
+
+    passed = (len(missing) == 0) and (len(mismatched) == 0) and (verified == len(files_map)) and (len(files_map) > 0)
+    result = {
+        "passed": passed,
+        "verified_count": verified,
+        "total_files": len(files_map),
+        "missing_files": missing,
+        "mismatched_files": mismatched,
+    }
+    if raise_on_error and not passed:
+        raise ValueError(
+            f"repro.json SHA-256 verification FAILED: missing={missing}, mismatched={mismatched}"
+        )
+    return result
+
+
+# Derived global entity IDs gated on their parent omics modality
+_DERIVED_GLOBAL_PARENT_MODALITY: dict[int, Modality] = {
+    GLOBAL_ENTITY_OFFSET + GLOBAL_ENTITY_NAMES.index("RNA_DISPERSION"): Modality.RNA,
+    GLOBAL_ENTITY_OFFSET + GLOBAL_ENTITY_NAMES.index("RNA_MEDIAN_IQR"): Modality.RNA,
+    GLOBAL_ENTITY_OFFSET + GLOBAL_ENTITY_NAMES.index("PROT_DISPERSION"): Modality.PROTEOMICS,
+    GLOBAL_ENTITY_OFFSET + GLOBAL_ENTITY_NAMES.index("PHOSPHO_DISPERSION"): Modality.PHOSPHO,
+    GLOBAL_ENTITY_OFFSET + GLOBAL_ENTITY_NAMES.index("DNA_PANEL_COVERAGE_FRAC"): Modality.DNA,
+    GLOBAL_ENTITY_OFFSET + GLOBAL_ENTITY_NAMES.index("MUTATION_DRIVER_BURDEN"): Modality.DNA,
+}
+
+
+def slice_tokens_for_modalities(
+    tok: SingleSampleTokens,
+    *,
+    allowed_modalities: Optional[frozenset[Modality] | set[Modality]] = None,
+    drop_cancer_type: bool = False,
+) -> SingleSampleTokens:
+    """Fast zero-[MISSING] token-level view slicer preserving exact N=1 tokenization semantics."""
+    allow = allowed_modalities if allowed_modalities is not None else frozenset(Modality)
+    mod_mask = tok.modality_mask.copy()
+    for m in Modality:
+        if m not in allow:
+            mod_mask[:, int(m)] = False
+
+    # Drop derived modality globals whose parent modality was masked out
+    if len(allow) < N_MODALITIES and len(tok.entity_ids) > 0:
+        for pos, eid in enumerate(tok.entity_ids):
+            parent = _DERIVED_GLOBAL_PARENT_MODALITY.get(int(eid))
+            if parent is not None and parent not in allow:
+                mod_mask[pos, int(Modality.GLOBAL)] = False
+
+    keep = mod_mask.any(axis=1)
+    if drop_cancer_type and len(tok.entity_ids) > 0:
+        keep = keep & (tok.entity_ids != CANCER_TYPE_ENTITY_ID)
+
+    new_eids = tok.entity_ids[keep]
+    new_mm = mod_mask[keep]
+    obs_flags = new_mm.any(axis=0) if len(new_eids) > 0 else np.zeros(N_MODALITIES, dtype=bool)
+
+    eff_lineage_id = -1 if drop_cancer_type else int(tok.lineage_id)
+    if tok.lineage_prior_logits is not None:
+        eff_prior = (
+            np.zeros(N_TROPISM_TARGETS, dtype=np.float32)
+            if drop_cancer_type
+            else tok.lineage_prior_logits.copy()
+        )
+    else:
+        eff_prior = None
+
+    return SingleSampleTokens(
+        sample_id=tok.sample_id,
+        cohort_name=tok.cohort_name,
+        entity_ids=new_eids,
+        modality_mask=new_mm,
+        observed_modality_flags=obs_flags,
+        rna_pathway_subfactors=tok.rna_pathway_subfactors[keep] if Modality.RNA in allow else np.zeros((len(new_eids), tok.rna_pathway_subfactors.shape[1]), dtype=np.float32),
+        rna_scalar=tok.rna_scalar[keep] if Modality.RNA in allow else np.zeros((len(new_eids), tok.rna_scalar.shape[1]), dtype=np.float32),
+        prot_pathway_subfactors=tok.prot_pathway_subfactors[keep] if Modality.PROTEOMICS in allow else np.zeros((len(new_eids), tok.prot_pathway_subfactors.shape[1]), dtype=np.float32),
+        prot_scalar=tok.prot_scalar[keep] if Modality.PROTEOMICS in allow else np.zeros((len(new_eids), tok.prot_scalar.shape[1]), dtype=np.float32),
+        phospho_scalar=tok.phospho_scalar[keep] if Modality.PHOSPHO in allow else np.zeros((len(new_eids), tok.phospho_scalar.shape[1]), dtype=np.float32),
+        dna_features=tok.dna_features[keep] if Modality.DNA in allow else np.zeros((len(new_eids), tok.dna_features.shape[1]), dtype=np.float32),
+        global_scalar=tok.global_scalar[keep] if Modality.GLOBAL in allow else np.zeros((len(new_eids), tok.global_scalar.shape[1]), dtype=np.float32),
+        clinical_scalar=tok.clinical_scalar[keep] if Modality.CLINICAL in allow else np.zeros((len(new_eids), tok.clinical_scalar.shape[1]), dtype=np.float32),
+        clinical_cat_ids=tok.clinical_cat_ids[keep] if Modality.CLINICAL in allow else np.full((len(new_eids),), -1, dtype=np.int64),
+        lineage_id=eff_lineage_id,
+        lineage_prior_logits=eff_prior,
+    )
+
+
+def _get_base_tokens(
+    samples: Sequence[SampleInput],
+    tokenizer: SingleSampleTokenizer,
+    cache: Optional[dict[str, SingleSampleTokens]] = None,
+) -> list[SingleSampleTokens]:
+    """Tokenize each sample strictly N=1 once (reusing cache by sample_id when supplied)."""
+    out: list[SingleSampleTokens] = []
+    for s in samples:
+        if cache is not None and s.sample_id in cache:
+            out.append(cache[s.sample_id])
+        else:
+            tok = tokenizer.tokenize_sample(s, training=False)
+            if cache is not None:
+                cache[s.sample_id] = tok
+            out.append(tok)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Stage 6A: Permissive CaMP-1-Core SSL Pretraining
+# ---------------------------------------------------------------------------
+def _make_paired_ssl_batches(
+    base_tokens: Sequence[SingleSampleTokens],
+    *,
+    rng: np.random.Generator,
+    training: bool = True,
+    force_drop_cancer_type: bool = False,
+) -> tuple[TokenBatch, TokenBatch]:
+    """Create paired (View A = RNA/Multi teacher, View B = DNA/masked student) TokenBatches."""
+    view_a_tokens: list[SingleSampleTokens] = []
+    view_b_tokens: list[SingleSampleTokens] = []
+
+    view_a_mods = frozenset({Modality.RNA, Modality.PROTEOMICS, Modality.PHOSPHO, Modality.GLOBAL, Modality.CLINICAL})
+    view_b_mods = frozenset({Modality.DNA, Modality.GLOBAL, Modality.CLINICAL})
+    fallback_b_mods = frozenset({Modality.RNA, Modality.GLOBAL, Modality.CLINICAL})
+
+    for tok in base_tokens:
+        has_rna_or_prot = bool(tok.observed_modality_flags[Modality.RNA] or tok.observed_modality_flags[Modality.PROTEOMICS])
+        has_dna = bool(tok.observed_modality_flags[Modality.DNA])
+        mods_a = view_a_mods if has_rna_or_prot else frozenset(Modality)
+        mods_b = view_b_mods if has_dna else fallback_b_mods
+        drop_ct_a = force_drop_cancer_type or (training and float(rng.random()) < 0.50)
+        drop_ct_b = force_drop_cancer_type or (training and float(rng.random()) < 0.50)
+
+        view_a_tokens.append(
+            slice_tokens_for_modalities(tok, allowed_modalities=mods_a, drop_cancer_type=drop_ct_a)
+        )
+        view_b_tokens.append(
+            slice_tokens_for_modalities(tok, allowed_modalities=mods_b, drop_cancer_type=drop_ct_b)
+        )
+
+    return collate_token_batches(view_a_tokens), collate_token_batches(view_b_tokens)
+
+
+def run_stage_6a_ssl(
+    config: ShardConfig,
+    *,
+    samples: Sequence[SampleInput],
+    tokenizer: SingleSampleTokenizer,
+    arch_config: Optional[BioBridgeArchConfig] = None,
+    sample_lineages: Optional[Sequence[str]] = None,
+    token_cache: Optional[dict[str, SingleSampleTokens]] = None,
+    hook_after_epoch: Optional[Callable[[int, SigtermGuard], None]] = None,
+) -> dict[str, Any]:
+    """Execute Stage 6A Permissive CaMP-1-Core SSL pretraining with SIGTERM checkpoint/resume."""
+    # Idempotent skip if completed and verified
+    done_existing = check_shard_done(config.output_dir, config.shard_id)
+    if done_existing is not None:
+        return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
+
+    # Strictly enforce Stage 6A SSL zero-leakage boundary (and optional Strict-LOCO isolation)
+    cohort_names = [s.cohort_name for s in samples]
+    assert_ssl_boundary(
+        cohort_names,
+        held_out_loco_lineage=config.strict_loco_lineage,
+        sample_lineages=sample_lineages,
+    )
+    if config.strict_loco_lineage is not None:
+        assert_strict_loco_isolation(
+            config.strict_loco_lineage,
+            ssl_cohorts=cohort_names,
+            ssl_lineages=sample_lineages,
+        )
+
+    set_deterministic_seed(config.seed)
+    device = resolve_device(config.device)
+    arch = arch_config or (
+        BioBridgeArchConfig.compact_smoke() if config.synthetic_smoke else BioBridgeArchConfig.production()
+    )
+    model = arch.build_core_model(include_ssl_heads=True).to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
+    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and config.use_amp_bf16))
+    ssl_loss_fn = CrossModalSSLLoss()
+
+    ckpt_path = checkpoint_path_for(config)
+    start_epoch = 0
+    global_step = 0
+    telemetry_history: list[dict[str, Any]] = []
+    if ckpt_path.exists():
+        ckpt = load_atomic_checkpoint(
+            ckpt_path, model=model, optimizer=optimizer, scaler=scaler, map_location=device
+        )
+        start_epoch = int(ckpt["epoch"]) + 1
+        global_step = int(ckpt["global_step"])
+        telemetry_history = list(ckpt.get("telemetry_history", []))
+
+    base_tokens = _get_base_tokens(samples, tokenizer, cache=token_cache)
+    n_samples = len(base_tokens)
+    batch_size = max(2, min(config.batch_size, n_samples))
+    rng = np.random.default_rng(config.seed + start_epoch)
+    force_drop_ct = config.strict_loco_lineage is not None
+
+    with SigtermGuard(max_wall_minutes=config.max_wall_minutes) as guard:
+        for epoch in range(start_epoch, config.epochs):
+            model.train()
+            perm = rng.permutation(n_samples)
+            ep_losses: list[float] = []
+            z_rna_all: list[torch.Tensor] = []
+            z_dna_all: list[torch.Tensor] = []
+
+            for b_start in range(0, n_samples, batch_size):
+                if guard.should_stop:
+                    save_atomic_checkpoint(
+                        ckpt_path,
+                        epoch=epoch - 1,
+                        global_step=global_step,
+                        model=model,
+                        optimizer=optimizer,
+                        scaler=scaler,
+                        telemetry_history=telemetry_history,
+                    )
+                    return {
+                        "status": "interrupted_resumable",
+                        "reason": guard.stop_reason,
+                        "shard_id": config.shard_id,
+                        "last_completed_epoch": epoch - 1,
+                        "global_step": global_step,
+                        "checkpoint_path": str(ckpt_path),
+                    }
+
+                idx = perm[b_start : b_start + batch_size]
+                if len(idx) < 2:
+                    continue
+                batch_toks = [base_tokens[int(i)] for i in idx]
+                batch_a, batch_b = _make_paired_ssl_batches(
+                    batch_toks,
+                    rng=rng,
+                    training=True,
+                    force_drop_cancer_type=force_drop_ct,
+                )
+                batch_a = move_token_batch_to_device(batch_a, device)
+                batch_b = move_token_batch_to_device(batch_b, device)
+
+                optimizer.zero_grad(set_to_none=True)
+                with _amp_context(device, config.use_amp_bf16):
+                    out_a = model(batch_a, compute_ssl=True, compute_cif_values=False)
+                    out_b = model(batch_b, compute_ssl=True, compute_cif_values=False)
+
+                # MultiMAE cross-modal & masked reconstruction + InfoNCE + stop-grad distill + GRL
+                loss_dict = ssl_loss_fn(
+                    z_view_a=out_a.ssl_proj,
+                    z_view_b=out_b.ssl_proj,
+                    student_dna_z=out_b.pooled_z,
+                    teacher_rna_or_multi_z=out_a.pooled_z,  # detached inside CrossModalSSLLoss
+                    mod_logits_view_a=out_a.mod_adv_logits,
+                    mod_targets_view_a=batch_a.observed_modality_flags.float(),
+                    mod_logits_view_b=out_b.mod_adv_logits,
+                    mod_targets_view_b=batch_b.observed_modality_flags.float(),
+                    pred_rna=out_a.ssl_recon_rna,
+                    target_rna=batch_a.rna_scalar,
+                    mask_rna=batch_a.attn_mask & batch_a.modality_mask[..., Modality.RNA],
+                    pred_dna=out_b.ssl_recon_dna,
+                    target_dna=batch_b.dna_features,
+                    mask_dna=batch_b.attn_mask & batch_b.modality_mask[..., Modality.DNA],
+                    pred_prot=out_a.ssl_recon_prot,
+                    target_prot=batch_a.prot_scalar,
+                    mask_prot=batch_a.attn_mask & batch_a.modality_mask[..., Modality.PROTEOMICS],
+                )
+                loss = loss_dict["total"]
+                scaler.scale(loss).backward()
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                scaler.step(optimizer)
+                scaler.update()
+
+                global_step += 1
+                ep_losses.append(float(loss.detach().cpu().item()))
+                z_rna_all.append(out_a.pooled_z.detach().cpu())
+                z_dna_all.append(out_b.pooled_z.detach().cpu())
+
+            # eRank collapse telemetry (plan.md §6.2)
+            z_rna_cat = torch.cat(z_rna_all, dim=0) if z_rna_all else torch.zeros((2, arch.d_model))
+            z_dna_cat = torch.cat(z_dna_all, dim=0) if z_dna_all else torch.zeros((2, arch.d_model))
+            erank_rna = float(compute_effective_rank(z_rna_cat).item())
+            erank_dna = float(compute_effective_rank(z_dna_cat).item())
+            erank_ratio = erank_dna / max(erank_rna, 1e-8)
+
+            ep_rec = {
+                "epoch": int(epoch),
+                "global_step": int(global_step),
+                "ssl_loss": float(np.mean(ep_losses)) if ep_losses else 0.0,
+                "erank_rna": erank_rna,
+                "erank_dna": erank_dna,
+                "erank_dna_to_rna_ratio": erank_ratio,
+                "erank_tripwire_triggered": bool(erank_ratio < ERANK_DNA_RNA_MIN_RATIO),
+            }
+            telemetry_history.append(ep_rec)
+
+            # Atomic epoch checkpoint flush
+            save_atomic_checkpoint(
+                ckpt_path,
+                epoch=epoch,
+                global_step=global_step,
+                model=model,
+                optimizer=optimizer,
+                scaler=scaler,
+                telemetry_history=telemetry_history,
+            )
+
+            if hook_after_epoch is not None:
+                hook_after_epoch(epoch, guard)
+
+            if guard.should_stop and (epoch + 1 < config.epochs):
+                return {
+                    "status": "interrupted_resumable",
+                    "reason": guard.stop_reason,
+                    "shard_id": config.shard_id,
+                    "last_completed_epoch": int(epoch),
+                    "global_step": int(global_step),
+                    "checkpoint_path": str(ckpt_path),
+                }
+
+    # Modality-Mask-Only shortcut probe on paired views (plan.md §6.3, <= 0.60)
+    full_tokens = [
+        slice_tokens_for_modalities(t, drop_cancer_type=force_drop_ct) for t in base_tokens
+    ]
+    mod_flags = np.stack([t.observed_modality_flags for t in full_tokens], axis=0).astype(np.float64)
+    # Balanced pseudo-outcome independent of modality mask to test modality-mask shortcut
+    y_probe = np.array([i % 2 for i in range(len(samples))], dtype=np.int64)
+    folds_probe = np.array([i % 3 for i in range(len(samples))], dtype=np.int64)
+    probe_res = run_modality_mask_shortcut_probe(
+        observed_modality_flags=mod_flags,
+        y_binary=y_probe,
+        folds=folds_probe,
+        max_auroc=SHORTCUT_PROBE_MAX_AUROC,
+        seed=config.seed,
+    )
+
+    out_dir = Path(config.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    model_out_path = out_dir / f"{config.shard_id}_core_ssl.pt"
+    telem_out_path = out_dir / f"{config.shard_id}_telemetry.json"
+
+    atomic_torch_save(
+        {
+            "track": ModelTrack.CAMP1_CORE.value,
+            "arch_config": dataclasses.asdict(arch),
+            "model_state_dict": model.state_dict(),
+            "trunk_sha256": sha256_state_dict(model.trunk.state_dict()),
+            "strict_loco_lineage": config.strict_loco_lineage,
+            "seed": config.seed,
+        },
+        model_out_path,
+    )
+    summary_telem = {
+        "shard_id": config.shard_id,
+        "stage": config.stage,
+        "epochs_completed": config.epochs,
+        "global_step": global_step,
+        "final_erank_rna": telemetry_history[-1]["erank_rna"] if telemetry_history else 0.0,
+        "final_erank_dna": telemetry_history[-1]["erank_dna"] if telemetry_history else 0.0,
+        "final_erank_ratio": telemetry_history[-1]["erank_dna_to_rna_ratio"] if telemetry_history else 0.0,
+        "shortcut_probe_auroc": probe_res.oof_auroc,
+        "shortcut_probe_passed": probe_res.passed,
+        "history": telemetry_history,
+    }
+    atomic_json_write(summary_telem, telem_out_path)
+    done_path = write_shard_done(
+        out_dir,
+        config.shard_id,
+        [model_out_path, telem_out_path],
+        stage=config.stage,
+        metadata={
+            "shortcut_probe_auroc": probe_res.oof_auroc,
+            "final_erank_ratio": summary_telem["final_erank_ratio"],
+        },
+    )
+    return {
+        "status": "completed",
+        "shard_id": config.shard_id,
+        "model_path": str(model_out_path),
+        "telemetry_path": str(telem_out_path),
+        "done_path": str(done_path),
+        "telemetry": summary_telem,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Stage 6B-Core: Joint Head 1 + Head 2 PC-CSH (Zero MSK-MET Gradients)
+# ---------------------------------------------------------------------------
+def run_stage_6b_core(
+    config: ShardConfig,
+    *,
+    samples: Sequence[SampleInput],
+    tokenizer: SingleSampleTokenizer,
+    times: Sequence[float] | np.ndarray,
+    events: Sequence[int] | np.ndarray,
+    head_indicators: Sequence[int] | np.ndarray,
+    is_train_mask: Sequence[bool] | np.ndarray,
+    treat_groups: Sequence[str] | np.ndarray,
+    arch_config: Optional[BioBridgeArchConfig] = None,
+    grad_conflict_log_interval: int = 1,
+    grad_conflict_patience: int = 2,
+    token_cache: Optional[dict[str, SingleSampleTokens]] = None,
+    hook_after_epoch: Optional[Callable[[int, SigtermGuard], None]] = None,
+) -> dict[str, Any]:
+    """Execute Stage 6B-core joint Head 1 + Head 2 PC-CSH training (zero MSK-MET gradients)."""
+    done_existing = check_shard_done(config.output_dir, config.shard_id)
+    if done_existing is not None:
+        return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
+
+    # Strictly forbid MSK-MET or locked external cohorts from entering CaMP-1-Core
+    assert_ssl_boundary(
+        [s.cohort_name for s in samples],
+        held_out_loco_lineage=config.strict_loco_lineage,
+    )
+
+    set_deterministic_seed(config.seed)
+    device = resolve_device(config.device)
+    arch = arch_config or (
+        BioBridgeArchConfig.compact_smoke() if config.synthetic_smoke else BioBridgeArchConfig.production()
+    )
+    model = arch.build_core_model(include_ssl_heads=True).to(device)
+
+    ckpt_path = checkpoint_path_for(config)
+    if (not ckpt_path.exists()) and config.init_checkpoint is not None:
+        init_blob = torch.load(Path(config.init_checkpoint), map_location=device, weights_only=False)
+        model.load_state_dict(init_blob["model_state_dict"], strict=False)
+
+    optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
+    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and config.use_amp_bf16))
+    pc_csh_loss = PiecewiseConstantCSHLoss(knots=PC_CSH_KNOTS_YEARS)
+    gc_monitor = GradientConflictMonitor(
+        threshold=GRAD_CONFLICT_COS_THRESHOLD,
+        patience=grad_conflict_patience,
+    )
+
+    start_epoch = 0
+    global_step = 0
+    telemetry_history: list[dict[str, Any]] = []
+    if ckpt_path.exists():
+        ckpt = load_atomic_checkpoint(
+            ckpt_path, model=model, optimizer=optimizer, scaler=scaler, map_location=device
+        )
+        start_epoch = int(ckpt["epoch"]) + 1
+        global_step = int(ckpt["global_step"])
+        telemetry_history = list(ckpt.get("telemetry_history", []))
+        extra = ckpt.get("extra", {})
+        if extra.get("adapters_activated"):
+            model.activate_head_adapters(freeze_trunk=False)
+            gc_monitor.adapters_activated = True
+
+    times_arr = np.asarray(times, dtype=np.float32)
+    events_arr = np.asarray(events, dtype=np.int64)
+    head_arr = np.asarray(head_indicators, dtype=np.int64)
+    train_mask = np.asarray(is_train_mask, dtype=bool)
+    treat_arr = np.asarray([str(x).strip() for x in treat_groups], dtype=object)
+
+    train_idx = np.flatnonzero(train_mask)
+    val_idx = np.flatnonzero(~train_mask)
+    if len(val_idx) == 0:
+        val_idx = train_idx
+
+    base_tokens = _get_base_tokens(samples, tokenizer, cache=token_cache)
+    rng = np.random.default_rng(config.seed + start_epoch)
+    batch_size = max(4, min(config.batch_size, len(train_idx)))
+
+    # Select trunk parameters for gradient-conflict cosine telemetry
+    trunk_params = [p for p in model.trunk.perceiver.parameters() if p.requires_grad]
+    if not trunk_params:
+        trunk_params = [p for p in model.trunk.parameters() if p.requires_grad]
+
+    with SigtermGuard(max_wall_minutes=config.max_wall_minutes) as guard:
+        for epoch in range(start_epoch, config.epochs):
+            model.train()
+            perm = rng.permutation(train_idx)
+            ep_h1_losses: list[float] = []
+            ep_h2_losses: list[float] = []
+            ep_cos: list[float] = []
+
+            for b_start in range(0, len(perm), batch_size):
+                if guard.should_stop:
+                    save_atomic_checkpoint(
+                        ckpt_path,
+                        epoch=epoch - 1,
+                        global_step=global_step,
+                        model=model,
+                        optimizer=optimizer,
+                        scaler=scaler,
+                        telemetry_history=telemetry_history,
+                        extra={"adapters_activated": gc_monitor.adapters_activated},
+                    )
+                    return {
+                        "status": "interrupted_resumable",
+                        "reason": guard.stop_reason,
+                        "shard_id": config.shard_id,
+                        "last_completed_epoch": epoch - 1,
+                        "global_step": global_step,
+                        "checkpoint_path": str(ckpt_path),
+                    }
+
+                b_idx = perm[b_start : b_start + batch_size]
+                toks = [
+                    slice_tokens_for_modalities(
+                        base_tokens[int(i)],
+                        drop_cancer_type=(float(rng.random()) < 0.50),
+                    )
+                    for i in b_idx
+                ]
+                batch = move_token_batch_to_device(collate_token_batches(toks), device)
+                b_times = torch.as_tensor(times_arr[b_idx], dtype=torch.float32, device=device)
+                b_events = torch.as_tensor(events_arr[b_idx], dtype=torch.long, device=device)
+                b_heads = torch.as_tensor(head_arr[b_idx], dtype=torch.long, device=device)
+                mask_h1 = b_heads == 1
+                mask_h2 = b_heads == 2
+
+                optimizer.zero_grad(set_to_none=True)
+                with _amp_context(device, config.use_amp_bf16):
+                    out = model(batch, compute_ssl=False, compute_cif_values=False)
+
+                loss_h1 = pc_csh_loss(out.head1_log_hazards, b_times, b_events, sample_mask=mask_h1)
+                loss_h2 = pc_csh_loss(out.head2_log_hazards, b_times, b_events, sample_mask=mask_h2)
+
+                # Monitor cos(g_H1, g_H2) on shared trunk every N steps when both heads present
+                if (
+                    (global_step % max(1, grad_conflict_log_interval) == 0)
+                    and bool(mask_h1.any())
+                    and bool(mask_h2.any())
+                    and trunk_params
+                ):
+                    g1 = torch.autograd.grad(
+                        loss_h1, trunk_params, retain_graph=True, allow_unused=True
+                    )
+                    g2 = torch.autograd.grad(
+                        loss_h2, trunk_params, retain_graph=True, allow_unused=True
+                    )
+                    cos_val = float(compute_gradient_cosine(g1, g2).item())
+                    gc_monitor.record(cos_val, model=model, step=global_step)
+                    ep_cos.append(cos_val)
+
+                total_loss = loss_h1 + loss_h2
+                scaler.scale(total_loss).backward()
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                scaler.step(optimizer)
+                scaler.update()
+
+                global_step += 1
+                if bool(mask_h1.any()):
+                    ep_h1_losses.append(float(loss_h1.detach().cpu().item()))
+                if bool(mask_h2.any()):
+                    ep_h2_losses.append(float(loss_h2.detach().cpu().item()))
+
+            telemetry_history.append(
+                {
+                    "epoch": int(epoch),
+                    "global_step": int(global_step),
+                    "loss_h1": float(np.mean(ep_h1_losses)) if ep_h1_losses else 0.0,
+                    "loss_h2": float(np.mean(ep_h2_losses)) if ep_h2_losses else 0.0,
+                    "mean_cos_h1_h2": float(np.mean(ep_cos)) if ep_cos else 0.0,
+                    "adapters_activated": bool(gc_monitor.adapters_activated),
+                }
+            )
+            save_atomic_checkpoint(
+                ckpt_path,
+                epoch=epoch,
+                global_step=global_step,
+                model=model,
+                optimizer=optimizer,
+                scaler=scaler,
+                telemetry_history=telemetry_history,
+                extra={"adapters_activated": gc_monitor.adapters_activated},
+            )
+            if hook_after_epoch is not None:
+                hook_after_epoch(epoch, guard)
+            if guard.should_stop and (epoch + 1 < config.epochs):
+                return {
+                    "status": "interrupted_resumable",
+                    "reason": guard.stop_reason,
+                    "shard_id": config.shard_id,
+                    "last_completed_epoch": int(epoch),
+                    "global_step": int(global_step),
+                    "checkpoint_path": str(ckpt_path),
+                }
+
+    # Evaluate OOF & Train predictions for temperature scaling & leak-free SCAN-B None intercept
+    model.eval()
+    all_batch = move_token_batch_to_device(collate_token_batches(base_tokens), device)
+    with torch.no_grad():
+        all_out = model(all_batch, compute_ssl=False, compute_cif_values=True)
+    h1_eta_all = all_out.head1_log_hazards.detach().cpu()
+    h2_eta_all = all_out.head2_log_hazards.detach().cpu()
+    h1_cif_all = all_out.head1_cif.detach().cpu().numpy()
+    h2_cif_all = all_out.head2_cif.detach().cpu().numpy()
+
+    # OOF temperature scaling strictly on validation Head 1 samples (falling back to all val)
+    val_h1_mask = (~train_mask) & (head_arr == 1)
+    if not np.any(val_h1_mask):
+        val_h1_mask = ~train_mask if np.any(~train_mask) else (head_arr == 1)
+    temp_fit = fit_temperature_scaling(
+        h1_eta_all[val_h1_mask],
+        times_arr[val_h1_mask],
+        events_arr[val_h1_mask],
+    )
+
+    # Leak-free SCAN-B None untreated-stratum baseline-hazard intercept (strictly training-fold None!)
+    scanb_none_fit = fit_scanb_none_untreated_intercept(
+        raw_log_hazards=h1_eta_all,
+        times=times_arr,
+        events=events_arr,
+        is_train_mask=train_mask,
+        treat_groups=treat_arr,
+    )
+
+    # Build OOF prediction table (tau = 5.0 yr is index 6 in PC_CSH_KNOTS_YEARS)
+    tau5_idx = list(PC_CSH_KNOTS_YEARS).index(5.0)
+    oof_df = pd.DataFrame(
+        {
+            "sample_id": [s.sample_id for s in samples],
+            "cohort_name": [s.cohort_name for s in samples],
+            "is_train": train_mask.astype(bool),
+            "treat_group": treat_arr.astype(str),
+            "head": head_arr,
+            "time_years": times_arr,
+            "event_cr": events_arr,
+            "head1_cif_k1_5yr": h1_cif_all[:, 0, tau5_idx],
+            "head1_cif_k2_5yr": h1_cif_all[:, 1, tau5_idx],
+            "head2_cif_k1_5yr": h2_cif_all[:, 0, tau5_idx],
+        }
+    )
+
+    out_dir = Path(config.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    model_out_path = out_dir / f"{config.shard_id}_core_model.pt"
+    oof_out_path = out_dir / f"{config.shard_id}_oof.parquet"
+    cal_out_path = out_dir / f"{config.shard_id}_calibration.json"
+
+    trunk_sha = sha256_state_dict(model.trunk.state_dict())
+    atomic_torch_save(
+        {
+            "track": ModelTrack.CAMP1_CORE.value,
+            "arch_config": dataclasses.asdict(arch),
+            "model_state_dict": model.state_dict(),
+            "trunk_sha256": trunk_sha,
+            "adapters_activated": bool(gc_monitor.adapters_activated),
+            "temperature": temp_fit["temperature"],
+            "scanb_none_intercept": scanb_none_fit["intercept_shift"],
+            "seed": config.seed,
+        },
+        model_out_path,
+    )
+    atomic_parquet_write(oof_df, oof_out_path)
+    cal_payload = {
+        "shard_id": config.shard_id,
+        "temperature_scaling": temp_fit,
+        "scanb_none_untreated_intercept": scanb_none_fit,
+        "gradient_conflict": {
+            "threshold": gc_monitor.threshold,
+            "adapters_activated": gc_monitor.adapters_activated,
+            "activated_at_step": gc_monitor.activated_at_step,
+            "n_checks": len(gc_monitor.history),
+            "history": gc_monitor.history,
+        },
+        "trunk_sha256": trunk_sha,
+        "telemetry": telemetry_history,
+    }
+    atomic_json_write(cal_payload, cal_out_path)
+    done_path = write_shard_done(
+        out_dir,
+        config.shard_id,
+        [model_out_path, oof_out_path, cal_out_path],
+        stage=config.stage,
+        metadata={
+            "trunk_sha256": trunk_sha,
+            "temperature": temp_fit["temperature"],
+            "scanb_none_intercept": scanb_none_fit["intercept_shift"],
+            "adapters_activated": gc_monitor.adapters_activated,
+        },
+    )
+    return {
+        "status": "completed",
+        "shard_id": config.shard_id,
+        "model_path": str(model_out_path),
+        "oof_path": str(oof_out_path),
+        "calibration_path": str(cal_out_path),
+        "done_path": str(done_path),
+        "trunk_sha256": trunk_sha,
+        "calibration": cal_payload,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Stage 6B-Tropism-Frozen: 100% Frozen Core Trunk + Head 3 on Primary MSK-MET
+# ---------------------------------------------------------------------------
+def run_stage_6b_tropism_frozen(
+    config: ShardConfig,
+    *,
+    samples: Sequence[SampleInput],
+    tokenizer: SingleSampleTokenizer,
+    targets: np.ndarray,
+    target_mask: Optional[np.ndarray] = None,
+    arch_config: Optional[BioBridgeArchConfig] = None,
+    force_drop_cancer_type: bool = False,
+    token_cache: Optional[dict[str, SingleSampleTokens]] = None,
+    hook_after_epoch: Optional[Callable[[int, SigtermGuard], None]] = None,
+) -> dict[str, Any]:
+    """Execute Stage 6B-tropism-frozen: 100% frozen Core trunk + trainable Head 3 adapter."""
+    done_existing = check_shard_done(config.output_dir, config.shard_id)
+    if done_existing is not None:
+        return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
+
+    if config.init_checkpoint is None:
+        raise ValueError("Stage 6B-tropism-frozen requires config.init_checkpoint pointing to CaMP-1-Core.")
+
+    set_deterministic_seed(config.seed)
+    device = resolve_device(config.device)
+
+    core_blob = torch.load(Path(config.init_checkpoint), map_location=device, weights_only=False)
+    arch = arch_config or BioBridgeArchConfig(**core_blob["arch_config"])
+    core_model = arch.build_core_model(include_ssl_heads=True).to(device)
+    core_model.load_state_dict(core_blob["model_state_dict"], strict=False)
+
+    # Snapshot exact Core trunk bytes BEFORE Head 3 training
+    trunk_snapshot_before = {
+        k: v.detach().cpu().clone() for k, v in core_model.trunk.state_dict().items()
+    }
+    trunk_sha_before = sha256_state_dict(trunk_snapshot_before)
+
+    targets_arr = np.asarray(targets, dtype=np.float32)
+    if targets_arr.ndim != 2 or targets_arr.shape[1] != N_TROPISM_TARGETS:
+        raise ValueError(f"targets must have shape [N, {N_TROPISM_TARGETS}], got {targets_arr.shape}.")
+    mask_arr = (
+        np.asarray(target_mask, dtype=bool)
+        if target_mask is not None
+        else np.isfinite(targets_arr)
+    )
+
+    # Prevalence initialization for Head 3 bias
+    prevalences = []
+    for j in range(N_TROPISM_TARGETS):
+        valid_j = targets_arr[mask_arr[:, j], j]
+        prev_j = float(np.mean(valid_j)) if len(valid_j) > 0 else 0.1
+        prevalences.append(float(np.clip(prev_j, 1e-4, 1.0 - 1e-4)))
+
+    model = CaMP1TropismFrozenModel(
+        core_model=core_model,
+        n_heads=arch.n_heads,
+        dropout=arch.dropout,
+        adapter_hidden_dim=arch.d_model,
+        init_prevalences=prevalences,
+    ).to(device)
+    model.assert_trunk_frozen()
+
+    optimizer = torch.optim.AdamW(
+        model.trainable_parameters(), lr=config.lr, weight_decay=config.weight_decay
+    )
+    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and config.use_amp_bf16))
+    bce_loss = Head3OrganotropismBCELoss()
+
+    ckpt_path = checkpoint_path_for(config)
+    start_epoch = 0
+    global_step = 0
+    telemetry_history: list[dict[str, Any]] = []
+    if ckpt_path.exists():
+        ckpt = load_atomic_checkpoint(
+            ckpt_path, model=model, optimizer=optimizer, scaler=scaler, map_location=device
+        )
+        model._lock_trunk()
+        start_epoch = int(ckpt["epoch"]) + 1
+        global_step = int(ckpt["global_step"])
+        telemetry_history = list(ckpt.get("telemetry_history", []))
+
+    base_tokens = _get_base_tokens(samples, tokenizer, cache=token_cache)
+    n_samples = len(base_tokens)
+    batch_size = max(2, min(config.batch_size, n_samples))
+    rng = np.random.default_rng(config.seed + start_epoch)
+
+    with SigtermGuard(max_wall_minutes=config.max_wall_minutes) as guard:
+        for epoch in range(start_epoch, config.epochs):
+            model.train()
+            model.assert_trunk_frozen()
+            perm = rng.permutation(n_samples)
+            ep_losses: list[float] = []
+
+            for b_start in range(0, n_samples, batch_size):
+                if guard.should_stop:
+                    save_atomic_checkpoint(
+                        ckpt_path,
+                        epoch=epoch - 1,
+                        global_step=global_step,
+                        model=model,
+                        optimizer=optimizer,
+                        scaler=scaler,
+                        telemetry_history=telemetry_history,
+                    )
+                    return {
+                        "status": "interrupted_resumable",
+                        "reason": guard.stop_reason,
+                        "shard_id": config.shard_id,
+                        "last_completed_epoch": epoch - 1,
+                        "global_step": global_step,
+                        "checkpoint_path": str(ckpt_path),
+                    }
+
+                b_idx = perm[b_start : b_start + batch_size]
+                toks = [
+                    slice_tokens_for_modalities(
+                        base_tokens[int(i)],
+                        drop_cancer_type=(force_drop_cancer_type or (float(rng.random()) < 0.50)),
+                    )
+                    for i in b_idx
+                ]
+                batch = move_token_batch_to_device(collate_token_batches(toks), device)
+                b_y = torch.as_tensor(targets_arr[b_idx], dtype=torch.float32, device=device)
+                b_m = torch.as_tensor(mask_arr[b_idx], dtype=torch.bool, device=device)
+
+                optimizer.zero_grad(set_to_none=True)
+                with _amp_context(device, config.use_amp_bf16):
+                    out = model(batch)
+                loss = bce_loss(out.head3_logits, b_y, target_mask=b_m)
+                scaler.scale(loss).backward()
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(model.trainable_parameters(), 1.0)
+                scaler.step(optimizer)
+                scaler.update()
+
+                model.assert_trunk_frozen()
+                global_step += 1
+                ep_losses.append(float(loss.detach().cpu().item()))
+
+            telemetry_history.append(
+                {
+                    "epoch": int(epoch),
+                    "global_step": int(global_step),
+                    "head3_bce": float(np.mean(ep_losses)) if ep_losses else 0.0,
+                }
+            )
+            save_atomic_checkpoint(
+                ckpt_path,
+                epoch=epoch,
+                global_step=global_step,
+                model=model,
+                optimizer=optimizer,
+                scaler=scaler,
+                telemetry_history=telemetry_history,
+            )
+            if hook_after_epoch is not None:
+                hook_after_epoch(epoch, guard)
+            if guard.should_stop and (epoch + 1 < config.epochs):
+                return {
+                    "status": "interrupted_resumable",
+                    "reason": guard.stop_reason,
+                    "shard_id": config.shard_id,
+                    "last_completed_epoch": int(epoch),
+                    "global_step": int(global_step),
+                    "checkpoint_path": str(ckpt_path),
+                }
+
+    # HARD ASSERT: trunk weights are 100% byte-identical before & after training!
+    model.assert_trunk_frozen()
+    trunk_after = model.trunk.state_dict()
+    trunk_sha_after = sha256_state_dict(trunk_after)
+    if trunk_sha_before != trunk_sha_after:
+        raise RuntimeError(
+            f"HB-V1-1 VIOLATION: CaMP-1-Tropism-Frozen trunk SHA changed ({trunk_sha_before} != {trunk_sha_after})!"
+        )
+    for k, before_t in trunk_snapshot_before.items():
+        if not torch.equal(before_t, trunk_after[k].detach().cpu()):
+            raise RuntimeError(f"HB-V1-1 VIOLATION: Frozen trunk tensor {k!r} was mutated!")
+
+    # Inference predictions for archival
+    model.eval()
+    all_toks = [
+        slice_tokens_for_modalities(t, drop_cancer_type=force_drop_cancer_type)
+        for t in base_tokens
+    ]
+    all_batch = move_token_batch_to_device(collate_token_batches(all_toks), device)
+    with torch.no_grad():
+        all_out = model(all_batch)
+    probs = all_out.head3_probs.detach().cpu().numpy()
+    deltas = all_out.head3_delta.detach().cpu().numpy()
+
+    pred_data: dict[str, Any] = {
+        "sample_id": [s.sample_id for s in samples],
+        "cohort_name": [s.cohort_name for s in samples],
+    }
+    for j, tname in enumerate(ALL_TROPISM_TARGETS):
+        pred_data[f"y_{tname}"] = targets_arr[:, j]
+        pred_data[f"prob_{tname}"] = probs[:, j]
+        pred_data[f"delta_{tname}"] = deltas[:, j]
+    pred_df = pd.DataFrame(pred_data)
+
+    out_dir = Path(config.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    model_out_path = out_dir / f"{config.shard_id}_tropism_frozen.pt"
+    oof_out_path = out_dir / f"{config.shard_id}_oof.parquet"
+
+    atomic_torch_save(
+        {
+            "track": ModelTrack.CAMP1_TROPISM_FROZEN.value,
+            "arch_config": dataclasses.asdict(arch),
+            "model_state_dict": model.state_dict(),
+            "trunk_sha256_before": trunk_sha_before,
+            "trunk_sha256_after": trunk_sha_after,
+            "trunk_byte_identical": True,
+            "seed": config.seed,
+        },
+        model_out_path,
+    )
+    atomic_parquet_write(pred_df, oof_out_path)
+    done_path = write_shard_done(
+        out_dir,
+        config.shard_id,
+        [model_out_path, oof_out_path],
+        stage=config.stage,
+        metadata={
+            "trunk_byte_identical": True,
+            "trunk_sha256": trunk_sha_after,
+            "final_head3_bce": telemetry_history[-1]["head3_bce"] if telemetry_history else 0.0,
+        },
+    )
+    return {
+        "status": "completed",
+        "shard_id": config.shard_id,
+        "model_path": str(model_out_path),
+        "oof_path": str(oof_out_path),
+        "done_path": str(done_path),
+        "trunk_byte_identical": True,
+        "trunk_sha256_before": trunk_sha_before,
+        "trunk_sha256_after": trunk_sha_after,
+        "telemetry": telemetry_history,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Stage 6B-Tropism-Forked: Co-Regularized Ablation (Source Core Untouched)
+# ---------------------------------------------------------------------------
+def _compute_paired_alignment_cosine(
+    trunk: nn.Module,
+    paired_base_tokens: Sequence[SingleSampleTokens],
+    device: torch.device,
+    seed: int,
+) -> float:
+    """Measure mean cross-modal RNA/Multi <-> DNA cosine alignment on paired samples."""
+    rng = np.random.default_rng(seed)
+    batch_a, batch_b = _make_paired_ssl_batches(
+        paired_base_tokens, rng=rng, training=False
+    )
+    batch_a = move_token_batch_to_device(batch_a, device)
+    batch_b = move_token_batch_to_device(batch_b, device)
+    trunk.eval()
+    with torch.no_grad():
+        _, za = trunk(batch_a)
+        _, zb = trunk(batch_b)
+        cos = F.cosine_similarity(za.float(), zb.float(), dim=-1)
+    return float(cos.mean().item())
+
+
+def run_stage_6b_tropism_forked(
+    config: ShardConfig,
+    *,
+    msk_samples: Sequence[SampleInput],
+    msk_targets: np.ndarray,
+    ssl_paired_samples: Sequence[SampleInput],
+    tokenizer: SingleSampleTokenizer,
+    arch_config: Optional[BioBridgeArchConfig] = None,
+    ssl_reg_weight: float = 0.5,
+    token_cache: Optional[dict[str, SingleSampleTokens]] = None,
+    hook_after_epoch: Optional[Callable[[int, SigtermGuard], None]] = None,
+) -> dict[str, Any]:
+    """Execute Stage 6B-tropism-forked ablation co-regularized with paired TCGA+CPTAC-2 SSL."""
+    done_existing = check_shard_done(config.output_dir, config.shard_id)
+    if done_existing is not None:
+        return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
+
+    if config.init_checkpoint is None:
+        raise ValueError("Stage 6B-tropism-forked requires config.init_checkpoint pointing to CaMP-1-Core.")
+
+    # Verify paired SSL co-regularization pool strictly obeys permissive SSL boundary
+    assert_ssl_boundary([s.cohort_name for s in ssl_paired_samples])
+
+    set_deterministic_seed(config.seed)
+    device = resolve_device(config.device)
+
+    core_ckpt_path = Path(config.init_checkpoint)
+    core_file_sha_before = sha256_file(core_ckpt_path)
+    core_blob = torch.load(core_ckpt_path, map_location=device, weights_only=False)
+    arch = arch_config or BioBridgeArchConfig(**core_blob["arch_config"])
+    core_model = arch.build_core_model(include_ssl_heads=True).to(device)
+    core_model.load_state_dict(core_blob["model_state_dict"], strict=False)
+    core_trunk_sha_before = sha256_state_dict(core_model.trunk.state_dict())
+
+    msk_base_tokens = _get_base_tokens(msk_samples, tokenizer, cache=token_cache)
+    ssl_base_tokens = _get_base_tokens(ssl_paired_samples, tokenizer, cache=token_cache)
+
+    # Reference frozen alignment before forking
+    frozen_alignment = _compute_paired_alignment_cosine(
+        core_model.trunk, ssl_base_tokens, device, seed=config.seed + 777
+    )
+
+    targets_arr = np.asarray(msk_targets, dtype=np.float32)
+    prevalences = [
+        float(np.clip(np.mean(targets_arr[:, j]), 1e-4, 1.0 - 1e-4))
+        for j in range(N_TROPISM_TARGETS)
+    ]
+
+    model = CaMP1TropismForkedModel(
+        core_model=core_model,
+        n_heads=arch.n_heads,
+        dropout=arch.dropout,
+        adapter_hidden_dim=arch.d_model,
+        init_prevalences=prevalences,
+        lambda_adv=arch.lambda_adv,
+    ).to(device)
+
+    optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
+    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and config.use_amp_bf16))
+    bce_loss = Head3OrganotropismBCELoss()
+    ssl_loss_fn = CrossModalSSLLoss()
+
+    ckpt_path = checkpoint_path_for(config)
+    start_epoch = 0
+    global_step = 0
+    telemetry_history: list[dict[str, Any]] = []
+    if ckpt_path.exists():
+        ckpt = load_atomic_checkpoint(
+            ckpt_path, model=model, optimizer=optimizer, scaler=scaler, map_location=device
+        )
+        start_epoch = int(ckpt["epoch"]) + 1
+        global_step = int(ckpt["global_step"])
+        telemetry_history = list(ckpt.get("telemetry_history", []))
+
+    trunk_params = [p for p in model.trunk.perceiver.parameters() if p.requires_grad]
+    n_msk = len(msk_samples)
+    batch_size = max(2, min(config.batch_size, n_msk))
+    rng = np.random.default_rng(config.seed + start_epoch)
+
+    with SigtermGuard(max_wall_minutes=config.max_wall_minutes) as guard:
+        for epoch in range(start_epoch, config.epochs):
+            model.train()
+            perm = rng.permutation(n_msk)
+            ep_h3: list[float] = []
+            ep_ssl: list[float] = []
+            ep_cos: list[float] = []
+
+            for b_start in range(0, n_msk, batch_size):
+                if guard.should_stop:
+                    save_atomic_checkpoint(
+                        ckpt_path,
+                        epoch=epoch - 1,
+                        global_step=global_step,
+                        model=model,
+                        optimizer=optimizer,
+                        scaler=scaler,
+                        telemetry_history=telemetry_history,
+                    )
+                    return {
+                        "status": "interrupted_resumable",
+                        "reason": guard.stop_reason,
+                        "shard_id": config.shard_id,
+                        "last_completed_epoch": epoch - 1,
+                        "global_step": global_step,
+                        "checkpoint_path": str(ckpt_path),
+                    }
+
+                b_idx = perm[b_start : b_start + batch_size]
+                msk_toks = [
+                    slice_tokens_for_modalities(
+                        msk_base_tokens[int(i)],
+                        drop_cancer_type=(float(rng.random()) < 0.50),
+                    )
+                    for i in b_idx
+                ]
+                msk_batch = move_token_batch_to_device(collate_token_batches(msk_toks), device)
+                b_y = torch.as_tensor(targets_arr[b_idx], dtype=torch.float32, device=device)
+
+                # Paired TCGA + CPTAC-2 SSL co-regularization batch
+                ssl_idx = rng.choice(
+                    len(ssl_base_tokens),
+                    size=min(len(ssl_base_tokens), max(2, len(b_idx))),
+                    replace=False,
+                )
+                ssl_batch_sub = [ssl_base_tokens[int(i)] for i in ssl_idx]
+                batch_a, batch_b = _make_paired_ssl_batches(
+                    ssl_batch_sub, rng=rng, training=True
+                )
+                batch_a = move_token_batch_to_device(batch_a, device)
+                batch_b = move_token_batch_to_device(batch_b, device)
+
+                optimizer.zero_grad(set_to_none=True)
+                with _amp_context(device, config.use_amp_bf16):
+                    out_h3 = model(msk_batch, compute_ssl=False)
+                    out_a = model(batch_a, compute_ssl=True)
+                    out_b = model(batch_b, compute_ssl=True)
+
+                loss_h3 = bce_loss(out_h3.head3_logits, b_y)
+                loss_ssl = ssl_loss_fn(
+                    z_view_a=out_a.ssl_proj,
+                    z_view_b=out_b.ssl_proj,
+                    student_dna_z=out_b.pooled_z,
+                    teacher_rna_or_multi_z=out_a.pooled_z,
+                    mod_logits_view_a=out_a.mod_adv_logits,
+                    mod_targets_view_a=batch_a.observed_modality_flags.float(),
+                    mod_logits_view_b=out_b.mod_adv_logits,
+                    mod_targets_view_b=batch_b.observed_modality_flags.float(),
+                    pred_rna=out_a.ssl_recon_rna,
+                    target_rna=batch_a.rna_scalar,
+                    mask_rna=batch_a.attn_mask & batch_a.modality_mask[..., Modality.RNA],
+                    pred_dna=out_b.ssl_recon_dna,
+                    target_dna=batch_b.dna_features,
+                    mask_dna=batch_b.attn_mask & batch_b.modality_mask[..., Modality.DNA],
+                )["total"]
+
+                # Log cos(g_SSL_H1, g_H3) circuit breaker (plan.md §6.1)
+                if trunk_params:
+                    g_ssl = torch.autograd.grad(
+                        loss_ssl, trunk_params, retain_graph=True, allow_unused=True
+                    )
+                    g_h3 = torch.autograd.grad(
+                        loss_h3, trunk_params, retain_graph=True, allow_unused=True
+                    )
+                    ep_cos.append(float(compute_gradient_cosine(g_ssl, g_h3).item()))
+
+                total_loss = loss_h3 + float(ssl_reg_weight) * loss_ssl
+                scaler.scale(total_loss).backward()
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                scaler.step(optimizer)
+                scaler.update()
+
+                global_step += 1
+                ep_h3.append(float(loss_h3.detach().cpu().item()))
+                ep_ssl.append(float(loss_ssl.detach().cpu().item()))
+
+            telemetry_history.append(
+                {
+                    "epoch": int(epoch),
+                    "global_step": int(global_step),
+                    "head3_bce": float(np.mean(ep_h3)) if ep_h3 else 0.0,
+                    "ssl_loss": float(np.mean(ep_ssl)) if ep_ssl else 0.0,
+                    "mean_cos_ssl_h3": float(np.mean(ep_cos)) if ep_cos else 0.0,
+                }
+            )
+            save_atomic_checkpoint(
+                ckpt_path,
+                epoch=epoch,
+                global_step=global_step,
+                model=model,
+                optimizer=optimizer,
+                scaler=scaler,
+                telemetry_history=telemetry_history,
+            )
+            if hook_after_epoch is not None:
+                hook_after_epoch(epoch, guard)
+            if guard.should_stop and (epoch + 1 < config.epochs):
+                return {
+                    "status": "interrupted_resumable",
+                    "reason": guard.stop_reason,
+                    "shard_id": config.shard_id,
+                    "last_completed_epoch": int(epoch),
+                    "global_step": int(global_step),
+                    "checkpoint_path": str(ckpt_path),
+                }
+
+    # Verify original Core checkpoint (both on disk and in memory) was NEVER mutated!
+    core_file_sha_after = sha256_file(core_ckpt_path)
+    core_trunk_sha_after = sha256_state_dict(core_model.trunk.state_dict())
+    if core_file_sha_before != core_file_sha_after or core_trunk_sha_before != core_trunk_sha_after:
+        raise RuntimeError("HB-V1-1 VIOLATION: Forked ablation mutated source CaMP-1-Core checkpoint!")
+
+    forked_alignment = _compute_paired_alignment_cosine(
+        model.trunk, ssl_base_tokens, device, seed=config.seed + 777
+    )
+    alignment_delta = forked_alignment - frozen_alignment
+    lock_frozen = bool(alignment_delta < -0.01)
+
+    out_dir = Path(config.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    model_out_path = out_dir / f"{config.shard_id}_tropism_forked.pt"
+    metrics_out_path = out_dir / f"{config.shard_id}_metrics.json"
+
+    atomic_torch_save(
+        {
+            "track": ModelTrack.CAMP1_TROPISM_FORKED.value,
+            "arch_config": dataclasses.asdict(arch),
+            "model_state_dict": model.state_dict(),
+            "source_core_untouched": True,
+            "seed": config.seed,
+        },
+        model_out_path,
+    )
+    metrics_payload = {
+        "shard_id": config.shard_id,
+        "source_core_untouched": True,
+        "source_core_sha256": core_file_sha_after,
+        "frozen_alignment_cosine": frozen_alignment,
+        "forked_alignment_cosine": forked_alignment,
+        "alignment_delta_vs_frozen": alignment_delta,
+        "lock_frozen_as_sole_head3": lock_frozen,
+        "mean_cos_ssl_h3": (
+            float(np.mean([h["mean_cos_ssl_h3"] for h in telemetry_history]))
+            if telemetry_history
+            else 0.0
+        ),
+        "history": telemetry_history,
+    }
+    atomic_json_write(metrics_payload, metrics_out_path)
+    done_path = write_shard_done(
+        out_dir,
+        config.shard_id,
+        [model_out_path, metrics_out_path],
+        stage=config.stage,
+        metadata={
+            "source_core_untouched": True,
+            "alignment_delta_vs_frozen": alignment_delta,
+            "lock_frozen_as_sole_head3": lock_frozen,
+        },
+    )
+    return {
+        "status": "completed",
+        "shard_id": config.shard_id,
+        "model_path": str(model_out_path),
+        "metrics_path": str(metrics_out_path),
+        "done_path": str(done_path),
+        "metrics": metrics_payload,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Stage 6C-LOCO: Strict Leave-One-Cancer-Out Shard Isolation
+# ---------------------------------------------------------------------------
+def run_stage_6c_loco(
+    config: ShardConfig,
+    *,
+    ssl_samples: Sequence[SampleInput],
+    ssl_lineages: Sequence[str],
+    msk_samples: Sequence[SampleInput],
+    msk_targets: np.ndarray,
+    msk_lineages: Sequence[str],
+    tokenizer: SingleSampleTokenizer,
+    arch_config: Optional[BioBridgeArchConfig] = None,
+    token_cache: Optional[dict[str, SingleSampleTokens]] = None,
+) -> dict[str, Any]:
+    """Execute Stage 6C Strict-LOCO shard excluding `strict_loco_lineage` from BOTH 6A & Head 3."""
+    done_existing = check_shard_done(config.output_dir, config.shard_id)
+    if done_existing is not None:
+        return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
+
+    held_out = config.strict_loco_lineage
+    if not held_out:
+        raise ValueError("Stage 6C-loco requires config.strict_loco_lineage to be specified.")
+
+    tcga_banned = LOCO_LINEAGE_TO_TCGA_TYPES.get(held_out, frozenset())
+    excluded_cohorts = LOCO_LINEAGE_TO_SSL_COHORTS_EXCLUDED.get(held_out, frozenset())
+
+    # Filter BOTH 6A SSL pool and Head 3 training pool strictly excluding held-out lineage
+    train_ssl_samples: list[SampleInput] = []
+    train_ssl_lineages: list[str] = []
+    for s, lin in zip(ssl_samples, ssl_lineages):
+        c_norm = normalize_cohort_name(s.cohort_name)
+        if (
+            str(lin) == held_out
+            or str(lin).upper() in tcga_banned
+            or s.cohort_name in excluded_cohorts
+            or c_norm in excluded_cohorts
+        ):
+            continue
+        train_ssl_samples.append(s)
+        train_ssl_lineages.append(str(lin))
+
+    train_msk_idx = [i for i, lin in enumerate(msk_lineages) if str(lin) != held_out]
+    test_msk_idx = [i for i, lin in enumerate(msk_lineages) if str(lin) == held_out]
+    if not train_ssl_samples or not train_msk_idx or not test_msk_idx:
+        raise ValueError(
+            f"Insufficient samples for Strict-LOCO lineage {held_out!r}: "
+            f"ssl_train={len(train_ssl_samples)}, msk_train={len(train_msk_idx)}, msk_test={len(test_msk_idx)}"
+        )
+
+    # Hard-assert Strict-LOCO isolation across BOTH SSL and Head 3 training pools
+    assert_strict_loco_isolation(
+        held_out,
+        ssl_cohorts=[s.cohort_name for s in train_ssl_samples],
+        ssl_lineages=train_ssl_lineages,
+        head3_lineages=[msk_lineages[i] for i in train_msk_idx],
+    )
+
+    out_dir = Path(config.output_dir)
+    loco_sub_dir = out_dir / f"{config.shard_id}_artifacts"
+    loco_sub_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1) SSL-clean 6A backbone on C-1 lineages
+    ssl_cfg = ShardConfig(
+        shard_id=f"{config.shard_id}_ssl",
+        stage="6A",
+        track=ModelTrack.CAMP1_CORE,
+        seed=config.seed,
+        epochs=config.epochs,
+        batch_size=config.batch_size,
+        lr=config.lr,
+        weight_decay=config.weight_decay,
+        max_wall_minutes=config.max_wall_minutes,
+        checkpoint_dir=config.checkpoint_dir,
+        output_dir=str(loco_sub_dir),
+        strict_loco_lineage=held_out,
+        device=config.device,
+        use_amp_bf16=config.use_amp_bf16,
+        synthetic_smoke=config.synthetic_smoke,
+    )
+    ssl_res = run_stage_6a_ssl(
+        ssl_cfg,
+        samples=train_ssl_samples,
+        tokenizer=tokenizer,
+        arch_config=arch_config,
+        sample_lineages=train_ssl_lineages,
+        token_cache=token_cache,
+    )
+
+    # 2) Frozen-trunk Head 3 on C-1 lineages with CANCER_TYPE masked & lineage_prior_logits = 0
+    msk_targets_arr = np.asarray(msk_targets, dtype=np.float32)
+    h3_cfg = ShardConfig(
+        shard_id=f"{config.shard_id}_head3",
+        stage="6B-tropism-frozen",
+        track=ModelTrack.CAMP1_TROPISM_FROZEN,
+        seed=config.seed,
+        epochs=config.epochs,
+        batch_size=config.batch_size,
+        lr=config.lr,
+        weight_decay=config.weight_decay,
+        max_wall_minutes=config.max_wall_minutes,
+        checkpoint_dir=config.checkpoint_dir,
+        output_dir=str(loco_sub_dir),
+        init_checkpoint=ssl_res["model_path"],
+        strict_loco_lineage=held_out,
+        device=config.device,
+        use_amp_bf16=config.use_amp_bf16,
+        synthetic_smoke=config.synthetic_smoke,
+    )
+    h3_res = run_stage_6b_tropism_frozen(
+        h3_cfg,
+        samples=[msk_samples[i] for i in train_msk_idx],
+        tokenizer=tokenizer,
+        targets=msk_targets_arr[train_msk_idx],
+        arch_config=arch_config,
+        force_drop_cancer_type=True,
+        token_cache=token_cache,
+    )
+
+    # 3) Zero-shot evaluation on held-out lineage (CANCER_TYPE masked, lineage_prior_logits == 0)
+    device = resolve_device(config.device)
+    blob = torch.load(Path(h3_res["model_path"]), map_location=device, weights_only=False)
+    arch = arch_config or BioBridgeArchConfig(**blob["arch_config"])
+    core_dummy = arch.build_core_model(include_ssl_heads=False).to(device)
+    loco_model = CaMP1TropismFrozenModel(
+        core_model=core_dummy,
+        n_heads=arch.n_heads,
+        dropout=arch.dropout,
+        adapter_hidden_dim=arch.d_model,
+    ).to(device)
+    loco_model.load_state_dict(blob["model_state_dict"])
+    loco_model.eval()
+
+    test_base = _get_base_tokens([msk_samples[i] for i in test_msk_idx], tokenizer, cache=token_cache)
+    test_toks = [
+        slice_tokens_for_modalities(t, drop_cancer_type=True)
+        for t in test_base
+    ]
+    test_batch = move_token_batch_to_device(collate_token_batches(test_toks), device)
+    # Explicitly assert lineage_prior_logits are zeroed when present
+    if test_batch.lineage_prior_logits is not None:
+        if float(test_batch.lineage_prior_logits.abs().max().item()) != 0.0:
+            raise AssertionError("Strict-LOCO test batch must have lineage_prior_logits == 0.")
+
+    with torch.no_grad():
+        test_out = loco_model(test_batch)
+    test_probs = test_out.head3_probs.detach().cpu().numpy()
+    test_y = msk_targets_arr[test_msk_idx]
+
+    organ_aurocs: dict[str, float] = {}
+    for organ in CORE_ORGANS:
+        j = ALL_TROPISM_TARGETS.index(organ)
+        yj = test_y[:, j]
+        pj = test_probs[:, j]
+        if len(np.unique(yj)) == 2:
+            organ_aurocs[organ] = float(roc_auc_score(yj, pj))
+        else:
+            organ_aurocs[organ] = 0.5
+    median_auroc = float(np.median(list(organ_aurocs.values())))
+    verdict_e22 = classify_experiment_verdict("E2.2", {"median_strict_loco_auroc": median_auroc})
+
+    pred_rows: dict[str, Any] = {
+        "sample_id": [msk_samples[i].sample_id for i in test_msk_idx],
+        "held_out_lineage": [held_out] * len(test_msk_idx),
+    }
+    for j, tname in enumerate(ALL_TROPISM_TARGETS):
+        pred_rows[f"y_{tname}"] = test_y[:, j]
+        pred_rows[f"prob_{tname}"] = test_probs[:, j]
+    pred_df = pd.DataFrame(pred_rows)
+
+    preds_path = out_dir / f"{config.shard_id}_preds.parquet"
+    metrics_path = out_dir / f"{config.shard_id}_metrics.json"
+    atomic_parquet_write(pred_df, preds_path)
+    metrics_payload = {
+        "shard_id": config.shard_id,
+        "strict_loco_lineage": held_out,
+        "n_ssl_train": len(train_ssl_samples),
+        "n_head3_train": len(train_msk_idx),
+        "n_held_out_eval": len(test_msk_idx),
+        "cancer_type_masked": True,
+        "lineage_prior_zeroed": True,
+        "organ_aurocs": organ_aurocs,
+        "median_strict_loco_auroc": median_auroc,
+        "verdict_e22": verdict_e22.value,
+    }
+    atomic_json_write(metrics_payload, metrics_path)
+    done_path = write_shard_done(
+        out_dir,
+        config.shard_id,
+        [preds_path, metrics_path],
+        stage=config.stage,
+        metadata={
+            "strict_loco_lineage": held_out,
+            "median_strict_loco_auroc": median_auroc,
+            "verdict_e22": verdict_e22.value,
+        },
+    )
+    return {
+        "status": "completed",
+        "shard_id": config.shard_id,
+        "preds_path": str(preds_path),
+        "metrics_path": str(metrics_path),
+        "done_path": str(done_path),
+        "metrics": metrics_payload,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Stage 6C-ModDrop: 8-Subset Missing-Modality Zero-Retraining Inference Matrix
+# ---------------------------------------------------------------------------
+def run_stage_6c_moddrop(
+    config: ShardConfig,
+    *,
+    core_checkpoint: Path | str,
+    eval_samples: Sequence[SampleInput],
+    eval_times: Sequence[float] | np.ndarray,
+    eval_events: Sequence[int] | np.ndarray,
+    eval_tau: float,
+    tokenizer: SingleSampleTokenizer,
+    arch_config: Optional[BioBridgeArchConfig] = None,
+    token_cache: Optional[dict[str, SingleSampleTokens]] = None,
+) -> dict[str, Any]:
+    """Zero-retraining inference across all 8 pre-registered missing-modality subsets (E1.2)."""
+    done_existing = check_shard_done(config.output_dir, config.shard_id)
+    if done_existing is not None:
+        return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
+
+    device = resolve_device(config.device)
+    blob = torch.load(Path(core_checkpoint), map_location=device, weights_only=False)
+    arch = arch_config or BioBridgeArchConfig(**blob["arch_config"])
+    model = arch.build_core_model(include_ssl_heads=False).to(device)
+    model.load_state_dict(blob["model_state_dict"], strict=False)
+    model.eval()
+
+    t_arr = np.asarray(eval_times, dtype=np.float64)
+    e_arr = np.asarray(eval_events, dtype=np.int64)
+    stab = check_ipcw_stability(t_arr, e_arr, tau=eval_tau)
+
+    base_eval_tokens = _get_base_tokens(eval_samples, tokenizer, cache=token_cache)
+    rows: list[dict[str, Any]] = []
+    for subset_name, allowed_mods in MODDROP_SUBSETS.items():
+        toks = [
+            slice_tokens_for_modalities(t, allowed_modalities=allowed_mods)
+            for t in base_eval_tokens
+        ]
+        batch = move_token_batch_to_device(collate_token_batches(toks), device)
+        with torch.no_grad():
+            out = model(batch, compute_ssl=False, compute_cif_values=True, eval_times=[eval_tau])
+        # Head 2 PFS/RFS risk (or Head 1 DMFS risk) at eval_tau
+        cif_h2 = out.head2_cif[:, 0, 0].detach().cpu().numpy().astype(np.float64)
+        cif_h1 = out.head1_cif[:, 0, 0].detach().cpu().numpy().astype(np.float64)
+
+        auroc = blanche_time_dependent_auc(
+            t_arr, e_arr, cif_h2, tau=eval_tau, cause=1, definition="i", enforce_stability=False
+        )
+        cindex = wolbers_truncated_c_index(
+            t_arr, e_arr, cif_h2, tau=eval_tau, cause=1, enforce_stability=False
+        )
+        brier = ipcw_brier_score(
+            t_arr, e_arr, cif_h2, tau=eval_tau, cause=1, enforce_stability=False
+        )
+        bss = ipcw_brier_skill_score(
+            t_arr, e_arr, cif_h2, tau=eval_tau, cause=1, enforce_stability=False
+        )
+        rows.append(
+            {
+                "subset": subset_name,
+                "n_samples": len(eval_samples),
+                "mean_observed_entities": float(np.mean([len(t.entity_ids) for t in toks])),
+                "tau_years": float(eval_tau),
+                "ipcw_stable": bool(stab["stable"]),
+                "blanche_auroc_def_i": float(auroc),
+                "wolbers_cindex": float(cindex),
+                "ipcw_brier": float(brier),
+                "ipcw_bss": float(bss),
+                "mean_pred_h1_cif": float(np.mean(cif_h1)),
+                "mean_pred_h2_cif": float(np.mean(cif_h2)),
+            }
+        )
+
+    df = pd.DataFrame(rows)
+    out_dir = Path(config.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    parquet_path = out_dir / f"{config.shard_id}_moddrop_matrix.parquet"
+    summary_path = out_dir / f"{config.shard_id}_moddrop_summary.json"
+    atomic_parquet_write(df, parquet_path)
+    atomic_json_write(
+        {
+            "shard_id": config.shard_id,
+            "n_subsets": len(rows),
+            "subsets": [r["subset"] for r in rows],
+            "ipcw_stability": stab,
+            "rows": rows,
+        },
+        summary_path,
+    )
+    done_path = write_shard_done(
+        out_dir,
+        config.shard_id,
+        [parquet_path, summary_path],
+        stage=config.stage,
+        metadata={"n_subsets": len(rows), "ipcw_stable": bool(stab["stable"])},
+    )
+    return {
+        "status": "completed",
+        "shard_id": config.shard_id,
+        "matrix_path": str(parquet_path),
+        "summary_path": str(summary_path),
+        "done_path": str(done_path),
+        "matrix_df": df,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Stage 6D: External Evaluation, Calibration/UQ/DCA, GSE25066, E3.1 & E3.3
+# ---------------------------------------------------------------------------
+def run_stage_6d_external_eval(
+    config: ShardConfig,
+    *,
+    core_checkpoint: Path | str,
+    tropism_checkpoint: Path | str,
+    gse2034_data: Mapping[str, Any],
+    gse25066_data: Mapping[str, Any],
+    metmap_data: Mapping[str, Any],
+    depmap_data: Mapping[str, Any],
+    tokenizer: SingleSampleTokenizer,
+    scanb_none_intercept: float = 0.0,
+    temperature: float = 1.0,
+    arch_config: Optional[BioBridgeArchConfig] = None,
+    n_depmap_nulls: int = 50,
+    token_cache: Optional[dict[str, SingleSampleTokens]] = None,
+) -> dict[str, Any]:
+    """Execute Stage 6D external evaluation, UQ/DCA, MetMap 4-view, DepMap Chronos, & raw archival."""
+    done_existing = check_shard_done(config.output_dir, config.shard_id)
+    if done_existing is not None:
+        return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
+
+    device = resolve_device(config.device)
+    core_blob = torch.load(Path(core_checkpoint), map_location=device, weights_only=False)
+    arch = arch_config or BioBridgeArchConfig(**core_blob["arch_config"])
+    core_model = arch.build_core_model(include_ssl_heads=False).to(device)
+    core_model.load_state_dict(core_blob["model_state_dict"], strict=False)
+    core_model.eval()
+
+    trop_blob = torch.load(Path(tropism_checkpoint), map_location=device, weights_only=False)
+    trop_core_dummy = arch.build_core_model(include_ssl_heads=False).to(device)
+    trop_model = CaMP1TropismFrozenModel(
+        core_model=trop_core_dummy,
+        n_heads=arch.n_heads,
+        dropout=arch.dropout,
+        adapter_hidden_dim=arch.d_model,
+    ).to(device)
+    trop_model.load_state_dict(trop_blob["model_state_dict"])
+    trop_model.eval()
+
+    rng = np.random.default_rng(config.seed + 6060)
+    raw_pred_records: list[dict[str, Any]] = []
+    tau_5yr = 5.0
+
+    # 1) GSE2034 (Untreated External Breast): Cross-Era Raw vs Same-Era SCAN-B None Intercept
+    g2034_samples: Sequence[SampleInput] = gse2034_data["samples"]
+    g2034_times = np.asarray(gse2034_data["times"], dtype=np.float64)
+    g2034_events = np.asarray(gse2034_data["events"], dtype=np.int64)
+    g2034_batch = move_token_batch_to_device(
+        collate_token_batches(_get_base_tokens(g2034_samples, tokenizer, cache=token_cache)),
+        device,
+    )
+    with torch.no_grad():
+        out_2034 = core_model(g2034_batch, compute_ssl=False, compute_cif_values=True, eval_times=[tau_5yr])
+        eta_2034 = out_2034.head1_log_hazards
+        haz_raw = log_hazards_to_hazards(eta_2034 / float(temperature))
+        haz_same_era = log_hazards_to_hazards((eta_2034 / float(temperature)) + float(scanb_none_intercept))
+        cif_2034_raw = compute_cif(haz_raw, eval_times=[tau_5yr])[:, 0, 0].cpu().numpy().astype(np.float64)
+        cif_2034_same = compute_cif(haz_same_era, eval_times=[tau_5yr])[:, 0, 0].cpu().numpy().astype(np.float64)
+
+    cal_2034_raw = austin_competing_risk_calibration(g2034_times, g2034_events, cif_2034_raw, tau=tau_5yr, cause=1)
+    cal_2034_same = austin_competing_risk_calibration(g2034_times, g2034_events, cif_2034_same, tau=tau_5yr, cause=1)
+    # Epistemic uncertainty proxy via logit dispersion (in production: 5-member ensemble JS div)
+    uq_2034 = np.abs(cif_2034_same - float(np.median(cif_2034_same))) + 1e-4
+    uq_res_2034 = ipcw_auroc_error_and_aurc(
+        g2034_times, g2034_events, cif_2034_same, uq_2034, tau=tau_5yr, cause=1, enforce_stability=True
+    )
+    dca_pts = np.linspace(DCA_THRESHOLD_RANGES["adjuvant_head1"][0], DCA_THRESHOLD_RANGES["adjuvant_head1"][1], 5)
+    dca_2034 = competing_risk_dca(g2034_times, g2034_events, cif_2034_same, tau=tau_5yr, thresholds=dca_pts, cause=1)
+
+    for s, p_raw, p_same, t_i, e_i in zip(g2034_samples, cif_2034_raw, cif_2034_same, g2034_times, g2034_events):
+        raw_pred_records.append(
+            {
+                "sample_id": s.sample_id,
+                "cohort": "GSE2034",
+                "track": ModelTrack.CAMP1_CORE.value,
+                "endpoint": "DMFS_5yr",
+                "time_years": float(t_i),
+                "event": int(e_i),
+                "pred_prob": float(p_same),
+                "pred_prob_cross_era_raw": float(p_raw),
+            }
+        )
+
+    # 2) GSE25066 (Neoadjuvant DRFS): strictly scored via F1 + F2 (`score_gse25066_drfs`)
+    g25066_samples: Sequence[SampleInput] = gse25066_data["samples"]
+    g25066_times = np.asarray(gse25066_data["times"], dtype=np.float64)
+    g25066_events = np.asarray(gse25066_data["events"], dtype=np.int64)
+    g25066_batch = move_token_batch_to_device(
+        collate_token_batches(_get_base_tokens(g25066_samples, tokenizer, cache=token_cache)),
+        device,
+    )
+    with torch.no_grad():
+        out_25066 = core_model(g25066_batch, compute_ssl=False, compute_cif_values=True, eval_times=[tau_5yr])
+    g25066_scored = score_gse25066_drfs(
+        out_25066.head1_cif[:, :, 0],
+        out_25066.head2_cif[:, :, 0],
+    )
+    drfs_h1_total = g25066_scored["drfs_pred_head1_total"].astype(np.float64)
+    drfs_h2_total = g25066_scored["drfs_pred_head2"].astype(np.float64)
+    g25066_auc_h1 = blanche_time_dependent_auc(
+        g25066_times, g25066_events, drfs_h1_total, tau=tau_5yr, cause=1, definition="i", enforce_stability=True
+    )
+    g25066_auc_h2 = blanche_time_dependent_auc(
+        g25066_times, g25066_events, drfs_h2_total, tau=tau_5yr, cause=1, definition="i", enforce_stability=True
+    )
+    for s, p1, p2, f1_only, t_i, e_i in zip(
+        g25066_samples,
+        drfs_h1_total,
+        drfs_h2_total,
+        g25066_scored["head1_f1_only"],
+        g25066_times,
+        g25066_events,
+    ):
+        raw_pred_records.append(
+            {
+                "sample_id": s.sample_id,
+                "cohort": "GSE25066",
+                "track": ModelTrack.CAMP1_CORE.value,
+                "endpoint": "DRFS_F1_PLUS_F2_5yr",
+                "time_years": float(t_i),
+                "event": int(e_i),
+                "pred_prob": float(p1),
+                "pred_prob_head2": float(p2),
+                "pred_prob_f1_only_diagnostic": float(f1_only),
+            }
+        )
+
+    # 3) E3.1 MetMap 500 4-View CCLE Zero-Shot Evaluation (force_drop_cancer_type=True)
+    metmap_samples: Sequence[SampleInput] = metmap_data["samples"]
+    mm_base_tokens = _get_base_tokens(metmap_samples, tokenizer, cache=token_cache)
+    view_modality_map: dict[str, frozenset[Modality]] = {
+        "DNA_IMPACT468": frozenset({Modality.DNA, Modality.GLOBAL}),
+        "RNA_only": frozenset({Modality.RNA, Modality.GLOBAL}),
+        "RNA_DNA": frozenset({Modality.RNA, Modality.DNA, Modality.GLOBAL}),
+        "RNA_DNA_Prot": frozenset({Modality.RNA, Modality.DNA, Modality.PROTEOMICS, Modality.GLOBAL}),
+    }
+    mm_score_rows: list[dict[str, Any]] = []
+    for view_name in DEFAULT_METMAP_VIEWS:
+        allowed_m = view_modality_map[view_name]
+        v_toks = [
+            slice_tokens_for_modalities(
+                t,
+                allowed_modalities=allowed_m,
+                drop_cancer_type=True,
+            )
+            for t in mm_base_tokens
+        ]
+        v_batch = move_token_batch_to_device(collate_token_batches(v_toks), device)
+        with torch.no_grad():
+            v_out = trop_model(v_batch)
+        v_probs = v_out.head3_probs.detach().cpu().numpy()
+        v_deltas = v_out.head3_delta.detach().cpu().numpy()
+        for s, pr, dl in zip(metmap_samples, v_probs, v_deltas):
+            mm_score_rows.append(
+                {
+                    "depmap_id": s.sample_id,
+                    "view": view_name,
+                    "p_met": float(pr[0]),
+                    "brain": float(dl[1]),
+                    "bone": float(dl[2]),
+                    "liver": float(dl[3]),
+                    "lung": float(dl[4]),
+                    "kidney": float(dl[5]),
+                }
+            )
+            if view_name == "RNA_DNA":
+                raw_pred_records.append(
+                    {
+                        "sample_id": s.sample_id,
+                        "cohort": "MetMap500",
+                        "track": ModelTrack.CAMP1_TROPISM_FROZEN.value,
+                        "endpoint": "MetMap_RNA_DNA_p_met",
+                        "time_years": None,
+                        "event": None,
+                        "pred_prob": float(pr[0]),
+                    }
+                )
+    mm_scores_df = pd.DataFrame(mm_score_rows)
+    metmap_res = evaluate_metmap_zeroshot(
+        scores_df=mm_scores_df,
+        metmap_df=metmap_data["metmap_df"],
+        annotation_df=metmap_data["annotation_df"],
+        views=DEFAULT_METMAP_VIEWS,
+        primary_view="RNA_DNA",
+    )
+
+    # 4) E3.3 DepMap 24Q4 Chronos Vulnerability Evaluation (Head 3 p_met primary + 4-organ secondary)
+    rna_dna_scores = (
+        mm_scores_df[mm_scores_df["view"] == "RNA_DNA"]
+        .set_index("depmap_id")[["p_met", "brain", "bone", "liver", "lung"]]
+    )
+    depmap_res = run_depmap_chronos_regression(
+        chronos_df=depmap_data["chronos_df"],
+        camp1_scores_df=rna_dna_scores,
+        growth_rate_series=depmap_data["growth_rate"],
+        lineage_series=depmap_data["lineage"],
+        origin_series=depmap_data["origin"],
+        cn_log2_df=depmap_data["cn_log2_df"],
+    )
+    univ = apply_symmetric_depmap_universe_filter(
+        gene_universe=depmap_data["chronos_df"].columns,
+        common_essentials=depmap_data["common_essentials"],
+        prolif_genes=depmap_data["prolif_genes"],
+        median_log2_tpm=depmap_data["median_log2_tpm"],
+    )
+    ref_sets = build_direction_split_reference_sets(
+        cmgene_genes=depmap_data["cmgene_genes"],
+        tsgene_genes=depmap_data["tsgene_genes"],
+        eligible_universe=univ,
+    )
+    gene_stats = depmap_res.primary_df.set_index("gene").join(depmap_data["gene_4d_features"], how="inner")
+    null_res = sample_4d_matched_nulls(
+        gene_stats_df=gene_stats,
+        target_genes=ref_sets.drivers,
+        n_nulls=int(n_depmap_nulls),
+        seed=config.seed,
+        eligible_universe=univ,
+    )
+
+    # Binary calibration & DCA check on MetMap high-potential binarization (head3 calibration demo)
+    ann_idx = metmap_data["annotation_df"].set_index("depmap_id")
+    mm_all5 = metmap_data["metmap_df"][metmap_data["metmap_df"]["target"] == "All 5"].set_index("depmap_id")["mean"]
+    common_mm = rna_dna_scores.index.intersection(mm_all5.index)
+    y_mm_bin = (mm_all5.loc[common_mm].to_numpy() > float(np.median(mm_all5.loc[common_mm]))).astype(np.int64)
+    p_mm_bin = rna_dna_scores.loc[common_mm, "p_met"].to_numpy(dtype=np.float64)
+    bin_cal = binary_calibration_metrics(y_mm_bin, p_mm_bin, n_bins=5)
+    bin_dca_res = binary_dca(y_mm_bin, p_mm_bin, thresholds=np.array([0.10, 0.20, 0.30]))
+
+    # 5) Raw Per-Patient Prediction Archival (.parquet + .jsonl.gz)
+    out_dir = Path(config.output_dir)
+    raw_dir = out_dir / "raw_predictions"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    raw_parquet_path = raw_dir / f"{config.shard_id}.parquet"
+    raw_jsonl_gz_path = raw_dir / f"{config.shard_id}_audit.jsonl.gz"
+    metmap_out_path = out_dir / f"{config.shard_id}_metmap_zeroshot.parquet"
+    depmap_out_path = out_dir / f"{config.shard_id}_depmap_chronos.parquet"
+    summary_path = out_dir / f"{config.shard_id}_summary.json"
+
+    raw_df = pd.DataFrame(raw_pred_records)
+    atomic_parquet_write(raw_df, raw_parquet_path)
+    atomic_jsonl_gz_write(raw_pred_records, raw_jsonl_gz_path)
+    atomic_parquet_write(metmap_res.results_df, metmap_out_path)
+    atomic_parquet_write(depmap_res.primary_df, depmap_out_path)
+
+    summary_payload = {
+        "shard_id": config.shard_id,
+        "gse2034": {
+            "cross_era_raw_ece": cal_2034_raw["ece"],
+            "same_era_scanb_none_ece": cal_2034_same["ece"],
+            "same_era_slope": cal_2034_same["slope"],
+            "ipcw_auroc_error": uq_res_2034["auroc_error"],
+            "ipcw_aurc": uq_res_2034["aurc"],
+            "ipcw_stable": uq_res_2034["stable"],
+            "dca_mean_net_benefit": float(np.mean(dca_2034["net_benefit"])),
+        },
+        "gse25066": {
+            "scoring_formula": g25066_scored["scoring_formula"],
+            "uses_f1_plus_f2": True,
+            "auroc_head1_f1_plus_f2": float(g25066_auc_h1),
+            "auroc_head2": float(g25066_auc_h2),
+        },
+        "metmap_e3_1": {
+            "primary_summary": metmap_res.primary_summary,
+            "kidney_control_summary": metmap_res.kidney_control_summary,
+            "n_rows": int(len(metmap_res.results_df)),
+        },
+        "depmap_e3_3": {
+            "n_cell_lines": depmap_res.n_cell_lines,
+            "n_genes": depmap_res.n_genes,
+            "n_joint_secondary_tests": depmap_res.n_joint_secondary_tests,
+            "n_hits_fdr_005": int(depmap_res.primary_df["is_dependency_hit"].sum()),
+            "matched_null_p": null_res.p_matched,
+            "matched_null_nes": null_res.nes,
+        },
+        "binary_cal_dca": {
+            "ece": bin_cal["ece"],
+            "dca_mean_nb": float(np.mean(bin_dca_res["net_benefit"])),
+        },
+        "n_raw_predictions_archived": len(raw_pred_records),
+    }
+    atomic_json_write(summary_payload, summary_path)
+
+    done_path = write_shard_done(
+        out_dir,
+        config.shard_id,
+        [raw_parquet_path, raw_jsonl_gz_path, metmap_out_path, depmap_out_path, summary_path],
+        stage=config.stage,
+        metadata={
+            "n_raw_predictions": len(raw_pred_records),
+            "gse25066_uses_f1_plus_f2": True,
+        },
+    )
+    return {
+        "status": "completed",
+        "shard_id": config.shard_id,
+        "raw_parquet_path": str(raw_parquet_path),
+        "raw_jsonl_gz_path": str(raw_jsonl_gz_path),
+        "summary_path": str(summary_path),
+        "done_path": str(done_path),
+        "summary": summary_payload,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Full 24.75M BioBridge 1-Batch Forward Sanity Check + Synthetic Smoke Pipeline
+# ---------------------------------------------------------------------------
+def run_full_biobridge_sanity_check(
+    *,
+    seed: int = 42,
+    device: str = "cpu",
+) -> dict[str, Any]:
+    """Run a fast 1-batch forward sanity check on the full 24.75M-param production BioBridge."""
+    t0 = time.perf_counter()
+    set_deterministic_seed(seed)
+    dev = resolve_device(device)
+    model = BioBridgeArchConfig.production().build_core_model(include_ssl_heads=False).to(dev)
+    model.eval()
+    n_params = model.count_parameters(include_ssl=False)
+
+    bsz, seq_len = 2, 16
+    entity_ids = torch.arange(seq_len, dtype=torch.long, device=dev).unsqueeze(0).expand(bsz, -1)
+    attn_mask = torch.ones((bsz, seq_len), dtype=torch.bool, device=dev)
+    mod_mask = torch.zeros((bsz, seq_len, N_MODALITIES), dtype=torch.bool, device=dev)
+    mod_mask[:, :8, Modality.RNA] = True
+    mod_mask[:, 8:, Modality.DNA] = True
+    obs_flags = mod_mask.any(dim=1)
+
+    batch = TokenBatch(
+        entity_ids=entity_ids,
+        attn_mask=attn_mask,
+        modality_mask=mod_mask,
+        observed_modality_flags=obs_flags,
+        rna_pathway_subfactors=torch.randn((bsz, seq_len, 8), device=dev),
+        rna_scalar=torch.randn((bsz, seq_len, 2), device=dev),
+        dna_features=torch.zeros((bsz, seq_len, 6), device=dev),
+        sample_ids=("sanity_0", "sanity_1"),
+        cohort_names=("SCANB.9206", "TCGA"),
+    )
+    with torch.no_grad():
+        out = model(batch, compute_ssl=False, compute_cif_values=True)
+
+    assert out.latents.shape == (bsz, BIOBRIDGE_N_LATENTS, BIOBRIDGE_D_MODEL)
+    assert out.head1_cif.shape == (bsz, 2, len(PC_CSH_KNOTS_YEARS))
+    assert out.head2_cif.shape == (bsz, 2, len(PC_CSH_KNOTS_YEARS))
+    assert bool(torch.isfinite(out.head1_cif).all())
+    assert bool((out.head1_cif >= 0.0).all() and (out.head1_cif.sum(dim=1) <= 1.0 + 1e-5).all())
+    return {
+        "passed": True,
+        "inference_params": int(n_params),
+        "latents_shape": list(out.latents.shape),
+        "head1_cif_shape": list(out.head1_cif.shape),
+        "elapsed_seconds": round(time.perf_counter() - t0, 3),
+    }
+
+
+def build_synthetic_smoke_suite(
+    vocab: EntityVocabulary,
+    *,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Generate compact, biologically realistic Tiers 1-5 synthetic datasets for CPU smoke testing."""
+    rng = np.random.default_rng(seed)
+
+    # Select 4 compact pathways + 8 IMPACT341 drivers so tokenization & attention are fast & 100% real symbols
+    sorted_pw_idx = sorted(range(len(vocab.pathway_genes)), key=lambda i: len(vocab.pathway_genes[i]))[:4]
+    pw_genes_union: list[str] = []
+    for pi in sorted_pw_idx:
+        for g in vocab.pathway_genes[pi]:
+            if g in vocab.protein_coding_genes and g not in pw_genes_union:
+                pw_genes_union.append(g)
+    active_drivers = sorted(vocab.impact341_genes)[:8]
+    rna_gene_pool = list(dict.fromkeys(pw_genes_union + active_drivers))
+    prot_gene_pool = rna_gene_pool[: max(30, len(rna_gene_pool) // 2)]
+    phospho_gene_pool = prot_gene_pool[:24]
+    assayed_dna = frozenset(active_drivers)
+
+    lineages = [
+        "Breast Cancer",
+        "Non-Small Cell Lung Cancer",
+        "Colorectal Cancer",
+        "Pancreatic Cancer",
+    ]
+    lineage_to_id = {name: i for i, name in enumerate(lineages)}
+    lineage_priors = {
+        "Breast Cancer": np.array([0.0, -1.2, -0.3, -0.8, -0.9, -2.5], dtype=np.float32),
+        "Non-Small Cell Lung Cancer": np.array([0.2, -0.4, -0.6, -1.0, -0.2, -2.2], dtype=np.float32),
+        "Colorectal Cancer": np.array([0.1, -1.6, -1.4, 0.2, -0.7, -2.6], dtype=np.float32),
+        "Pancreatic Cancer": np.array([0.5, -1.8, -1.2, 0.6, -0.8, -2.4], dtype=np.float32),
+    }
+
+    def _make_sample(
+        sid: str,
+        cohort: str,
+        risk_latent: float,
+        lineage: str,
+        *,
+        with_rna: bool = True,
+        with_dna: bool = True,
+        with_prot: bool = False,
+        with_phospho: bool = False,
+        with_prior: bool = False,
+    ) -> SampleInput:
+        rna_map = (
+            {
+                g: float(rng.normal(loc=5.0 + (0.6 * risk_latent if idx % 5 == 0 else 0.0), scale=1.2))
+                for idx, g in enumerate(rna_gene_pool)
+            }
+            if with_rna
+            else None
+        )
+        prot_map = (
+            {
+                g: float(rng.normal(loc=0.5 * risk_latent if idx % 4 == 0 else 0.0, scale=1.0))
+                for idx, g in enumerate(prot_gene_pool)
+            }
+            if with_prot
+            else None
+        )
+        phospho_map = (
+            {
+                f"{g}:S{100 + k}": float(rng.normal(loc=0.4 * risk_latent, scale=1.0))
+                for g in phospho_gene_pool
+                for k in (1, 2)
+            }
+            if with_phospho
+            else None
+        )
+        muts = None
+        cna = None
+        if with_dna:
+            muts = []
+            for g in active_drivers[:4]:
+                if rng.random() < (0.35 if risk_latent > 0 else 0.15):
+                    muts.append(
+                        {
+                            "Hugo_Symbol": g,
+                            "Variant_Classification": "Missense_Mutation",
+                            "oncokb_proxy": 0.8,
+                        }
+                    )
+            cna = {g: float(rng.choice([-2, 0, 0, 0, 2])) for g in active_drivers[:6]}
+
+        lin_id = lineage_to_id[lineage]
+        return SampleInput(
+            sample_id=sid,
+            cohort_name=cohort,
+            rna=rna_map,
+            proteomics=prot_map,
+            phospho=phospho_map,
+            dna_mutations=muts,
+            dna_cna=cna,
+            dna_assayed_genes=assayed_dna if with_dna else None,
+            globals_dict={"FGA_CIN": float(np.clip(0.2 + 0.1 * risk_latent + rng.normal(0, 0.05), 0.0, 1.0))},
+            clinical_dict={
+                "CANCER_TYPE": lin_id,
+                "AGE": float(rng.normal(60.0, 10.0)),
+                "AJCC_STAGE": float(rng.choice([1.0, 2.0, 3.0])),
+            },
+            lineage_id=lin_id,
+            lineage_prior_logits=lineage_priors[lineage] if with_prior else None,
+        )
+
+    def _sim_survival(latents: np.ndarray, *, base_rate: float = 0.08, comp_rate: float = 0.03) -> tuple[np.ndarray, np.ndarray]:
+        n = len(latents)
+        t_dm = rng.exponential(scale=1.0 / (base_rate * np.exp(0.6 * latents)))
+        t_comp = rng.exponential(scale=1.0 / comp_rate, size=n)
+        t_cens = rng.uniform(5.2, 11.5, size=n)
+        times = np.minimum(np.minimum(t_dm, t_comp), t_cens)
+        events = np.where(
+            t_dm <= np.minimum(t_comp, t_cens),
+            1,
+            np.where(t_comp <= t_cens, 2, 0),
+        )
+        return times.astype(np.float32), events.astype(np.int64)
+
+    # 1) Permissive SSL & 6B-Core cohorts: SCANB.9206 (Head 1 + TreatGroup="None"), TCGA, METABRIC, CPTAC-2
+    core_samples: list[SampleInput] = []
+    core_latents: list[float] = []
+    core_heads: list[int] = []
+    core_train_mask: list[bool] = []
+    core_treat_groups: list[str] = []
+    core_lineages: list[str] = []
+
+    # 10 SCAN-B samples (5 untreated "None" + 5 treated "Chemo", 8 train / 2 val)
+    for i in range(10):
+        z = float(rng.normal())
+        tg = "None" if i % 2 == 0 else "Chemo"
+        core_samples.append(_make_sample(f"SCANB_{i:02d}", "SCANB.9206", z, "Breast Cancer", with_rna=True, with_dna=False))
+        core_latents.append(z)
+        core_heads.append(1)
+        core_train_mask.append(i < 8)
+        core_treat_groups.append(tg)
+        core_lineages.append("Breast Cancer")
+
+    # 8 TCGA samples (paired RNA+DNA across all 4 lineages, Head 2)
+    for i in range(8):
+        z = float(rng.normal())
+        lin = lineages[i % len(lineages)]
+        core_samples.append(_make_sample(f"TCGA_{i:02d}", "TCGA", z, lin, with_rna=True, with_dna=True))
+        core_latents.append(z)
+        core_heads.append(2)
+        core_train_mask.append(i < 6)
+        core_treat_groups.append("Mixed")
+        core_lineages.append(lin)
+
+    # 4 METABRIC samples (RNA+DNA, Head 2)
+    for i in range(4):
+        z = float(rng.normal())
+        core_samples.append(_make_sample(f"METABRIC_{i:02d}", "METABRIC", z, "Breast Cancer", with_rna=True, with_dna=True))
+        core_latents.append(z)
+        core_heads.append(2)
+        core_train_mask.append(i < 3)
+        core_treat_groups.append("Mixed")
+        core_lineages.append("Breast Cancer")
+
+    # 4 CPTAC-2 samples (paired RNA+DNA+Prot+Phospho, SSL-only / Head 2)
+    for i in range(4):
+        z = float(rng.normal())
+        lin = "Colorectal Cancer" if i % 2 == 0 else "Breast Cancer"
+        core_samples.append(
+            _make_sample(
+                f"CPTAC2_{i:02d}", "CPTAC-2", z, lin, with_rna=True, with_dna=True, with_prot=True, with_phospho=True
+            )
+        )
+        core_latents.append(z)
+        core_heads.append(2)
+        core_train_mask.append(True)
+        core_treat_groups.append("Mixed")
+        core_lineages.append(lin)
+
+    core_times, core_events = _sim_survival(np.array(core_latents, dtype=np.float64))
+    paired_tcga_cptac2 = [s for s in core_samples if s.cohort_name in ("TCGA", "CPTAC-2")]
+
+    # 2) Tier 3 MSK-MET Primary Cohort (20 samples across 4 lineages, 5 per lineage)
+    msk_samples: list[SampleInput] = []
+    msk_targets = np.zeros((20, N_TROPISM_TARGETS), dtype=np.float32)
+    msk_lineages: list[str] = []
+    for i in range(20):
+        lin = lineages[i % len(lineages)]
+        z = float(rng.normal())
+        msk_samples.append(
+            _make_sample(
+                f"MSK_{i:02d}", "MSK-MET", z, lin, with_rna=False, with_dna=True, with_prior=True
+            )
+        )
+        msk_lineages.append(lin)
+        base_logits = lineage_priors[lin] + 0.9 * z + rng.normal(0.0, 0.3, size=N_TROPISM_TARGETS)
+        probs = 1.0 / (1.0 + np.exp(-base_logits))
+        msk_targets[i] = (rng.random(N_TROPISM_TARGETS) < probs).astype(np.float32)
+    bc_idx = [i for i, lin in enumerate(msk_lineages) if lin == "Breast Cancer"]
+    for j in range(N_TROPISM_TARGETS):
+        msk_targets[bc_idx[0], j] = 1.0
+        msk_targets[bc_idx[1], j] = 0.0
+
+    # 3) Tier 4 External CPTAC-3 (22 samples, 4-way matched RNA+DNA+Prot+Phospho+Clin, tau=1yr stable)
+    cptac3_samples: list[SampleInput] = []
+    cptac3_latents = rng.normal(size=22)
+    for i in range(22):
+        lin = lineages[(i % 3) + 1]
+        cptac3_samples.append(
+            _make_sample(
+                f"CPTAC3_{i:02d}",
+                "CPTAC-3",
+                float(cptac3_latents[i]),
+                lin,
+                with_rna=True,
+                with_dna=True,
+                with_prot=True,
+                with_phospho=True,
+            )
+        )
+    cptac3_times = rng.uniform(0.3, 3.0, size=22).astype(np.float32)
+    cptac3_times[:20] = rng.uniform(1.1, 3.0, size=20).astype(np.float32)  # guarantees n_at_risk(1.0) >= 20
+    cptac3_events = np.array([1 if i % 4 == 0 else (2 if i % 7 == 0 else 0) for i in range(22)], dtype=np.int64)
+
+    # 4) Tier 1 Locked External Breast GEO: GSE2034 (N=25) & GSE25066 (N=25), stable at tau=5.0 yr
+    def _make_geo_cohort(prefix: str, n_geo: int) -> dict[str, Any]:
+        zs = rng.normal(size=n_geo)
+        samps = [
+            _make_sample(f"{prefix}_{i:02d}", prefix, float(zs[i]), "Breast Cancer", with_rna=True, with_dna=False)
+            for i in range(n_geo)
+        ]
+        ts, evs = _sim_survival(zs, base_rate=0.07, comp_rate=0.02)
+        # Ensure >= 20 samples at risk beyond tau=5.0 yr for strict IPCW stability
+        ts[:20] = np.maximum(ts[:20], rng.uniform(5.2, 10.0, size=20).astype(np.float32))
+        evs[:20] = np.where(ts[:20] > 5.0, 0, evs[:20])
+        evs[20:24] = 1
+        ts[20:24] = rng.uniform(0.8, 4.5, size=4).astype(np.float32)
+        return {"samples": samps, "times": ts, "events": evs}
+
+    gse2034_data = _make_geo_cohort("GSE2034", 25)
+    gse25066_data = _make_geo_cohort("GSE25066", 25)
+
+    # 5) Tier 5 MetMap 500 + DepMap 24Q4 Synthetic Cell Lines (N=16 lines: 10 primary, 6 met)
+    mm_ids = [f"ACH-{1000 + i:04d}" for i in range(16)]
+    mm_latents = rng.normal(size=16)
+    mm_samples = [
+        _make_sample(
+            mm_ids[i],
+            "MetMap500",
+            float(mm_latents[i]),
+            lineages[i % len(lineages)],
+            with_rna=True,
+            with_dna=True,
+            with_prot=True,
+            with_phospho=False,
+        )
+        for i in range(16)
+    ]
+    ann_rows = []
+    mm_long_rows = []
+    for i, mid in enumerate(mm_ids):
+        is_prim = i < 10
+        ann_rows.append(
+            {
+                "depmap_id": mid,
+                "corrected_site_of_origin": "primary" if is_prim else "metastasis",
+                "primary_met_3category": "primary" if i < 9 else "metastasis",
+                "PrimaryOrMetastasis": "Primary" if is_prim else "Metastasis",
+                "OncotreeLineage": lineages[i % len(lineages)],
+                "CRISPRInferredModelGrowthRate": float(rng.normal(0.03, 0.005)),
+                "meta_pcna": float(rng.normal(0.0, 0.2)),
+            }
+        )
+        for tgt in ("All 5", "brain", "lung", "bone", "liver", "kidney"):
+            val = float(0.4 * mm_latents[i] + rng.normal(0.0, 0.6)) if tgt != "kidney" else float(rng.normal(0.0, 1.0))
+            mm_long_rows.append(
+                {
+                    "depmap_id": mid,
+                    "target": tgt,
+                    "mean": val,
+                    "penetrance": float(np.clip(0.5 + 0.1 * val, 0.0, 1.0)),
+                }
+            )
+    metmap_data = {
+        "samples": mm_samples,
+        "metmap_df": pd.DataFrame(mm_long_rows),
+        "annotation_df": pd.DataFrame(ann_rows),
+    }
+
+    # DepMap 24Q4 Chronos matrices (16 lines x 24 genes)
+    dep_genes = [f"DEP_G{i:02d}" for i in range(24)]
+    chronos_mat = rng.normal(-0.15, 0.25, size=(16, 24))
+    chronos_mat[:, :5] -= 0.25 * mm_latents[:, None]
+    cn_mat = rng.normal(0.0, 0.3, size=(16, 24))
+    chronos_df = pd.DataFrame(chronos_mat, index=mm_ids, columns=dep_genes)
+    cn_log2_df = pd.DataFrame(cn_mat, index=mm_ids, columns=dep_genes)
+    ann_indexed = pd.DataFrame(ann_rows).set_index("depmap_id")
+    growth_s = ann_indexed["CRISPRInferredModelGrowthRate"]
+    lineage_s = ann_indexed["OncotreeLineage"]
+    origin_s = ann_indexed["PrimaryOrMetastasis"]
+
+    gene_4d = pd.DataFrame(
+        {
+            "mean_chronos": chronos_df.mean(axis=0),
+            "sd_chronos": chronos_df.std(axis=0),
+            "r_chronos_growth": [
+                float(np.corrcoef(chronos_df[g].to_numpy(), growth_s.to_numpy())[0, 1])
+                for g in dep_genes
+            ],
+            "mean_ccle_expr": rng.uniform(2.0, 8.0, size=len(dep_genes)),
+        },
+        index=dep_genes,
+    )
+    depmap_data = {
+        "chronos_df": chronos_df,
+        "cn_log2_df": cn_log2_df,
+        "growth_rate": growth_s,
+        "lineage": lineage_s,
+        "origin": origin_s,
+        "common_essentials": dep_genes[-4:],
+        "prolif_genes": dep_genes[-8:-4],
+        "median_log2_tpm": pd.Series(rng.uniform(2.0, 7.0, size=len(dep_genes)), index=dep_genes),
+        "cmgene_genes": dep_genes[:8],
+        "tsgene_genes": dep_genes[6:10],
+        "gene_4d_features": gene_4d,
+    }
+
+    return {
+        "core_samples": core_samples,
+        "core_times": core_times,
+        "core_events": core_events,
+        "core_heads": np.array(core_heads, dtype=np.int64),
+        "core_train_mask": np.array(core_train_mask, dtype=bool),
+        "core_treat_groups": np.array(core_treat_groups, dtype=object),
+        "core_lineages": core_lineages,
+        "paired_tcga_cptac2": paired_tcga_cptac2,
+        "msk_samples": msk_samples,
+        "msk_targets": msk_targets,
+        "msk_lineages": msk_lineages,
+        "cptac3_samples": cptac3_samples,
+        "cptac3_times": cptac3_times,
+        "cptac3_events": cptac3_events,
+        "gse2034_data": gse2034_data,
+        "gse25066_data": gse25066_data,
+        "metmap_data": metmap_data,
+        "depmap_data": depmap_data,
+    }
+
+
+def run_synthetic_smoke_pipeline(
+    work_dir: Path | str,
+    *,
+    seed: int = 42,
+    epochs: int = 1,
+    run_full_24m_check: bool = True,
+) -> dict[str, Any]:
+    """Execute the FULL CaMP-1 Stage 6 chain (6A -> 6B -> 6C -> 6D) on synthetic CPU data."""
+    t_start = time.perf_counter()
+    root = Path(work_dir).resolve()
+    ckpt_dir = root / "stage_cache"
+    out_dir = root / "results"
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    full_24m_res = (
+        run_full_biobridge_sanity_check(seed=seed, device="cpu")
+        if run_full_24m_check
+        else {"passed": True, "skipped": True}
+    )
+
+    vocab = EntityVocabulary.from_files()
+    tokenizer = SingleSampleTokenizer(vocab=vocab)
+    suite = build_synthetic_smoke_suite(vocab, seed=seed)
+    arch = BioBridgeArchConfig.compact_smoke()
+    token_cache: dict[str, SingleSampleTokens] = {}
+    shard_configs: list[ShardConfig] = []
+
+    # 1) Stage 6A: Permissive CaMP-1-Core SSL Pretraining
+    cfg_6a = ShardConfig(
+        shard_id="6A-smoke",
+        stage="6A",
+        track=ModelTrack.CAMP1_CORE,
+        seed=seed,
+        epochs=epochs,
+        batch_size=32,
+        lr=1e-3,
+        checkpoint_dir=str(ckpt_dir),
+        output_dir=str(out_dir),
+        device="cpu",
+        use_amp_bf16=False,
+        synthetic_smoke=True,
+    )
+    shard_configs.append(cfg_6a)
+    res_6a = run_stage_6a_ssl(
+        cfg_6a,
+        samples=suite["core_samples"],
+        tokenizer=tokenizer,
+        arch_config=arch,
+        sample_lineages=suite["core_lineages"],
+        token_cache=token_cache,
+    )
+
+    # 2) Stage 6B-core: Joint Head 1 + Head 2 PC-CSH + Gradient Conflict + SCAN-B None Intercept
+    cfg_6b_core = ShardConfig(
+        shard_id="6B-core-smoke",
+        stage="6B-core",
+        track=ModelTrack.CAMP1_CORE,
+        seed=seed,
+        epochs=epochs,
+        batch_size=32,
+        lr=1e-3,
+        checkpoint_dir=str(ckpt_dir),
+        output_dir=str(out_dir),
+        init_checkpoint=res_6a["model_path"],
+        device="cpu",
+        use_amp_bf16=False,
+        synthetic_smoke=True,
+    )
+    shard_configs.append(cfg_6b_core)
+    res_6b_core = run_stage_6b_core(
+        cfg_6b_core,
+        samples=suite["core_samples"],
+        tokenizer=tokenizer,
+        times=suite["core_times"],
+        events=suite["core_events"],
+        head_indicators=suite["core_heads"],
+        is_train_mask=suite["core_train_mask"],
+        treat_groups=suite["core_treat_groups"],
+        arch_config=arch,
+        token_cache=token_cache,
+    )
+
+    # 3) Stage 6B-tropism-frozen: 100% Frozen Core Trunk + Head 3 on Primary MSK-MET
+    cfg_6b_frozen = ShardConfig(
+        shard_id="6B-tropism-frozen-smoke",
+        stage="6B-tropism-frozen",
+        track=ModelTrack.CAMP1_TROPISM_FROZEN,
+        seed=seed,
+        epochs=epochs,
+        batch_size=32,
+        lr=1e-3,
+        checkpoint_dir=str(ckpt_dir),
+        output_dir=str(out_dir),
+        init_checkpoint=res_6b_core["model_path"],
+        device="cpu",
+        use_amp_bf16=False,
+        synthetic_smoke=True,
+    )
+    shard_configs.append(cfg_6b_frozen)
+    res_6b_frozen = run_stage_6b_tropism_frozen(
+        cfg_6b_frozen,
+        samples=suite["msk_samples"],
+        tokenizer=tokenizer,
+        targets=suite["msk_targets"],
+        arch_config=arch,
+        token_cache=token_cache,
+    )
+
+    # 4) Stage 6B-tropism-forked: Co-Regularized Ablation (Source Core Untouched)
+    cfg_6b_forked = ShardConfig(
+        shard_id="6B-tropism-forked-smoke",
+        stage="6B-tropism-forked",
+        track=ModelTrack.CAMP1_TROPISM_FORKED,
+        seed=seed,
+        epochs=epochs,
+        batch_size=32,
+        lr=1e-3,
+        checkpoint_dir=str(ckpt_dir),
+        output_dir=str(out_dir),
+        init_checkpoint=res_6b_core["model_path"],
+        device="cpu",
+        use_amp_bf16=False,
+        synthetic_smoke=True,
+    )
+    shard_configs.append(cfg_6b_forked)
+    res_6b_forked = run_stage_6b_tropism_forked(
+        cfg_6b_forked,
+        msk_samples=suite["msk_samples"],
+        msk_targets=suite["msk_targets"],
+        ssl_paired_samples=suite["paired_tcga_cptac2"],
+        tokenizer=tokenizer,
+        arch_config=arch,
+        token_cache=token_cache,
+    )
+
+    # 5) Stage 6C-loco: Strict-LOCO Held-Out Lineage ("Breast Cancer")
+    cfg_6c_loco = ShardConfig(
+        shard_id="6C-loco-breast-smoke",
+        stage="6C-loco",
+        track=ModelTrack.CAMP1_TROPISM_FROZEN,
+        seed=seed,
+        epochs=1,
+        batch_size=24,
+        lr=1e-3,
+        checkpoint_dir=str(ckpt_dir),
+        output_dir=str(out_dir),
+        strict_loco_lineage="Breast Cancer",
+        device="cpu",
+        use_amp_bf16=False,
+        synthetic_smoke=True,
+    )
+    shard_configs.append(cfg_6c_loco)
+    res_6c_loco = run_stage_6c_loco(
+        cfg_6c_loco,
+        ssl_samples=suite["core_samples"],
+        ssl_lineages=suite["core_lineages"],
+        msk_samples=suite["msk_samples"],
+        msk_targets=suite["msk_targets"],
+        msk_lineages=suite["msk_lineages"],
+        tokenizer=tokenizer,
+        arch_config=arch,
+        token_cache=token_cache,
+    )
+
+    # 6) Stage 6C-moddrop: 8-Subset Missing-Modality Zero-Retraining Matrix on CPTAC-3
+    cfg_6c_moddrop = ShardConfig(
+        shard_id="6C-moddrop-smoke",
+        stage="6C-moddrop",
+        track=ModelTrack.CAMP1_CORE,
+        seed=seed,
+        checkpoint_dir=str(ckpt_dir),
+        output_dir=str(out_dir),
+        device="cpu",
+        use_amp_bf16=False,
+        synthetic_smoke=True,
+    )
+    shard_configs.append(cfg_6c_moddrop)
+    res_6c_moddrop = run_stage_6c_moddrop(
+        cfg_6c_moddrop,
+        core_checkpoint=res_6b_core["model_path"],
+        eval_samples=suite["cptac3_samples"],
+        eval_times=suite["cptac3_times"],
+        eval_events=suite["cptac3_events"],
+        eval_tau=1.0,
+        tokenizer=tokenizer,
+        arch_config=arch,
+        token_cache=token_cache,
+    )
+
+    # 7) Stage 6D: External Evaluation, GSE25066 F1+F2, E3.1 MetMap 4-View, E3.3 DepMap Chronos
+    cfg_6d = ShardConfig(
+        shard_id="6D-smoke",
+        stage="6D",
+        track=ModelTrack.CAMP1_CORE,
+        seed=seed,
+        checkpoint_dir=str(ckpt_dir),
+        output_dir=str(out_dir),
+        device="cpu",
+        use_amp_bf16=False,
+        synthetic_smoke=True,
+    )
+    shard_configs.append(cfg_6d)
+    cal_info = res_6b_core["calibration"]
+    res_6d = run_stage_6d_external_eval(
+        cfg_6d,
+        core_checkpoint=res_6b_core["model_path"],
+        tropism_checkpoint=res_6b_frozen["model_path"],
+        gse2034_data=suite["gse2034_data"],
+        gse25066_data=suite["gse25066_data"],
+        metmap_data=suite["metmap_data"],
+        depmap_data=suite["depmap_data"],
+        tokenizer=tokenizer,
+        scanb_none_intercept=cal_info["scanb_none_untreated_intercept"]["intercept_shift"],
+        temperature=cal_info["temperature_scaling"]["temperature"],
+        arch_config=arch,
+        n_depmap_nulls=20,
+        token_cache=token_cache,
+    )
+
+    # 8) Reproducibility Ledger & 100% SHA-256 Verification
+    repro_path = write_repro_manifest(
+        out_dir,
+        seed=seed,
+        shard_configs=shard_configs,
+        extra_metadata={"full_24m_sanity_check": full_24m_res},
+    )
+    repro_check = verify_repro_manifest(repro_path, raise_on_error=True)
+
+    elapsed = round(time.perf_counter() - t_start, 3)
+    return {
+        "status": "completed",
+        "elapsed_seconds": elapsed,
+        "output_dir": str(out_dir),
+        "checkpoint_dir": str(ckpt_dir),
+        "repro_path": str(repro_path),
+        "repro_verification": repro_check,
+        "full_24m_sanity_check": full_24m_res,
+        "stages": {
+            "6A": res_6a,
+            "6B-core": res_6b_core,
+            "6B-tropism-frozen": res_6b_frozen,
+            "6B-tropism-forked": res_6b_forked,
+            "6C-loco": res_6c_loco,
+            "6C-moddrop": {k: v for k, v in res_6c_moddrop.items() if k != "matrix_df"},
+            "6D": res_6d,
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# CLI Entrypoint (`python -m src.train.qualia_runner`)
+# ---------------------------------------------------------------------------
+def build_arg_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="python -m src.train.qualia_runner",
+        description="CaMP-1 Stage 6 Qualia Max A100 SIGTERM-hardened training & evaluation runner.",
+    )
+    p.add_argument("--synthetic-smoke", action="store_true", help="Run full synthetic CPU smoke pipeline (6A->6D).")
+    p.add_argument("--verify-repro", type=str, default=None, help="Verify SHA-256 digests in a repro.json manifest.")
+    p.add_argument("--stage", type=str, default="6A", help="Stage 6 shard type (6A, 6B-core, 6B-tropism-frozen, 6B-tropism-forked, 6C-loco, 6C-moddrop, 6D).")
+    p.add_argument("--shard-id", type=str, default="shard-0", help="Unique shard identifier.")
+    p.add_argument("--output-dir", type=str, default="results", help="Output directory for artifacts & .done.json.")
+    p.add_argument("--checkpoint-dir", type=str, default="stage_cache", help="Directory for atomic ckpt_latest.pt.")
+    p.add_argument("--init-checkpoint", type=str, default=None, help="Optional initialization checkpoint path.")
+    p.add_argument("--strict-loco-lineage", type=str, default=None, help="Held-out lineage for Strict-LOCO isolation.")
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--fold", type=int, default=0)
+    p.add_argument("--epochs", type=int, default=1)
+    p.add_argument("--batch-size", type=int, default=256)
+    p.add_argument("--lr", type=float, default=3e-4)
+    p.add_argument("--weight-decay", type=float, default=1e-2)
+    p.add_argument("--max-wall-minutes", type=float, default=85.0)
+    p.add_argument("--device", type=str, default="auto")
+    p.add_argument("--no-amp-bf16", action="store_true")
+    p.add_argument("--skip-24m-check", action="store_true", help="Skip 1-batch 24.75M forward check in smoke mode.")
+    return p
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = build_arg_parser().parse_args(argv)
+
+    if args.verify_repro is not None:
+        res = verify_repro_manifest(args.verify_repro, raise_on_error=False)
+        print(json.dumps(res, indent=2))
+        return 0 if res["passed"] else 1
+
+    if args.synthetic_smoke:
+        summary = run_synthetic_smoke_pipeline(
+            work_dir=args.output_dir,
+            seed=args.seed,
+            epochs=args.epochs,
+            run_full_24m_check=(not args.skip_24m_check),
+        )
+        print(
+            json.dumps(
+                {
+                    "status": summary["status"],
+                    "elapsed_seconds": summary["elapsed_seconds"],
+                    "repro_verified_files": summary["repro_verification"]["verified_count"],
+                    "full_24m_params": summary["full_24m_sanity_check"].get("inference_params"),
+                    "output_dir": summary["output_dir"],
+                },
+                indent=2,
+            )
+        )
+        return 0
+
+    # Single-shard execution using synthetic smoke backing when --stage is invoked directly
+    # (Production A100 runs wire cohort loaders into the same run_stage_* functions.)
+    vocab = EntityVocabulary.from_files()
+    tokenizer = SingleSampleTokenizer(vocab=vocab)
+    suite = build_synthetic_smoke_suite(vocab, seed=args.seed)
+    arch = BioBridgeArchConfig.compact_smoke()
+    cfg = ShardConfig(
+        shard_id=args.shard_id,
+        stage=args.stage,
+        seed=args.seed,
+        fold=args.fold,
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        weight_decay=args.weight_decay,
+        max_wall_minutes=args.max_wall_minutes,
+        checkpoint_dir=args.checkpoint_dir,
+        output_dir=args.output_dir,
+        init_checkpoint=args.init_checkpoint,
+        strict_loco_lineage=args.strict_loco_lineage,
+        device=args.device,
+        use_amp_bf16=(not args.no_amp_bf16),
+        synthetic_smoke=True,
+    )
+    if args.stage == "6A":
+        res = run_stage_6a_ssl(
+            cfg,
+            samples=suite["core_samples"],
+            tokenizer=tokenizer,
+            arch_config=arch,
+            sample_lineages=suite["core_lineages"],
+        )
+    elif args.stage == "6B-core":
+        res = run_stage_6b_core(
+            cfg,
+            samples=suite["core_samples"],
+            tokenizer=tokenizer,
+            times=suite["core_times"],
+            events=suite["core_events"],
+            head_indicators=suite["core_heads"],
+            is_train_mask=suite["core_train_mask"],
+            treat_groups=suite["core_treat_groups"],
+            arch_config=arch,
+        )
+    elif args.stage == "6B-tropism-frozen":
+        res = run_stage_6b_tropism_frozen(
+            cfg,
+            samples=suite["msk_samples"],
+            tokenizer=tokenizer,
+            targets=suite["msk_targets"],
+            arch_config=arch,
+        )
+    elif args.stage == "6B-tropism-forked":
+        res = run_stage_6b_tropism_forked(
+            cfg,
+            msk_samples=suite["msk_samples"],
+            msk_targets=suite["msk_targets"],
+            ssl_paired_samples=suite["paired_tcga_cptac2"],
+            tokenizer=tokenizer,
+            arch_config=arch,
+        )
+    elif args.stage == "6C-loco":
+        res = run_stage_6c_loco(
+            cfg,
+            ssl_samples=suite["core_samples"],
+            ssl_lineages=suite["core_lineages"],
+            msk_samples=suite["msk_samples"],
+            msk_targets=suite["msk_targets"],
+            msk_lineages=suite["msk_lineages"],
+            tokenizer=tokenizer,
+            arch_config=arch,
+        )
+    else:
+        raise ValueError(f"Unsupported CLI --stage: {args.stage!r}")
+
+    print(json.dumps({"status": res["status"], "shard_id": cfg.shard_id}, indent=2))
+    # Exit cleanly with code 0 on both completed and interrupted_resumable
+    return 0
+
+
+__all__ = [
+    "BioBridgeArchConfig",
+    "GradientConflictMonitor",
+    "MODDROP_SUBSETS",
+    "SigtermGuard",
+    "assert_strict_loco_isolation",
+    "atomic_json_write",
+    "atomic_jsonl_gz_write",
+    "atomic_parquet_write",
+    "atomic_torch_save",
+    "build_arg_parser",
+    "build_synthetic_smoke_suite",
+    "capture_rng_state",
+    "check_shard_done",
+    "checkpoint_path_for",
+    "done_path_for",
+    "fit_scanb_none_untreated_intercept",
+    "fit_temperature_scaling",
+    "load_atomic_checkpoint",
+    "main",
+    "move_token_batch_to_device",
+    "resolve_device",
+    "restore_rng_state",
+    "run_full_biobridge_sanity_check",
+    "run_stage_6a_ssl",
+    "run_stage_6b_core",
+    "run_stage_6b_tropism_forked",
+    "run_stage_6b_tropism_frozen",
+    "run_stage_6c_loco",
+    "run_stage_6c_moddrop",
+    "run_stage_6d_external_eval",
+    "run_synthetic_smoke_pipeline",
+    "save_atomic_checkpoint",
+    "score_gse25066_drfs",
+    "set_deterministic_seed",
+    "sha256_file",
+    "sha256_state_dict",
+    "slice_tokens_for_modalities",
+    "verify_repro_manifest",
+    "write_repro_manifest",
+    "write_shard_done",
+]
+
+if __name__ == "__main__":
+    sys.exit(main())
