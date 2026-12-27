@@ -260,15 +260,15 @@ def build_scanb_shard(
             clin_dict["AGE"] = age_v
         sz_v = _safe_float(row.get("Size.mm"))
         if sz_v is not None:
-            clin_dict["TUMOR_SIZE"] = sz_v
+            clin_dict["TUMOR_SIZE_CM"] = sz_v / 10.0
         ln_str = str(row.get("LNstatus", "")).strip()
         if ln_str in ("NodeNegative", "N0"):
-            clin_dict["LYMPH_NODE_STATUS"] = 0
+            clin_dict["AJCC_N"] = 0
         elif ln_str in ("NodePositive", "N+"):
-            clin_dict["LYMPH_NODE_STATUS"] = 1
+            clin_dict["AJCC_N"] = 1
         gr_v = _safe_float(row.get("NHG"))
         if gr_v is not None:
-            clin_dict["HISTOLOGIC_GRADE"] = gr_v
+            clin_dict["GRADE"] = gr_v
         clin_dict["SEX"] = 0  # Female breast cohort
 
         samples.append(
@@ -475,10 +475,13 @@ def build_metabric_shard(
             clin_dict["AGE"] = age_v
         sz_v = _safe_float(row.get("TUMOR_SIZE"))
         if sz_v is not None:
-            clin_dict["TUMOR_SIZE"] = sz_v
+            clin_dict["TUMOR_SIZE_CM"] = sz_v / 10.0
+        ln_v = _safe_float(row.get("LYMPH_NODES_EXAMINED_POSITIVE"))
+        if ln_v is not None:
+            clin_dict["AJCC_N"] = 1 if ln_v > 0 else 0
         gr_v = _safe_float(row.get("GRADE"))
         if gr_v is not None:
-            clin_dict["HISTOLOGIC_GRADE"] = gr_v
+            clin_dict["GRADE"] = gr_v
 
         samples.append(
             SampleInput(

@@ -11,6 +11,8 @@ data/raw/
 data/staged/
 data/processed/
 stage_cache/
+results/*.pt
+results/**/*.pt
 *.tmp
 *.part
 *.log

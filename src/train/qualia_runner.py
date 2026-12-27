@@ -82,6 +82,7 @@ from src.contracts import (
     GLOBAL_ENTITY_NAMES,
     GLOBAL_ENTITY_OFFSET,
     GRAD_CONFLICT_COS_THRESHOLD,
+    HeadName,
     Modality,
     ModelTrack,
     N_MODALITIES,
@@ -1430,6 +1431,9 @@ def run_stage_6a_ssl(
         start_epoch = int(ckpt["epoch"]) + 1
         global_step = int(ckpt["global_step"])
         telemetry_history = list(ckpt.get("telemetry_history", []))
+    elif config.init_checkpoint is not None:
+        init_blob = torch.load(Path(config.init_checkpoint), map_location=device, weights_only=False)
+        model.load_state_dict(init_blob["model_state_dict"], strict=False)
 
     rng = np.random.default_rng(config.seed + start_epoch)
     force_drop_ct = config.strict_loco_lineage is not None
@@ -3029,8 +3033,79 @@ def run_stage_6c_moddrop(
 
 
 # ---------------------------------------------------------------------------
-# Stage 6D: External Evaluation, Calibration/UQ/DCA, GSE25066, E3.1 & E3.3
+# Stage 6D: External Evaluation, Calibration/UQ/DCA, GSE25066, Tier 2 GEO, E3.1 & E3.3
 # ---------------------------------------------------------------------------
+TIER2_NONBREAST_GEO_SLUGS: tuple[str, ...] = (
+    "gse39582",
+    "gse31210",
+    "gse50081",
+    "gse116918",
+    "gse30219",
+    "gse65858",
+    "gse14333",
+    "gse17536",
+)
+
+
+def _eval_core_ensemble_on_tokens(
+    member_specs: Sequence[tuple[nn.Module, float, float]],
+    tokens: Sequence[SingleSampleTokens],
+    *,
+    device: torch.device,
+    batch_size: int,
+    use_amp_bf16: bool,
+    tau: float = 5.0,
+) -> dict[str, Any]:
+    """Evaluate all Core ensemble members on `tokens` and return per-member & averaged CIFs."""
+    h1_raw_f1: list[np.ndarray] = []
+    h1_same_f1: list[np.ndarray] = []
+    h1_raw_total: list[np.ndarray] = []
+    h2_raw_f1: list[np.ndarray] = []
+
+    for m_eval, m_temp, m_shift in member_specs:
+        out_m = _batched_core_forward(
+            m_eval,
+            tokens,
+            device=device,
+            batch_size=batch_size,
+            use_amp_bf16=use_amp_bf16,
+            compute_cif_values=False,
+        )
+        t_scale = max(float(m_temp), 1e-4)
+        eta1 = out_m["head1_log_hazards"]
+        eta2 = out_m["head2_log_hazards"]
+
+        haz1_raw = log_hazards_to_hazards(eta1 / t_scale)
+        haz1_same = log_hazards_to_hazards((eta1 / t_scale) + float(m_shift))
+        haz2_raw = log_hazards_to_hazards(eta2 / t_scale)
+
+        cif1_raw = compute_cif(haz1_raw, eval_times=[tau])[:, :, 0]  # [N, 2]
+        cif1_same = compute_cif(haz1_same, eval_times=[tau])[:, :, 0]  # [N, 2]
+        cif2_raw = compute_cif(haz2_raw, eval_times=[tau])[:, :, 0]  # [N, 2]
+
+        h1_raw_f1.append(cif1_raw[:, 0].numpy().astype(np.float64))
+        h1_same_f1.append(cif1_same[:, 0].numpy().astype(np.float64))
+        h1_raw_total.append(np.clip(cif1_raw[:, 0].numpy() + cif1_raw[:, 1].numpy(), 0.0, 1.0).astype(np.float64))
+        h2_raw_f1.append(cif2_raw[:, 0].numpy().astype(np.float64))
+
+    return {
+        "n_members": len(member_specs),
+        "h1_raw_f1_members": np.stack(h1_raw_f1, axis=0),
+        "h1_same_f1_members": np.stack(h1_same_f1, axis=0),
+        "h1_raw_total_members": np.stack(h1_raw_total, axis=0),
+        "h2_raw_f1_members": np.stack(h2_raw_f1, axis=0),
+    }
+
+
+def _ensemble_mean_and_uq(member_probs: np.ndarray) -> tuple[np.ndarray, np.ndarray, str]:
+    """Return `(mean_prob, epistemic_uq, uq_method)` from `[M, N]` ensemble predictions."""
+    mean_p = np.mean(member_probs, axis=0)
+    if member_probs.shape[0] >= 2:
+        ens_uq = aggregate_deep_ensemble(member_probs)
+        return mean_p, ens_uq.js_divergence, "deep_ensemble_js_divergence"
+    return mean_p, np.abs(mean_p - float(np.median(mean_p))) + 1e-4, "single_seed_smoke_proxy"
+
+
 def run_stage_6d_external_eval(
     config: ShardConfig,
     *,
@@ -3040,6 +3115,8 @@ def run_stage_6d_external_eval(
     gse25066_data: Mapping[str, Any],
     metmap_data: Mapping[str, Any],
     depmap_data: Mapping[str, Any],
+    gse7390_data: Optional[Mapping[str, Any]] = None,
+    tier2_geo_cohorts: Optional[Mapping[str, Mapping[str, Any]]] = None,
     tokenizer: Optional[SingleSampleTokenizer] = None,
     core_checkpoints: Optional[Sequence[Path | str]] = None,
     scanb_none_intercept: float = 0.0,
@@ -3048,18 +3125,28 @@ def run_stage_6d_external_eval(
     n_depmap_nulls: int = 50,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
 ) -> dict[str, Any]:
-    """Execute Stage 6D external evaluation, multi-seed ensemble JS UQ, DCA, GSE25066, E3.1 & E3.3."""
+    """Execute Stage 6D external evaluation, multi-seed ensemble JS UQ, DCA, GSE25066, Tier 2 GEO, E3.1 & E3.3."""
     done_existing = check_shard_done(config.output_dir, config.shard_id)
     if done_existing is not None:
         return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
 
     device = resolve_device(config.device)
     ckpt_list = [Path(p) for p in core_checkpoints] if core_checkpoints else [Path(core_checkpoint)]
-    core_blob = torch.load(ckpt_list[0], map_location=device, weights_only=False)
-    arch = arch_config or BioBridgeArchConfig(**core_blob["arch_config"])
-    core_model = arch.build_core_model(include_ssl_heads=False).to(device)
-    core_model.load_state_dict(core_blob["model_state_dict"], strict=False)
-    core_model.eval()
+
+    member_specs: list[tuple[nn.Module, float, float]] = []
+    arch: Optional[BioBridgeArchConfig] = arch_config
+    for ck_idx, ck_path in enumerate(ckpt_list):
+        blob = torch.load(ck_path, map_location=device, weights_only=False)
+        arch_m = arch_config or BioBridgeArchConfig(**blob["arch_config"])
+        if ck_idx == 0 and arch is None:
+            arch = arch_m
+        m_eval = arch_m.build_core_model(include_ssl_heads=False).to(device)
+        m_eval.load_state_dict(blob["model_state_dict"], strict=False)
+        m_eval.eval()
+        m_temp = float(blob.get("temperature", temperature))
+        m_shift = float(blob.get("scanb_none_intercept", scanb_none_intercept))
+        member_specs.append((m_eval, m_temp, m_shift))
+    assert arch is not None
 
     trop_blob = torch.load(Path(tropism_checkpoint), map_location=device, weights_only=False)
     trop_core_dummy = arch.build_core_model(include_ssl_heads=False).to(device)
@@ -3074,99 +3161,109 @@ def run_stage_6d_external_eval(
 
     raw_pred_records: list[dict[str, Any]] = []
     tau_5yr = 5.0
+    dca_pts = np.linspace(DCA_THRESHOLD_RANGES["adjuvant_head1"][0], DCA_THRESHOLD_RANGES["adjuvant_head1"][1], 5)
 
-    # 1) GSE2034 (Untreated External Breast): Cross-Era Raw vs Same-Era SCAN-B None Intercept + Ensemble JS UQ
-    g2034_samples = gse2034_data["samples"]
-    g2034_times = np.asarray(gse2034_data["times"], dtype=np.float64)
-    g2034_events = np.asarray(gse2034_data["events"], dtype=np.int64)
-    g2034_toks = _get_base_tokens(g2034_samples, tokenizer, cache=token_cache)
-
-    member_cifs_raw: list[np.ndarray] = []
-    member_cifs_same: list[np.ndarray] = []
-    for ck_idx, ck_path in enumerate(ckpt_list):
-        if ck_idx == 0:
-            m_eval = core_model
-            m_temp = float(core_blob.get("temperature", temperature))
-            m_shift = float(core_blob.get("scanb_none_intercept", scanb_none_intercept))
-        else:
-            b_m = torch.load(ck_path, map_location=device, weights_only=False)
-            arch_m = arch_config or BioBridgeArchConfig(**b_m["arch_config"])
-            m_eval = arch_m.build_core_model(include_ssl_heads=False).to(device)
-            m_eval.load_state_dict(b_m["model_state_dict"], strict=False)
-            m_eval.eval()
-            m_temp = float(b_m.get("temperature", temperature))
-            m_shift = float(b_m.get("scanb_none_intercept", scanb_none_intercept))
-        out_m = _batched_core_forward(
-            m_eval,
-            g2034_toks,
+    def _evaluate_untreated_breast_head1(
+        cohort_label: str,
+        cohort_data: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        c_samples = cohort_data["samples"]
+        c_times = np.asarray(cohort_data["times"], dtype=np.float64)
+        c_events = np.asarray(cohort_data["events"], dtype=np.int64)
+        c_toks = _get_base_tokens(c_samples, tokenizer, cache=token_cache)
+        ens_out = _eval_core_ensemble_on_tokens(
+            member_specs,
+            c_toks,
             device=device,
             batch_size=config.batch_size,
             use_amp_bf16=config.use_amp_bf16,
-            compute_cif_values=False,
+            tau=tau_5yr,
         )
-        eta_m = out_m["head1_log_hazards"]
-        haz_r = log_hazards_to_hazards(eta_m / max(m_temp, 1e-4))
-        haz_s = log_hazards_to_hazards((eta_m / max(m_temp, 1e-4)) + m_shift)
-        member_cifs_raw.append(compute_cif(haz_r, eval_times=[tau_5yr])[:, 0, 0].numpy().astype(np.float64))
-        member_cifs_same.append(compute_cif(haz_s, eval_times=[tau_5yr])[:, 0, 0].numpy().astype(np.float64))
+        cif_raw, _, _ = _ensemble_mean_and_uq(ens_out["h1_raw_f1_members"])
+        cif_same, uq_same, uq_method = _ensemble_mean_and_uq(ens_out["h1_same_f1_members"])
 
-    cif_2034_raw = np.mean(np.stack(member_cifs_raw, axis=0), axis=0)
-    cif_2034_same = np.mean(np.stack(member_cifs_same, axis=0), axis=0)
+        cal_raw = austin_competing_risk_calibration(c_times, c_events, cif_raw, tau=tau_5yr, cause=1)
+        cal_same = austin_competing_risk_calibration(c_times, c_events, cif_same, tau=tau_5yr, cause=1)
+        auc_same = blanche_time_dependent_auc(
+            c_times, c_events, cif_same, tau=tau_5yr, cause=1, definition="i", enforce_stability=False
+        )
+        cidx_same = wolbers_truncated_c_index(
+            c_times, c_events, cif_same, tau=tau_5yr, cause=1, enforce_stability=False
+        )
+        brier_same = ipcw_brier_score(
+            c_times, c_events, cif_same, tau=tau_5yr, cause=1, enforce_stability=False
+        )
+        bss_same = ipcw_brier_skill_score(
+            c_times, c_events, cif_same, tau=tau_5yr, cause=1, enforce_stability=False
+        )
+        uq_res = ipcw_auroc_error_and_aurc(
+            c_times, c_events, cif_same, uq_same, tau=tau_5yr, cause=1, enforce_stability=True
+        )
+        dca_res = competing_risk_dca(c_times, c_events, cif_same, tau=tau_5yr, thresholds=dca_pts, cause=1)
 
-    cal_2034_raw = austin_competing_risk_calibration(g2034_times, g2034_events, cif_2034_raw, tau=tau_5yr, cause=1)
-    cal_2034_same = austin_competing_risk_calibration(g2034_times, g2034_events, cif_2034_same, tau=tau_5yr, cause=1)
+        for s, p_raw, p_same, u_i, t_i, e_i in zip(
+            c_samples, cif_raw, cif_same, uq_same, c_times, c_events
+        ):
+            raw_pred_records.append(
+                {
+                    "sample_id": s.sample_id,
+                    "cohort": cohort_label,
+                    "track": ModelTrack.CAMP1_CORE.value,
+                    "endpoint": "DMFS_5yr",
+                    "time_years": float(t_i),
+                    "event": int(e_i),
+                    "pred_prob": float(p_same),
+                    "pred_prob_cross_era_raw": float(p_raw),
+                    "epistemic_uq": float(u_i),
+                    "uq_method": uq_method,
+                }
+            )
+        return {
+            "n_samples": int(len(c_samples)),
+            "auroc_5yr": float(auc_same),
+            "wolbers_cindex_5yr": float(cidx_same),
+            "ipcw_brier_5yr": float(brier_same),
+            "ipcw_bss_5yr": float(bss_same),
+            "cross_era_raw_ece": cal_raw["ece"],
+            "same_era_scanb_none_ece": cal_same["ece"],
+            "same_era_slope": cal_same["slope"],
+            "uq_method": uq_method,
+            "n_ensemble_members": int(ens_out["n_members"]),
+            "ipcw_auroc_error": uq_res["auroc_error"],
+            "ipcw_aurc": uq_res["aurc"],
+            "ipcw_stable": uq_res["stable"],
+            "dca_mean_net_benefit": float(np.mean(dca_res["net_benefit"])),
+        }
 
-    if len(member_cifs_same) >= 2:
-        ens_uq = aggregate_deep_ensemble(np.stack(member_cifs_same, axis=0))
-        uq_2034 = ens_uq.js_divergence
-        uq_method = "deep_ensemble_js_divergence"
-    else:
-        uq_2034 = np.abs(cif_2034_same - float(np.median(cif_2034_same))) + 1e-4
-        uq_method = "single_seed_smoke_proxy"
-
-    uq_res_2034 = ipcw_auroc_error_and_aurc(
-        g2034_times, g2034_events, cif_2034_same, uq_2034, tau=tau_5yr, cause=1, enforce_stability=True
+    # 1) GSE2034 & GSE7390 (Untreated External Breast): Full Multi-Seed Ensemble + SCAN-B None Intercept + JS UQ
+    gse2034_summary = _evaluate_untreated_breast_head1("GSE2034", gse2034_data)
+    gse7390_summary = (
+        _evaluate_untreated_breast_head1("GSE7390", gse7390_data)
+        if gse7390_data is not None
+        else None
     )
-    dca_pts = np.linspace(DCA_THRESHOLD_RANGES["adjuvant_head1"][0], DCA_THRESHOLD_RANGES["adjuvant_head1"][1], 5)
-    dca_2034 = competing_risk_dca(g2034_times, g2034_events, cif_2034_same, tau=tau_5yr, thresholds=dca_pts, cause=1)
 
-    for s, p_raw, p_same, u_i, t_i, e_i in zip(
-        g2034_samples, cif_2034_raw, cif_2034_same, uq_2034, g2034_times, g2034_events
-    ):
-        raw_pred_records.append(
-            {
-                "sample_id": s.sample_id,
-                "cohort": "GSE2034",
-                "track": ModelTrack.CAMP1_CORE.value,
-                "endpoint": "DMFS_5yr",
-                "time_years": float(t_i),
-                "event": int(e_i),
-                "pred_prob": float(p_same),
-                "pred_prob_cross_era_raw": float(p_raw),
-                "epistemic_uq": float(u_i),
-                "uq_method": uq_method,
-            }
-        )
-
-    # 2) GSE25066 (Neoadjuvant DRFS): strictly scored via F1 + F2 (`score_gse25066_drfs`, mini-batched)
+    # 2) GSE25066 (Neoadjuvant DRFS): strictly scored via F1 + F2 with full multi-seed ensemble averaging (W-V2-R2-2)
     g25066_samples = gse25066_data["samples"]
     g25066_times = np.asarray(gse25066_data["times"], dtype=np.float64)
     g25066_events = np.asarray(gse25066_data["events"], dtype=np.int64)
     g25066_toks = _get_base_tokens(g25066_samples, tokenizer, cache=token_cache)
-    out_25066 = _batched_core_forward(
-        core_model,
+    ens_25066 = _eval_core_ensemble_on_tokens(
+        member_specs,
         g25066_toks,
         device=device,
         batch_size=config.batch_size,
         use_amp_bf16=config.use_amp_bf16,
-        compute_cif_values=True,
-        eval_times=[tau_5yr],
+        tau=tau_5yr,
     )
+    h1_f1_mean = np.mean(ens_25066["h1_raw_f1_members"], axis=0)
+    h1_f2_mean = np.clip(np.mean(ens_25066["h1_raw_total_members"], axis=0) - h1_f1_mean, 0.0, 1.0)
+    h2_f1_mean = np.mean(ens_25066["h2_raw_f1_members"], axis=0)
     g25066_scored = score_gse25066_drfs(
-        out_25066["head1_cif"][:, :, 0],
-        out_25066["head2_cif"][:, :, 0],
+        np.stack([h1_f1_mean, h1_f2_mean], axis=1),
+        np.stack([h2_f1_mean, np.zeros_like(h2_f1_mean)], axis=1),
     )
-    drfs_h1_total = g25066_scored["drfs_pred_head1_total"].astype(np.float64)
+    drfs_h1_total, uq_25066, uq_method_25066 = _ensemble_mean_and_uq(ens_25066["h1_raw_total_members"])
     drfs_h2_total = g25066_scored["drfs_pred_head2"].astype(np.float64)
     g25066_auc_h1 = blanche_time_dependent_auc(
         g25066_times, g25066_events, drfs_h1_total, tau=tau_5yr, cause=1, definition="i", enforce_stability=True
@@ -3174,11 +3271,12 @@ def run_stage_6d_external_eval(
     g25066_auc_h2 = blanche_time_dependent_auc(
         g25066_times, g25066_events, drfs_h2_total, tau=tau_5yr, cause=1, definition="i", enforce_stability=True
     )
-    for s, p1, p2, f1_only, t_i, e_i in zip(
+    for s, p1, p2, f1_only, u_i, t_i, e_i in zip(
         g25066_samples,
         drfs_h1_total,
         drfs_h2_total,
         g25066_scored["head1_f1_only"],
+        uq_25066,
         g25066_times,
         g25066_events,
     ):
@@ -3193,8 +3291,117 @@ def run_stage_6d_external_eval(
                 "pred_prob": float(p1),
                 "pred_prob_head2": float(p2),
                 "pred_prob_f1_only_diagnostic": float(f1_only),
+                "epistemic_uq": float(u_i),
+                "uq_method": uq_method_25066,
             }
         )
+
+    # 2b) Tier 2 Non-Breast External GEO Cohorts (8 cohorts, full multi-seed ensemble averaging, W-V2-R2-2)
+    tier2_geo_summary: dict[str, Any] = {}
+    if tier2_geo_cohorts:
+        for c_name, c_data in tier2_geo_cohorts.items():
+            c_samples = c_data["samples"]
+            if len(c_samples) == 0:
+                continue
+            c_times = np.asarray(c_data["times"], dtype=np.float64)
+            c_events = np.asarray(c_data["events"], dtype=np.int64)
+            c_head = str(c_data.get("head", HeadName.HEAD2_RFS_PFI.value))
+            c_endpoint = str(c_data.get("endpoint", "RFS_5yr"))
+            c_toks = _get_base_tokens(c_samples, tokenizer, cache=token_cache)
+
+            ens_c = _eval_core_ensemble_on_tokens(
+                member_specs,
+                c_toks,
+                device=device,
+                batch_size=config.batch_size,
+                use_amp_bf16=config.use_amp_bf16,
+                tau=tau_5yr,
+            )
+            use_head1 = c_head == HeadName.HEAD1_DMFS.value
+            member_arr = ens_c["h1_raw_f1_members"] if use_head1 else ens_c["h2_raw_f1_members"]
+            p_mean, uq_c, uq_m_c = _ensemble_mean_and_uq(member_arr)
+
+            auc_c = blanche_time_dependent_auc(
+                c_times, c_events, p_mean, tau=tau_5yr, cause=1, definition="i", enforce_stability=False
+            )
+            cidx_c = wolbers_truncated_c_index(
+                c_times, c_events, p_mean, tau=tau_5yr, cause=1, enforce_stability=False
+            )
+            brier_c = ipcw_brier_score(
+                c_times, c_events, p_mean, tau=tau_5yr, cause=1, enforce_stability=False
+            )
+            bss_c = ipcw_brier_skill_score(
+                c_times, c_events, p_mean, tau=tau_5yr, cause=1, enforce_stability=False
+            )
+            stab_c = check_ipcw_stability(c_times, c_events, tau=tau_5yr)
+            cal_c = austin_competing_risk_calibration(c_times, c_events, p_mean, tau=tau_5yr, cause=1)
+            uq_res_c = ipcw_auroc_error_and_aurc(
+                c_times, c_events, p_mean, uq_c, tau=tau_5yr, cause=1, enforce_stability=False
+            )
+            adj_ctx_list = c_data.get("adj_ctx")
+            stratum_metrics: dict[str, Any] = {}
+            if adj_ctx_list is not None and len(adj_ctx_list) == len(c_samples):
+                adj_arr = np.asarray(adj_ctx_list, dtype=object)
+                for st_val in ("N", "Y"):
+                    m_st = adj_arr == st_val
+                    if int(np.sum(m_st)) >= 10 and int(np.sum(c_events[m_st] == 1)) >= 2:
+                        stratum_metrics[f"AdjCTX_{st_val}"] = {
+                            "n_samples": int(np.sum(m_st)),
+                            "auroc_5yr": float(
+                                blanche_time_dependent_auc(
+                                    c_times[m_st],
+                                    c_events[m_st],
+                                    p_mean[m_st],
+                                    tau=tau_5yr,
+                                    cause=1,
+                                    definition="i",
+                                    enforce_stability=False,
+                                )
+                            ),
+                            "wolbers_cindex_5yr": float(
+                                wolbers_truncated_c_index(
+                                    c_times[m_st],
+                                    c_events[m_st],
+                                    p_mean[m_st],
+                                    tau=tau_5yr,
+                                    cause=1,
+                                    enforce_stability=False,
+                                )
+                            ),
+                        }
+
+            tier2_geo_summary[str(c_name)] = {
+                "n_samples": int(len(c_samples)),
+                "head": c_head,
+                "endpoint": c_endpoint,
+                "n_ensemble_members": int(ens_c["n_members"]),
+                "uq_method": uq_m_c,
+                "auroc_5yr": float(auc_c),
+                "wolbers_cindex_5yr": float(cidx_c),
+                "ipcw_brier_5yr": float(brier_c),
+                "ipcw_bss_5yr": float(bss_c),
+                "ipcw_stable": bool(stab_c["stable"]),
+                "ece_5yr": cal_c["ece"],
+                "slope_5yr": cal_c["slope"],
+                "ipcw_auroc_error": uq_res_c["auroc_error"],
+                "ipcw_aurc": uq_res_c["aurc"],
+                **({"strata": stratum_metrics} if stratum_metrics else {}),
+            }
+
+            for s, p_i, u_i, t_i, e_i in zip(c_samples, p_mean, uq_c, c_times, c_events):
+                raw_pred_records.append(
+                    {
+                        "sample_id": s.sample_id,
+                        "cohort": str(c_name),
+                        "track": ModelTrack.CAMP1_CORE.value,
+                        "endpoint": f"{c_endpoint}_5yr",
+                        "time_years": float(t_i),
+                        "event": int(e_i),
+                        "pred_prob": float(p_i),
+                        "epistemic_uq": float(u_i),
+                        "uq_method": uq_m_c,
+                    }
+                )
 
     # 3) E3.1 MetMap 500 4-View CCLE Zero-Shot Evaluation (force_drop_cancer_type=True, mini-batched)
     metmap_samples = metmap_data["samples"]
@@ -3319,23 +3526,17 @@ def run_stage_6d_external_eval(
 
     summary_payload = {
         "shard_id": config.shard_id,
-        "gse2034": {
-            "cross_era_raw_ece": cal_2034_raw["ece"],
-            "same_era_scanb_none_ece": cal_2034_same["ece"],
-            "same_era_slope": cal_2034_same["slope"],
-            "uq_method": uq_method,
-            "n_ensemble_members": len(member_cifs_same),
-            "ipcw_auroc_error": uq_res_2034["auroc_error"],
-            "ipcw_aurc": uq_res_2034["aurc"],
-            "ipcw_stable": uq_res_2034["stable"],
-            "dca_mean_net_benefit": float(np.mean(dca_2034["net_benefit"])),
-        },
+        "gse2034": gse2034_summary,
+        **({"gse7390": gse7390_summary} if gse7390_summary is not None else {}),
         "gse25066": {
             "scoring_formula": g25066_scored["scoring_formula"],
             "uses_f1_plus_f2": True,
+            "n_ensemble_members": int(ens_25066["n_members"]),
+            "uq_method": uq_method_25066,
             "auroc_head1_f1_plus_f2": float(g25066_auc_h1),
             "auroc_head2": float(g25066_auc_h2),
         },
+        **({"tier2_geo": tier2_geo_summary} if tier2_geo_summary else {}),
         "metmap_e3_1": {
             "primary_summary": metmap_res.primary_summary,
             "kidney_control_summary": metmap_res.kidney_control_summary,
@@ -4047,6 +4248,107 @@ def _tokens_to_dense_pathway_matrix(
     return mat
 
 
+def run_stage_6b_comp_classical(
+    config: ShardConfig,
+    *,
+    core_tokens: Sequence[SingleSampleTokens],
+    core_times: np.ndarray,
+    core_events: np.ndarray,
+    core_train_mask: np.ndarray,
+    msk_tokens: Optional[Sequence[SingleSampleTokens]] = None,
+    msk_targets: Optional[np.ndarray] = None,
+    msk_lineages: Optional[Sequence[str]] = None,
+    msk_train_mask: Optional[np.ndarray] = None,
+) -> dict[str, Any]:
+    """Run CPU-bound classical comparators (Cox, Fine-Gray, ElasticNet, LightGBM, LineagePrior) on free CPU pod."""
+    from src.baselines.comparators import (
+        CancerTypeLineagePriorComparator,
+        ElasticNetComparator,
+        LightGBMComparator,
+        PenalizedCauseSpecificCoxComparator,
+        PenalizedFineGrayComparator,
+    )
+
+    done_existing = check_shard_done(config.output_dir, config.shard_id)
+    if done_existing is not None:
+        return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
+
+    set_deterministic_seed(config.seed)
+    X_core = _tokens_to_dense_pathway_matrix(core_tokens)
+    t_arr = np.asarray(core_times, dtype=np.float64)
+    e_arr = np.asarray(core_events, dtype=np.int64)
+    tr = np.asarray(core_train_mask, dtype=bool)
+    va = ~tr if np.any(~tr) else tr
+    tau_eval = 5.0
+
+    surv_preds: dict[str, np.ndarray] = {}
+    for name, model in [
+        ("PenalizedCauseSpecificCox", PenalizedCauseSpecificCoxComparator(l2_penalty=1.0, eval_times=(tau_eval,))),
+        ("PenalizedFineGray", PenalizedFineGrayComparator(l2_penalty=1.0, eval_times=(tau_eval,))),
+        ("ElasticNet_Survival", ElasticNetComparator(task="survival", eval_times=(tau_eval,), random_state=config.seed)),
+        ("LightGBM_Survival", LightGBMComparator(task="survival", eval_times=(tau_eval,), random_state=config.seed)),
+    ]:
+        model.fit(X_core[tr], t_arr[tr], e_arr[tr])
+        cif = np.asarray(model.predict_cif(X_core[va], eval_times=[tau_eval]), dtype=np.float64)
+        surv_preds[name] = cif[:, 0, 0] if cif.ndim == 3 else cif.reshape(-1)
+
+    out_dir = Path(config.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    outputs: list[Path] = []
+    df_surv = pd.DataFrame(
+        {
+            "sample_id": [core_tokens[i].sample_id for i in np.flatnonzero(va)],
+            "time_years": t_arr[va],
+            "event_cr": e_arr[va],
+            **{f"cif5_{k}": v for k, v in surv_preds.items()},
+        }
+    )
+    pq_surv = out_dir / f"{config.shard_id}_classical_survival.parquet"
+    atomic_parquet_write(df_surv, pq_surv)
+    outputs.append(pq_surv)
+
+    trop_models: list[str] = []
+    if msk_tokens is not None and msk_targets is not None and msk_lineages is not None and msk_train_mask is not None:
+        X_msk = _tokens_to_dense_pathway_matrix(msk_tokens)
+        y_msk = np.asarray(msk_targets, dtype=np.float64)
+        lin_arr = np.asarray(msk_lineages, dtype=object)
+        mtr = np.asarray(msk_train_mask, dtype=bool)
+        mva = ~mtr if np.any(~mtr) else mtr
+        trop_cols: dict[str, Any] = {
+            "sample_id": [msk_tokens[i].sample_id for i in np.flatnonzero(mva)],
+            "lineage": lin_arr[mva].tolist(),
+        }
+        lp = CancerTypeLineagePriorComparator()
+        lp.fit(X_msk[mtr], y_msk[mtr], lineages=lin_arr[mtr])
+        p_lp = np.asarray(lp.predict_proba(X_msk[mva], lineages=lin_arr[mva]), dtype=np.float64)
+        for j, tgt in enumerate(ALL_TROPISM_TARGETS):
+            trop_cols[f"lineage_prior_{tgt}"] = p_lp[:, j]
+        trop_models.append("CancerTypeLineagePrior")
+
+        for name, clf in [
+            ("ElasticNet_Tropism", ElasticNetComparator(task="organotropism", random_state=config.seed)),
+            ("LightGBM_Tropism", LightGBMComparator(task="organotropism", random_state=config.seed)),
+        ]:
+            clf.fit(X_msk[mtr], y_msk[mtr])
+            p_m = np.asarray(clf.predict_proba(X_msk[mva]), dtype=np.float64)
+            for j, tgt in enumerate(ALL_TROPISM_TARGETS):
+                trop_cols[f"{name}_{tgt}"] = p_m[:, j]
+            trop_models.append(name)
+
+        pq_trop = out_dir / f"{config.shard_id}_classical_tropism.parquet"
+        atomic_parquet_write(pd.DataFrame(trop_cols), pq_trop)
+        outputs.append(pq_trop)
+
+    done_path = write_shard_done(
+        out_dir,
+        config.shard_id,
+        outputs,
+        stage=config.stage,
+        metadata={"survival_comparators": list(surv_preds.keys()), "tropism_comparators": trop_models},
+    )
+    return {"status": "completed", "shard_id": config.shard_id, "outputs": [str(p) for p in outputs], "done_path": str(done_path)}
+
+
 def run_stage_6b_comp_neural(
     config: ShardConfig,
     *,
@@ -4069,6 +4371,7 @@ def run_stage_6b_comp_neural(
         return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
 
     set_deterministic_seed(config.seed)
+    dev_str = str(resolve_device(config.device))
     X = _tokens_to_dense_pathway_matrix(tokens)
     t_arr = np.asarray(times, dtype=np.float64)
     e_arr = np.asarray(events, dtype=np.int64)
@@ -4079,15 +4382,16 @@ def run_stage_6b_comp_neural(
     preds: dict[str, np.ndarray] = {}
     neural_epochs = max(1, min(int(config.epochs), 50))
     for name, model in [
-        ("PenalizedCauseSpecificCox", PenalizedCauseSpecificCoxComparator(l2_alpha=1.0)),
-        ("LightGBM", LightGBMComparator(task="survival", tau=tau_eval, random_state=config.seed)),
-        ("PNET", PNETComparator(task="survival", epochs=neural_epochs, batch_size=config.batch_size, seed=config.seed)),
-        ("NeuralFineGray", NeuralFineGrayComparator(epochs=neural_epochs, batch_size=config.batch_size, seed=config.seed)),
-        ("DeepHit_alpha0", DeepHitComparator(alpha_rank=0.0, epochs=neural_epochs, batch_size=config.batch_size, seed=config.seed)),
-        ("DeepHit_alpha05", DeepHitComparator(alpha_rank=0.5, epochs=neural_epochs, batch_size=config.batch_size, seed=config.seed)),
+        ("PenalizedCauseSpecificCox", PenalizedCauseSpecificCoxComparator(l2_penalty=1.0, eval_times=(tau_eval,))),
+        ("LightGBM", LightGBMComparator(task="survival", eval_times=(tau_eval,), random_state=config.seed)),
+        ("PNET", PNETComparator(task="survival", eval_times=(tau_eval,), epochs=neural_epochs, batch_size=config.batch_size, random_state=config.seed, device=dev_str)),
+        ("NeuralFineGray", NeuralFineGrayComparator(eval_times=(tau_eval,), epochs=neural_epochs, batch_size=config.batch_size, random_state=config.seed, device=dev_str)),
+        ("DeepHit_alpha0", DeepHitComparator(alpha=0.0, eval_times=(tau_eval,), epochs=neural_epochs, batch_size=config.batch_size, random_state=config.seed, device=dev_str)),
+        ("DeepHit_alpha05", DeepHitComparator(alpha=0.5, eval_times=(tau_eval,), epochs=neural_epochs, batch_size=config.batch_size, random_state=config.seed, device=dev_str)),
     ]:
         model.fit(X[tr], t_arr[tr], e_arr[tr])
-        preds[name] = np.asarray(model.predict_cif(X[va], tau=tau_eval), dtype=np.float64).reshape(-1)
+        cif = np.asarray(model.predict_cif(X[va], eval_times=[tau_eval]), dtype=np.float64)
+        preds[name] = cif[:, 0, 0] if cif.ndim == 3 else cif.reshape(-1)
 
     out_dir = Path(config.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -4111,6 +4415,7 @@ def run_stage_6b_comp_tabpfn(
     tokens: Sequence[SingleSampleTokens],
     targets: np.ndarray,
     is_train_mask: np.ndarray,
+    lineages: Optional[Sequence[str]] = None,
     times: Optional[np.ndarray] = None,
     events: Optional[np.ndarray] = None,
 ) -> dict[str, Any]:
@@ -4122,20 +4427,23 @@ def run_stage_6b_comp_tabpfn(
         return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
 
     set_deterministic_seed(config.seed)
+    dev_str = str(resolve_device(config.device))
     X = _tokens_to_dense_pathway_matrix(tokens)
     tr = np.asarray(is_train_mask, dtype=bool)
     va = ~tr if np.any(~tr) else tr
 
     if times is not None and events is not None:
-        comp = TabPFNv2Comparator(task="survival", tau=5.0, random_state=config.seed)
+        comp = TabPFNv2Comparator(task="survival", eval_times=(5.0,), device=dev_str, random_state=config.seed)
         comp.fit(X[tr], np.asarray(times[tr], dtype=np.float64), np.asarray(events[tr], dtype=np.int64))
-        p_val = comp.predict_cif(X[va], tau=5.0)
+        cif = np.asarray(comp.predict_cif(X[va], eval_times=[5.0]), dtype=np.float64)
+        p_val = cif[:, 0, 0] if cif.ndim == 3 else cif.reshape(-1)
         df = pd.DataFrame({"sample_id": [tokens[i].sample_id for i in np.flatnonzero(va)], "tabpfn_cif5": p_val})
     else:
         y_arr = np.asarray(targets, dtype=np.float64)
-        comp = TabPFNv2Comparator(task="binary", random_state=config.seed)
-        comp.fit(X[tr], y_arr[tr])
-        p_val = comp.predict_proba(X[va])
+        lin_arr = np.asarray(lineages, dtype=object) if lineages is not None else None
+        comp = TabPFNv2Comparator(task="organotropism", device=dev_str, random_state=config.seed)
+        comp.fit(X[tr], y_arr[tr], lineages=lin_arr[tr] if lin_arr is not None else None)
+        p_val = np.asarray(comp.predict_proba(X[va], lineages=lin_arr[va] if lin_arr is not None else None), dtype=np.float64)
         cols = {f"tabpfn_prob_{t}": p_val[:, j] for j, t in enumerate(ALL_TROPISM_TARGETS)}
         df = pd.DataFrame({"sample_id": [tokens[i].sample_id for i in np.flatnonzero(va)], **cols})
 
@@ -4185,11 +4493,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--synthetic-smoke", action="store_true", help="Run full synthetic CPU smoke pipeline (6A->6D).")
     p.add_argument("--verify-repro", type=str, default=None, help="Verify SHA-256 digests in a repro.json manifest.")
+    p.add_argument("--write-repro", action="store_true", help="Write & SHA-256 verify repro.json across --output-dir.")
     p.add_argument(
         "--stage",
         type=str,
         default="6A",
-        help="Stage 6 shard type (6A, 6B-core, 6B-tropism-frozen, 6B-tropism-forked, 6B-comp-neural, 6B-comp-tabpfn, 6C-loco, 6C-moddrop, 6D).",
+        help="Stage 6 shard type (6A, 6B-core, 6B-tropism-frozen, 6B-tropism-forked, 6B-comp-classical, 6B-comp-neural, 6B-comp-tabpfn, 6C-loco, 6C-moddrop, 6D).",
     )
     p.add_argument("--shard-id", type=str, default="shard-0", help="Unique shard identifier.")
     p.add_argument("--stage-cache-dir", type=str, default="stage_cache", help="Pre-tokenized real Stage 4 stage_cache/ directory.")
@@ -4221,6 +4530,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.verify_repro is not None:
         res = verify_repro_manifest(args.verify_repro, raise_on_error=False)
         print(json.dumps(res, indent=2))
+        return 0 if res["passed"] else 1
+
+    if args.write_repro:
+        out_root = Path(args.output_dir)
+        done_records = [
+            json.loads(p.read_text(encoding="utf-8"))
+            for p in sorted(out_root.glob("*.done.json"))
+        ]
+        repro_path = write_repro_manifest(args.output_dir, seed=args.seed, shard_configs=done_records)
+        res = verify_repro_manifest(repro_path, raise_on_error=False)
+        print(json.dumps({"repro_path": str(repro_path), **res}, indent=2))
         return 0 if res["passed"] else 1
 
     if args.synthetic_smoke:
@@ -4334,12 +4654,29 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             dataclasses.replace(tok, lineage_prior_logits=lin_map.get(str(lin), glob_logits).copy())
             for tok, lin in zip(msk["tokens"], msk["lineages"])
         ]
+        # W-V2-R2-2: Strictly filter MSK-MET training rows to train_mask (zero held-out fold leakage)
+        tr_idx = np.flatnonzero(train_mask)
         res = run_stage_6b_tropism_forked(
             cfg,
-            msk_samples=toks_with_prior,
-            msk_targets=msk["targets"],
+            msk_samples=[toks_with_prior[int(i)] for i in tr_idx],
+            msk_targets=msk["targets"][tr_idx],
             ssl_paired_samples=paired_tokens,
             arch_config=arch,
+        )
+    elif args.stage == "6B-comp-classical":
+        pool = assemble_core_pool(cache_dir, fold=args.fold, include_ssl_only_cptac2=False)
+        sup_idx = np.flatnonzero(pool["supervised_mask"])
+        msk_shard = load_stage_cache_shard(cache_dir, "msk_met_marginal") if (cache_dir / "tokens" / "msk_met_marginal.pt").exists() else None
+        res = run_stage_6b_comp_classical(
+            cfg,
+            core_tokens=[pool["tokens"][i] for i in sup_idx],
+            core_times=pool["times"][sup_idx],
+            core_events=pool["events"][sup_idx],
+            core_train_mask=pool["is_train_mask"][sup_idx],
+            msk_tokens=msk_shard["tokens"] if msk_shard is not None else None,
+            msk_targets=msk_shard["targets"] if msk_shard is not None else None,
+            msk_lineages=msk_shard["lineages"] if msk_shard is not None else None,
+            msk_train_mask=(np.asarray(msk_shard["folds"], dtype=np.int64) != int(args.fold)) if msk_shard is not None else None,
         )
     elif args.stage == "6B-comp-neural":
         pool = assemble_core_pool(cache_dir, fold=args.fold, include_ssl_only_cptac2=False)
@@ -4358,6 +4695,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             cfg,
             tokens=msk["tokens"],
             targets=msk["targets"],
+            lineages=msk["lineages"],
             is_train_mask=train_mask,
         )
     elif args.stage == "6C-loco":
@@ -4392,6 +4730,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             raise ValueError("Stage 6D requires --init-checkpoint (or --core-checkpoints) and --tropism-checkpoint.")
         g2034 = load_stage_cache_shard(cache_dir, "gse2034")
         g25066 = load_stage_cache_shard(cache_dir, "gse25066")
+        g7390_path = cache_dir / "tokens" / "gse7390.pt"
+        g7390_payload = None
+        if g7390_path.exists():
+            g7390 = load_stage_cache_shard(cache_dir, "gse7390")
+            g7390_payload = {"samples": g7390["tokens"], "times": g7390["times"], "events": g7390["events"]}
+        tier2_payload: dict[str, dict[str, Any]] = {}
+        for slug in TIER2_NONBREAST_GEO_SLUGS:
+            t2_path = cache_dir / "tokens" / f"{slug}.pt"
+            if t2_path.exists():
+                sh = load_stage_cache_shard(cache_dir, slug)
+                tier2_payload[str(sh.get("cohort_name", slug.upper()))] = {
+                    "samples": sh["tokens"],
+                    "times": sh["times"],
+                    "events": sh["events"],
+                    "head": sh.get("head", HeadName.HEAD2_RFS_PFI.value),
+                    "endpoint": sh.get("endpoint", "RFS"),
+                    "adj_ctx": sh.get("adj_ctx"),
+                }
         mm = load_stage_cache_shard(cache_dir, "metmap_depmap")
         chronos_df = mm["crispr_chronos"]
         rna_df = mm["rna"]
@@ -4417,7 +4773,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             core_checkpoints=core_ckpts,
             tropism_checkpoint=args.tropism_checkpoint,
             gse2034_data={"samples": g2034["tokens"], "times": g2034["times"], "events": g2034["events"]},
+            gse7390_data=g7390_payload,
             gse25066_data={"samples": g25066["tokens"], "times": g25066["times"], "events": g25066["events"]},
+            tier2_geo_cohorts=tier2_payload or None,
             metmap_data={"samples": mm["tokens"], "metmap_df": mm["metmap_long_df"], "annotation_df": mm["annotation_df"]},
             depmap_data={
                 "chronos_df": chronos_df[common_genes],
@@ -4433,6 +4791,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 "gene_4d_features": gene_4d,
             },
             arch_config=arch,
+            n_depmap_nulls=1000,
         )
     else:
         raise ValueError(f"Unsupported CLI --stage: {args.stage!r}")
@@ -4467,6 +4826,8 @@ __all__ = [
     "restore_rng_state",
     "run_full_biobridge_sanity_check",
     "run_stage_6a_ssl",
+    "TIER2_NONBREAST_GEO_SLUGS",
+    "run_stage_6b_comp_classical",
     "run_stage_6b_comp_neural",
     "run_stage_6b_comp_tabpfn",
     "run_stage_6b_core",
