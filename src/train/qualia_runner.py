@@ -1262,33 +1262,37 @@ def _align_cross_modal_targets(
     dst_tensor: torch.Tensor,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Align `dst_batch` ground-truth features onto `src_batch` shared entity slots for paired patients."""
+    device = dst_tensor.device
     bsz, l_src = src_batch.entity_ids.shape
+    l_dst = dst_batch.entity_ids.shape[1]
     feat_dim = dst_tensor.shape[-1]
-    aligned_target = torch.zeros((bsz, l_src, feat_dim), dtype=dst_tensor.dtype, device=dst_tensor.device)
-    aligned_mask = torch.zeros((bsz, l_src), dtype=torch.bool, device=dst_tensor.device)
 
-    src_eids = src_batch.entity_ids.detach().cpu().numpy()
-    src_attn = src_batch.attn_mask.detach().cpu().numpy()
-    dst_eids = dst_batch.entity_ids.detach().cpu().numpy()
-    dst_valid = (dst_batch.attn_mask & dst_batch.modality_mask[..., int(modality)]).detach().cpu().numpy()
-    p_np = paired_mask.detach().cpu().numpy()
+    if bsz == 0 or l_src == 0 or l_dst == 0:
+        return (
+            torch.zeros((bsz, l_src, feat_dim), dtype=dst_tensor.dtype, device=device),
+            torch.zeros((bsz, l_src), dtype=torch.bool, device=device),
+        )
 
-    for b in range(bsz):
-        if not bool(p_np[b]):
-            continue
-        dst_map: dict[int, int] = {}
-        for j in range(dst_eids.shape[1]):
-            if dst_valid[b, j]:
-                dst_map[int(dst_eids[b, j])] = j
-        if not dst_map:
-            continue
-        for i in range(l_src):
-            if not src_attn[b, i]:
-                continue
-            j = dst_map.get(int(src_eids[b, i]))
-            if j is not None:
-                aligned_target[b, i] = dst_tensor[b, j]
-                aligned_mask[b, i] = True
+    src_eids = src_batch.entity_ids.to(device=device)
+    src_attn = src_batch.attn_mask.to(device=device, dtype=torch.bool)
+    dst_eids = dst_batch.entity_ids.to(device=device)
+    dst_valid = (
+        dst_batch.attn_mask.to(device=device, dtype=torch.bool)
+        & dst_batch.modality_mask[..., int(modality)].to(device=device, dtype=torch.bool)
+    )
+    paired_b = paired_mask.to(device=device, dtype=torch.bool)
+
+    valid_matches = (src_eids.unsqueeze(2) == dst_eids.unsqueeze(1)) & dst_valid.unsqueeze(1)
+    aligned_mask = paired_b.unsqueeze(1) & src_attn & valid_matches.any(dim=2)
+
+    # Match reference dict-overwrite semantics: select the last valid `j` per `(b, i)`.
+    j_pos = torch.arange(1, l_dst + 1, dtype=torch.int32, device=device).view(1, 1, l_dst)
+    last_j = (valid_matches.to(torch.int32) * j_pos).argmax(dim=2)
+
+    gather_idx = last_j.unsqueeze(-1).expand(-1, -1, feat_dim)
+    gathered = torch.gather(dst_tensor, dim=1, index=gather_idx)
+    zeros = torch.zeros((bsz, l_src, feat_dim), dtype=dst_tensor.dtype, device=device)
+    aligned_target = torch.where(aligned_mask.unsqueeze(-1), gathered, zeros)
     return aligned_target, aligned_mask
 
 
@@ -2797,6 +2801,9 @@ def run_stage_6c_loco(
         sample_lineages=train_ssl_lineages,
         token_cache=token_cache,
     )
+    if ssl_res.get("status") == "interrupted_resumable":
+        return ssl_res
+    ssl_model_path = ssl_res.get("model_path") or str(loco_sub_dir / f"{ssl_cfg.shard_id}_core_ssl.pt")
 
     # 2) Frozen-trunk Head 3 on C-1 lineages with CANCER_TYPE masked & lineage_prior_logits = 0
     msk_targets_arr = np.asarray(msk_targets, dtype=np.float32)
@@ -2812,7 +2819,7 @@ def run_stage_6c_loco(
         max_wall_minutes=config.max_wall_minutes,
         checkpoint_dir=config.checkpoint_dir,
         output_dir=str(loco_sub_dir),
-        init_checkpoint=ssl_res["model_path"],
+        init_checkpoint=ssl_model_path,
         strict_loco_lineage=held_out,
         device=config.device,
         use_amp_bf16=config.use_amp_bf16,
@@ -2827,10 +2834,13 @@ def run_stage_6c_loco(
         force_drop_cancer_type=True,
         token_cache=token_cache,
     )
+    if h3_res.get("status") == "interrupted_resumable":
+        return h3_res
+    h3_model_path = h3_res.get("model_path") or str(loco_sub_dir / f"{h3_cfg.shard_id}_tropism_frozen.pt")
 
     # 3) Zero-shot evaluation on held-out lineage (CANCER_TYPE masked, lineage_prior_logits == 0)
     device = resolve_device(config.device)
-    blob = torch.load(Path(h3_res["model_path"]), map_location=device, weights_only=False)
+    blob = torch.load(Path(h3_model_path), map_location=device, weights_only=False)
     arch = arch_config or BioBridgeArchConfig(**blob["arch_config"])
     core_dummy = arch.build_core_model(include_ssl_heads=False).to(device)
     loco_model = CaMP1TropismFrozenModel(

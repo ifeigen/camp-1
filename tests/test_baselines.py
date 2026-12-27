@@ -416,6 +416,131 @@ def test_tabpfn_optional_import_guard_and_mocked_v2_pinning() -> None:
     assert np.all(np.isfinite(probs_tab)) and np.all((probs_tab >= 0.0) & (probs_tab <= 1.0))
 
 
+def test_tabpfn_native_2_2_1_support_and_strict_v2_5_rejection(monkeypatch: pytest.MonkeyPatch) -> None:
+    import src.baselines.comparators as comp_mod
+
+    Xs, ts, es = _make_competing_risk_data(n=80, d=6, seed=18)
+    Xo, yo, lineages = _make_organotropism_data(n=100, d=6, n_organs=3, seed=19)
+
+    reg_calls: list[dict[str, Any]] = []
+    clf_calls: list[dict[str, Any]] = []
+
+    class NativeTabPFN221Regressor:
+        """Mimics native tabpfn==2.2.1 signature (no `model_version` kwarg, no `**kwargs`)."""
+
+        def __init__(self, device: str = "auto", random_state: int = 0) -> None:
+            reg_calls.append({"device": device, "random_state": random_state})
+            self._inner = Ridge(alpha=1.0)
+
+        def fit(self, X: np.ndarray, y: np.ndarray) -> "NativeTabPFN221Regressor":
+            self._inner.fit(X, y)
+            return self
+
+        def predict(self, X: np.ndarray) -> np.ndarray:
+            return self._inner.predict(X)
+
+    class NativeTabPFN221Classifier:
+        """Mimics native tabpfn==2.2.1 signature (no `model_version` kwarg, no `**kwargs`)."""
+
+        def __init__(self, device: str = "auto", random_state: int = 0) -> None:
+            clf_calls.append({"device": device, "random_state": random_state})
+            self._inner = LogisticRegression(max_iter=200)
+
+        def fit(self, X: np.ndarray, y: np.ndarray) -> "NativeTabPFN221Classifier":
+            self._inner.fit(X, y)
+            return self
+
+        def predict_proba(self, X: np.ndarray) -> np.ndarray:
+            return self._inner.predict_proba(X)
+
+    class VersionedTabPFNRegressor:
+        def __init__(self, model_version: Any = None, device: str = "auto", random_state: int = 0) -> None:
+            self.model_version = model_version
+            self._inner = Ridge(alpha=1.0)
+
+        def fit(self, X: np.ndarray, y: np.ndarray) -> "VersionedTabPFNRegressor":
+            self._inner.fit(X, y)
+            return self
+
+        def predict(self, X: np.ndarray) -> np.ndarray:
+            return self._inner.predict(X)
+
+    class VarKwargsTabPFNRegressor:
+        def __init__(self, **kwargs: Any) -> None:
+            self._inner = Ridge(alpha=1.0)
+
+    # 1) Native tabpfn==2.2.1 without ModelVersion enum works cleanly for survival & organotropism
+    monkeypatch.setattr(comp_mod, "_TABPFN_VERSION", "2.2.1")
+    monkeypatch.setattr(comp_mod, "ModelVersion", None)
+
+    tab_surv = TabPFNv2Comparator(
+        task="survival",
+        eval_times=[1.0, 5.0],
+        max_rows=50,
+        n_bags=2,
+        regressor_cls=NativeTabPFN221Regressor,
+        model_version_enum=None,
+    ).fit(Xs[:60], ts[:60], es[:60])
+    assert len(reg_calls) > 0
+    assert all("model_version" not in c for c in reg_calls)
+    cif = tab_surv.predict_cif(Xs[60:], eval_times=[1.0, 5.0])
+    _assert_valid_cif(cif, n=20, k=2, n_times=2)
+
+    tab_org = TabPFNv2Comparator(
+        task="organotropism",
+        max_rows=50,
+        n_bags=2,
+        classifier_cls=NativeTabPFN221Classifier,
+        model_version_enum=None,
+    ).fit(Xo[:80], yo[:80], lineages=lineages[:80])
+    assert len(clf_calls) > 0
+    assert all("model_version" not in c for c in clf_calls)
+    probs = tab_org.predict_proba(Xo[80:], lineages=lineages[80:])
+    assert probs.shape == (20, 3)
+    assert np.all(np.isfinite(probs)) and np.all((probs >= 0.0) & (probs <= 1.0))
+
+    # 2) Even on 2.2.1, reject classes accepting `model_version` (explicit or **kwargs) when ModelVersion is None
+    with pytest.raises(RuntimeError, match="model_version"):
+        TabPFNv2Comparator(
+            task="survival",
+            eval_times=[5.0],
+            regressor_cls=VersionedTabPFNRegressor,
+            model_version_enum=None,
+        ).fit(Xs[:40], ts[:40], es[:40])
+
+    with pytest.raises(RuntimeError, match="model_version"):
+        TabPFNv2Comparator(
+            task="survival",
+            eval_times=[5.0],
+            regressor_cls=VarKwargsTabPFNRegressor,
+            model_version_enum=None,
+        ).fit(Xs[:40], ts[:40], es[:40])
+
+    # 3) Strictly reject tabpfn >= 2.5.0 (and < 2.0.0) when ModelVersion is None
+    for bad_ver in ("2.5.0", "2.5.0rc1", "3.0.0", "1.9.9"):
+        monkeypatch.setattr(comp_mod, "_TABPFN_VERSION", bad_ver)
+        with pytest.raises(RuntimeError, match="2.5.0"):
+            TabPFNv2Comparator(
+                task="survival",
+                eval_times=[5.0],
+                regressor_cls=NativeTabPFN221Regressor,
+                model_version_enum=None,
+            ).fit(Xs[:40], ts[:40], es[:40])
+
+    # 4) tabpfn >= 2.5.0 WITH explicit ModelVersion.V2 continues to work and pins V2
+    class MockV2Enum(Enum):
+        V2 = "v2"
+
+    monkeypatch.setattr(comp_mod, "_TABPFN_VERSION", "2.5.0")
+    tab_v25 = TabPFNv2Comparator(
+        task="survival",
+        eval_times=[5.0],
+        regressor_cls=VersionedTabPFNRegressor,
+        model_version_enum=MockV2Enum,
+    ).fit(Xs[:40], ts[:40], es[:40])
+    assert tab_v25.reg_bags_[0][0][0].model_version is MockV2Enum.V2
+
+
 # ---------------------------------------------------------------------------
 # 7. BulkRNABertComparator (NON_TCGA_GUARD & Non-TCGA Probes)
 # ---------------------------------------------------------------------------

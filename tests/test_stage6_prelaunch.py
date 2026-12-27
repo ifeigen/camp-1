@@ -20,8 +20,10 @@ from src.contracts import (
     CLINICAL_ENTITY_NAMES,
     CLINICAL_ENTITY_OFFSET,
     HeadName,
+    Modality,
     ModelTrack,
     ShardConfig,
+    TokenBatch,
 )
 from src.data.stage_cache_builder import (
     build_metabric_shard,
@@ -31,6 +33,7 @@ from src.features.single_sample_tokens import EntityVocabulary, SingleSampleToke
 from src.train.qualia_runner import (
     TIER2_NONBREAST_GEO_SLUGS,
     BioBridgeArchConfig,
+    _align_cross_modal_targets,
     build_synthetic_smoke_suite,
     main as runner_main,
     run_stage_6a_ssl,
@@ -38,6 +41,7 @@ from src.train.qualia_runner import (
     run_stage_6b_comp_neural,
     run_stage_6b_core,
     run_stage_6b_tropism_frozen,
+    run_stage_6c_loco,
     run_stage_6d_external_eval,
 )
 
@@ -452,3 +456,310 @@ def test_comp_classical_and_neural_runners_live(tmp_path: Path):
     ):
         assert col in df_nn.columns
         assert np.isfinite(df_nn[col].to_numpy()).all()
+
+
+# ---------------------------------------------------------------------------
+# 5. Stage 6 Hotfix: Bit-exact parity for vectorized `_align_cross_modal_targets`
+# ---------------------------------------------------------------------------
+def _reference_align_cross_modal_targets(
+    src_batch: TokenBatch,
+    dst_batch: TokenBatch,
+    *,
+    paired_mask: torch.Tensor,
+    modality: Modality,
+    dst_tensor: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    bsz, l_src = src_batch.entity_ids.shape
+    feat_dim = dst_tensor.shape[-1]
+    aligned_target = torch.zeros((bsz, l_src, feat_dim), dtype=dst_tensor.dtype, device=dst_tensor.device)
+    aligned_mask = torch.zeros((bsz, l_src), dtype=torch.bool, device=dst_tensor.device)
+
+    src_eids = src_batch.entity_ids.detach().cpu().numpy()
+    src_attn = src_batch.attn_mask.detach().cpu().numpy()
+    dst_eids = dst_batch.entity_ids.detach().cpu().numpy()
+    dst_valid = (dst_batch.attn_mask & dst_batch.modality_mask[..., int(modality)]).detach().cpu().numpy()
+    p_np = paired_mask.detach().cpu().numpy()
+
+    for b in range(bsz):
+        if not bool(p_np[b]):
+            continue
+        dst_map: dict[int, int] = {}
+        for j in range(dst_eids.shape[1]):
+            if dst_valid[b, j]:
+                dst_map[int(dst_eids[b, j])] = j
+        if not dst_map:
+            continue
+        for i in range(l_src):
+            if not src_attn[b, i]:
+                continue
+            j = dst_map.get(int(src_eids[b, i]))
+            if j is not None:
+                aligned_target[b, i] = dst_tensor[b, j]
+                aligned_mask[b, i] = True
+    return aligned_target, aligned_mask
+
+
+def _make_minimal_token_batch(
+    entity_ids: torch.Tensor,
+    attn_mask: torch.Tensor,
+    modality_mask: torch.Tensor,
+) -> TokenBatch:
+    bsz, seq_len = entity_ids.shape
+    return TokenBatch(
+        entity_ids=entity_ids,
+        attn_mask=attn_mask,
+        modality_mask=modality_mask,
+        observed_modality_flags=modality_mask.any(dim=1),
+        rna_pathway_subfactors=torch.zeros((bsz, seq_len, 8), dtype=torch.float32),
+        rna_scalar=torch.zeros((bsz, seq_len, 1), dtype=torch.float32),
+        prot_pathway_subfactors=torch.zeros((bsz, seq_len, 8), dtype=torch.float32),
+        prot_scalar=torch.zeros((bsz, seq_len, 1), dtype=torch.float32),
+        phospho_scalar=torch.zeros((bsz, seq_len, 2), dtype=torch.float32),
+        dna_features=torch.zeros((bsz, seq_len, 6), dtype=torch.float32),
+        global_scalar=torch.zeros((bsz, seq_len, 1), dtype=torch.float32),
+        clinical_scalar=torch.zeros((bsz, seq_len, 1), dtype=torch.float32),
+        clinical_cat_ids=torch.zeros((bsz, seq_len), dtype=torch.long),
+        lineage_ids=torch.zeros((bsz,), dtype=torch.long),
+        lineage_prior_logits=None,
+        sample_ids=tuple(f"S{b}" for b in range(bsz)),
+        cohort_names=tuple("MOCK" for _ in range(bsz)),
+    )
+
+
+def test_vectorized_align_cross_modal_targets_bit_exact_parity():
+    # Adversarial batch covering:
+    # - Row 0: paired, duplicates in dst (valid+valid -> last j; valid+invalid -> earlier valid j),
+    #          missing modality on some slots, padded src/dst slots, NaN at unmatched dst[:, 0]
+    # - Row 1: UNPAIRED (paired_mask=False) with matching entity IDs -> must remain all-zero/False
+    # - Row 2: paired, dst has ZERO valid slots for target modality -> must remain all-zero/False
+    # - Row 3: paired, asymmetric duplicates and negative/zero values
+    src_eids = torch.tensor(
+        [
+            [10, 20, 30, 40, 50, 0, 10],
+            [10, 20, 30, 40, 50, 60, 0],
+            [10, 20, 30, 0, 0, 0, 0],
+            [5, 15, 25, 35, 45, 55, 65],
+        ],
+        dtype=torch.long,
+    )
+    src_attn = torch.tensor(
+        [
+            [True, True, True, True, True, False, False],  # trailing padded slots (eid=10 padded!)
+            [True, True, True, True, True, True, False],
+            [True, True, True, False, False, False, False],
+            [True, True, True, True, True, True, True],
+        ],
+        dtype=torch.bool,
+    )
+    n_mods = len(Modality)
+    src_mm = torch.zeros((4, 7, n_mods), dtype=torch.bool)
+    src_mm[..., int(Modality.RNA)] = src_attn
+
+    dst_eids = torch.tensor(
+        [
+            [99, 10, 20, 10, 20, 30, 40, 50, 0],  # 10 valid at j=1,3 -> pick j=3; 20 valid j=2, invalid j=4 -> pick j=2
+            [10, 20, 30, 40, 50, 60, 0, 0, 0],
+            [10, 20, 30, 0, 0, 0, 0, 0, 0],
+            [5, 5, 15, 25, 35, 35, 35, 55, 0],
+        ],
+        dtype=torch.long,
+    )
+    dst_attn = torch.tensor(
+        [
+            [True, True, True, True, True, True, False, True, False],  # j=6 (eid=40) padded out
+            [True, True, True, True, True, True, False, False, False],
+            [True, True, True, False, False, False, False, False, False],
+            [True, True, True, True, True, True, True, True, False],
+        ],
+        dtype=torch.bool,
+    )
+    dst_mm = torch.zeros((4, 9, n_mods), dtype=torch.bool)
+    # Row 0 DNA valid at j=1,2,3,5 (j=4 has DNA=False, j=7 has DNA=False)
+    dst_mm[0, [1, 2, 3, 5], int(Modality.DNA)] = True
+    # Row 1 DNA valid everywhere attended (unpaired row -> must still be zeroed)
+    dst_mm[1, :6, int(Modality.DNA)] = True
+    # Row 2 DNA valid NOWHERE (only RNA present)
+    dst_mm[2, :3, int(Modality.RNA)] = True
+    # Row 3 DNA valid at j=0,1,2,4,5 (j=6 is False -> eid=35 picks j=5), j=7 True
+    dst_mm[3, [0, 1, 2, 4, 5, 7], int(Modality.DNA)] = True
+
+    src_batch = _make_minimal_token_batch(src_eids, src_attn, src_mm)
+    dst_batch = _make_minimal_token_batch(dst_eids, dst_attn, dst_mm)
+    paired_mask = torch.tensor([True, False, True, True], dtype=torch.bool)
+
+    for mod, feat_dim in [(Modality.DNA, 6), (Modality.RNA, 1)]:
+        gen = torch.Generator().manual_seed(1234 + feat_dim)
+        dst_tensor = torch.randn((4, 9, feat_dim), generator=gen, dtype=torch.float32)
+        # Inject NaN into unmatched slot j=0 on row 0 to ensure torch.where never leaks NaN
+        dst_tensor[0, 0, :] = float("nan")
+
+        ref_tgt, ref_mask = _reference_align_cross_modal_targets(
+            src_batch, dst_batch, paired_mask=paired_mask, modality=mod, dst_tensor=dst_tensor
+        )
+        got_tgt, got_mask = _align_cross_modal_targets(
+            src_batch, dst_batch, paired_mask=paired_mask, modality=mod, dst_tensor=dst_tensor
+        )
+        assert torch.equal(got_mask, ref_mask)
+        assert torch.equal(got_tgt, ref_tgt)
+        assert torch.isfinite(got_tgt).all()
+
+    # Verify duplicate last-valid-j selection explicitly for Row 0 (DNA)
+    dst_dna = torch.arange(4 * 9 * 6, dtype=torch.float32).reshape(4, 9, 6)
+    got_tgt, got_mask = _align_cross_modal_targets(
+        src_batch, dst_batch, paired_mask=paired_mask, modality=Modality.DNA, dst_tensor=dst_dna
+    )
+    assert got_mask[0].tolist() == [True, True, True, False, False, False, False]
+    assert torch.equal(got_tgt[0, 0], dst_dna[0, 3])  # eid=10 -> last valid j=3
+    assert torch.equal(got_tgt[0, 1], dst_dna[0, 2])  # eid=20 -> last valid j=2 (j=4 had DNA=False)
+    assert torch.equal(got_tgt[0, 2], dst_dna[0, 5])  # eid=30 -> j=5
+    assert not got_mask[1].any()  # unpaired row
+    assert not got_mask[2].any()  # missing modality row
+
+    # Randomized bulk stress parity check (B=16, L_src=64, L_dst=72)
+    rng = torch.Generator().manual_seed(999)
+    bsz, l_src, l_dst = 16, 64, 72
+    r_src_eids = torch.randint(0, 40, (bsz, l_src), generator=rng)
+    r_dst_eids = torch.randint(0, 40, (bsz, l_dst), generator=rng)
+    r_src_attn = torch.rand((bsz, l_src), generator=rng) > 0.2
+    r_dst_attn = torch.rand((bsz, l_dst), generator=rng) > 0.2
+    r_src_mm = torch.rand((bsz, l_src, n_mods), generator=rng) > 0.4
+    r_dst_mm = torch.rand((bsz, l_dst, n_mods), generator=rng) > 0.4
+    r_paired = torch.rand((bsz,), generator=rng) > 0.3
+    r_dst_tensor = torch.randn((bsz, l_dst, 6), generator=rng)
+    r_src_b = _make_minimal_token_batch(r_src_eids, r_src_attn, r_src_mm)
+    r_dst_b = _make_minimal_token_batch(r_dst_eids, r_dst_attn, r_dst_mm)
+
+    ref_t, ref_m = _reference_align_cross_modal_targets(
+        r_src_b, r_dst_b, paired_mask=r_paired, modality=Modality.DNA, dst_tensor=r_dst_tensor
+    )
+    got_t, got_m = _align_cross_modal_targets(
+        r_src_b, r_dst_b, paired_mask=r_paired, modality=Modality.DNA, dst_tensor=r_dst_tensor
+    )
+    assert torch.equal(got_m, ref_m)
+    assert torch.equal(got_t, ref_t)
+
+    # Empty dimension edge cases (l_dst=0, l_src=0, bsz=0)
+    for eb, els, eld in [(0, 4, 5), (2, 0, 5), (2, 4, 0)]:
+        es_b = _make_minimal_token_batch(
+            torch.zeros((eb, els), dtype=torch.long),
+            torch.zeros((eb, els), dtype=torch.bool),
+            torch.zeros((eb, els, n_mods), dtype=torch.bool),
+        )
+        ed_b = _make_minimal_token_batch(
+            torch.zeros((eb, eld), dtype=torch.long),
+            torch.zeros((eb, eld), dtype=torch.bool),
+            torch.zeros((eb, eld, n_mods), dtype=torch.bool),
+        )
+        ep = torch.ones((eb,), dtype=torch.bool)
+        et = torch.zeros((eb, eld, 6), dtype=torch.float32)
+        gt, gm = _align_cross_modal_targets(es_b, ed_b, paired_mask=ep, modality=Modality.DNA, dst_tensor=et)
+        assert gt.shape == (eb, els, 6)
+        assert gm.shape == (eb, els)
+
+
+# ---------------------------------------------------------------------------
+# 6. Stage 6 Hotfix: `run_stage_6c_loco` propagates `interrupted_resumable` cleanly
+# ---------------------------------------------------------------------------
+def test_run_stage_6c_loco_propagates_interrupted_resumable_without_keyerror(tmp_path: Path):
+    vocab = EntityVocabulary.from_files()
+    tokenizer = SingleSampleTokenizer(vocab=vocab)
+    suite = build_synthetic_smoke_suite(vocab, seed=41)
+    arch = BioBridgeArchConfig.compact_smoke()
+
+    held_out = "Breast Cancer"
+    loco_cfg = ShardConfig(
+        shard_id="loco-interrupt-test",
+        stage="6C-loco",
+        track=ModelTrack.CAMP1_TROPISM_FROZEN,
+        seed=41,
+        epochs=2,
+        batch_size=8,
+        checkpoint_dir=str(tmp_path / "ckpt"),
+        output_dir=str(tmp_path / "out"),
+        strict_loco_lineage=held_out,
+        device="cpu",
+        use_amp_bf16=False,
+        synthetic_smoke=True,
+    )
+
+    # Case 1: SSL stage interrupted -> returns immediately without calling Head 3 or KeyError
+    ssl_interrupt = {
+        "status": "interrupted_resumable",
+        "reason": "SIGTERM",
+        "shard_id": "loco-interrupt-test_ssl",
+        "last_completed_epoch": 0,
+    }
+    with (
+        patch("src.train.qualia_runner.run_stage_6a_ssl", return_value=ssl_interrupt) as mock_ssl,
+        patch("src.train.qualia_runner.run_stage_6b_tropism_frozen") as mock_h3,
+    ):
+        res1 = run_stage_6c_loco(
+            loco_cfg,
+            ssl_samples=suite["core_samples"],
+            ssl_lineages=suite["core_lineages"],
+            msk_samples=suite["msk_samples"],
+            msk_targets=suite["msk_targets"],
+            msk_lineages=suite["msk_lineages"],
+            tokenizer=tokenizer,
+            arch_config=arch,
+        )
+    assert res1 == ssl_interrupt
+    assert mock_ssl.call_count == 1
+    assert mock_h3.call_count == 0
+
+    # Case 2: SSL completed, Head 3 interrupted -> returns Head 3 interrupt dict cleanly
+    h3_interrupt = {
+        "status": "interrupted_resumable",
+        "reason": "wall_clock",
+        "shard_id": "loco-interrupt-test_head3",
+        "last_completed_epoch": 0,
+    }
+    with (
+        patch(
+            "src.train.qualia_runner.run_stage_6a_ssl",
+            return_value={"status": "completed", "model_path": str(tmp_path / "ssl_fake.pt")},
+        ),
+        patch("src.train.qualia_runner.run_stage_6b_tropism_frozen", return_value=h3_interrupt) as mock_h3_2,
+    ):
+        res2 = run_stage_6c_loco(
+            loco_cfg,
+            ssl_samples=suite["core_samples"],
+            ssl_lineages=suite["core_lineages"],
+            msk_samples=suite["msk_samples"],
+            msk_targets=suite["msk_targets"],
+            msk_lineages=suite["msk_lineages"],
+            tokenizer=tokenizer,
+            arch_config=arch,
+        )
+    assert res2 == h3_interrupt
+    assert mock_h3_2.call_count == 1
+
+    # Case 3: Resume after SSL already completed (`skipped_completed` without `model_path` key)
+    captured_h3_cfg: dict[str, object] = {}
+
+    def _capture_h3(cfg, **_kwargs):
+        captured_h3_cfg["init_checkpoint"] = cfg.init_checkpoint
+        return h3_interrupt
+
+    with (
+        patch(
+            "src.train.qualia_runner.run_stage_6a_ssl",
+            return_value={"status": "skipped_completed", "shard_id": "loco-interrupt-test_ssl", "done": {}},
+        ),
+        patch("src.train.qualia_runner.run_stage_6b_tropism_frozen", side_effect=_capture_h3),
+    ):
+        res3 = run_stage_6c_loco(
+            loco_cfg,
+            ssl_samples=suite["core_samples"],
+            ssl_lineages=suite["core_lineages"],
+            msk_samples=suite["msk_samples"],
+            msk_targets=suite["msk_targets"],
+            msk_lineages=suite["msk_lineages"],
+            tokenizer=tokenizer,
+            arch_config=arch,
+        )
+    assert res3 == h3_interrupt
+    expected_ssl_pt = str(
+        tmp_path / "out" / "loco-interrupt-test_artifacts" / "loco-interrupt-test_ssl_core_ssl.pt"
+    )
+    assert captured_h3_cfg["init_checkpoint"] == expected_ssl_pt

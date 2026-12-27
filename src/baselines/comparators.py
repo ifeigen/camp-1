@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import re
 import warnings
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -68,18 +69,56 @@ from src.contracts import (
 # Optional benchmark dependencies (Gate V1 W-V1-8 — requirements-bench.txt)
 # ---------------------------------------------------------------------------
 try:
+    import tabpfn as _tabpfn_pkg  # type: ignore[import-not-found]
     from tabpfn import TabPFNClassifier, TabPFNRegressor  # type: ignore[import-not-found]
+
+    _TABPFN_VERSION: Optional[str] = getattr(_tabpfn_pkg, "__version__", None)
+    if not _TABPFN_VERSION:
+        try:
+            from importlib.metadata import version as _pkg_version
+
+            _TABPFN_VERSION = _pkg_version("tabpfn")
+        except Exception:
+            _TABPFN_VERSION = None
 
     try:
         from tabpfn.constants import ModelVersion  # type: ignore[import-not-found]
     except ImportError:
-        from tabpfn import ModelVersion  # type: ignore[import-not-found]
+        ModelVersion = getattr(_tabpfn_pkg, "ModelVersion", None)
     _TABPFN_AVAILABLE: bool = True
 except ImportError:
+    _tabpfn_pkg = None  # type: ignore[assignment]
+    _TABPFN_VERSION = None
     TabPFNClassifier = None  # type: ignore[assignment]
     TabPFNRegressor = None  # type: ignore[assignment]
     ModelVersion = None  # type: ignore[assignment]
     _TABPFN_AVAILABLE = False
+
+
+def _is_native_tabpfn_v2_version(version_str: Optional[str]) -> bool:
+    """Return True iff `version_str` is strictly in [2.0.0, 2.5.0) (native TabPFN v2)."""
+    if not version_str or not isinstance(version_str, str):
+        return False
+    m = re.match(r"^\s*(\d+)\.(\d+)(?:\.(\d+))?", version_str)
+    if m is None:
+        return False
+    major, minor = int(m.group(1)), int(m.group(2))
+    if (major, minor) == (2, 0) and re.search(
+        r"(a|b|rc|dev)\d*$", version_str.strip(), re.IGNORECASE
+    ):
+        return False
+    return (2, 0) <= (major, minor) < (2, 5)
+
+
+def _cls_accepts_model_version_kwarg(cls: Any) -> bool:
+    """Return True if `cls` accepts a `model_version` keyword argument (fail-closed)."""
+    try:
+        sig = inspect.signature(cls)
+    except (TypeError, ValueError):
+        return True
+    if "model_version" in sig.parameters:
+        return True
+    return any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
 
 try:
     import transformers  # type: ignore[import-not-found]
@@ -1837,21 +1876,47 @@ class TabPFNv2Comparator:
         self.global_prevalences_: np.ndarray = np.zeros(0, dtype=np.float64)
         self.was_1d_: bool = False
 
-    def _require_tabpfn(self) -> Any:
+    def _require_tabpfn(self) -> Optional[Any]:
         target_cls = self._regressor_cls if self.task == "survival" else self._classifier_cls
-        if target_cls is None or self._model_version_enum is None:
+        if target_cls is None:
             raise ImportError(TABPFN_INSTALL_ERROR_MSG)
-        if not hasattr(self._model_version_enum, "V2"):
+        if self._model_version_enum is not None:
+            if not hasattr(self._model_version_enum, "V2"):
+                raise RuntimeError(
+                    "ModelVersion enum lacks `.V2`; CaMP-1 strictly requires TabPFN ModelVersion.V2."
+                )
+            return self._model_version_enum.V2
+
+        # Native tabpfn >= 2.0.0, < 2.5.0 (e.g., 2.2.1) predates ModelVersion enum and
+        # does not accept a `model_version` kwarg; strictly reject >= 2.5.0 or ambiguous classes.
+        if _TABPFN_VERSION is None:
+            raise ImportError(TABPFN_INSTALL_ERROR_MSG)
+        if not _is_native_tabpfn_v2_version(_TABPFN_VERSION):
             raise RuntimeError(
-                "ModelVersion enum lacks `.V2`; CaMP-1 strictly requires TabPFN ModelVersion.V2."
+                f"tabpfn=={_TABPFN_VERSION} is outside native v2 range [2.0.0, 2.5.0) and lacks "
+                "ModelVersion.V2; CaMP-1 strictly rejects tabpfn >= 2.5.0 without ModelVersion.V2."
             )
-        return self._model_version_enum.V2
+        if _cls_accepts_model_version_kwarg(target_cls):
+            raise RuntimeError(
+                f"{target_cls.__name__} accepts `model_version` kwarg but ModelVersion.V2 is "
+                "unavailable; CaMP-1 strictly requires ModelVersion.V2 when supported."
+            )
+        if "model_version" in self.tabpfn_kwargs:
+            raise RuntimeError(
+                "Cannot pass custom `model_version` kwarg without verified ModelVersion.V2."
+            )
+        return None
 
     def _instantiate_tabpfn(self, is_classifier: bool, seed: int) -> Any:
         v2 = self._require_tabpfn()
         cls = self._classifier_cls if is_classifier else self._regressor_cls
         kwargs = dict(self.tabpfn_kwargs)
-        kwargs["model_version"] = v2
+        if v2 is not None:
+            kwargs["model_version"] = v2
+        elif _cls_accepts_model_version_kwarg(cls):
+            raise RuntimeError(
+                f"{cls.__name__} accepts `model_version` kwarg but ModelVersion.V2 is unavailable."
+            )
         kwargs.setdefault("device", self.device)
         kwargs.setdefault("random_state", int(seed))
         return cls(**kwargs)
