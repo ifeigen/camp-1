@@ -7,6 +7,7 @@ sealed real Stage 4 artifacts and synthetic invariant checks.
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 
@@ -637,3 +638,146 @@ def test_moddrop_cancer_type_drop_and_banned_covariate_rejection(
         )
         with pytest.raises(ValueError, match="Banned encoder covariate"):
             tokenizer.tokenize_sample(bad_sample)
+
+
+# ===========================================================================
+# Gate V2 Round 2 Regression Tests: HB-V2-2, HB-V2-3, HB-V2-4
+# ===========================================================================
+def test_hb_v2_2_cptac3_tumor_only_rna_cna_maf_and_604_quarantine() -> None:
+    """HB-V2-2 & HB-V2-4: All 7 CPTAC-3 cohorts return non-empty tumor-only RNA, CNV, and MAF."""
+    c3 = load_cptac_cohort(
+        "cptac3",
+        load_omics=True,
+        omics_modalities=("rna", "cna", "mutations"),
+        max_features=30,
+    )
+    assert len(c3.omics) == 7
+    for cancer, om in c3.omics.items():
+        rna = om["rna"]
+        cna = om["cna"]
+        mut = om["mutations"]
+        assert 90 <= rna.shape[1] <= 120, f"{cancer} RNA cols={rna.shape[1]}"
+        assert 90 <= cna.shape[1] <= 120, f"{cancer} CNV cols={cna.shape[1]}"
+        assert len(mut) > 1000, f"{cancer} MAF rows={len(mut)}"
+        # Zero adjacent normal (_A / _N) contamination and zero quarantined IDs
+        assert all(not str(c).endswith(("_A", "_N")) for c in rna.columns)
+        assert all(not str(c).endswith(("_A", "_N")) for c in cna.columns)
+        assert not any(is_quarantined_cptac_id(str(c)) for c in rna.columns)
+        assert not any(is_quarantined_cptac_id(str(c)) for c in mut["Tumor_Sample_Barcode"])
+
+    # CPTAC-2 BRCA hard-excludes quarantined 604/604_T across ALL omics including MAF & CNV
+    brca = load_cptac_cohort(
+        "BRCA",
+        load_omics=True,
+        omics_modalities=("rna", "proteomics", "phospho", "cna", "mutations"),
+        max_features=30,
+    )
+    for mod_name, obj in brca.omics["BRCA"].items():
+        if mod_name == "mutations":
+            assert not any(is_quarantined_cptac_id(str(x)) for x in obj["Tumor_Sample_Barcode"])
+        else:
+            assert not any(is_quarantined_cptac_id(str(c)) for c in obj.columns)
+
+
+def test_hb_v2_3_geo_gpl_n1_mapping_and_nonbreast_survival(
+    tokenizer: SingleSampleTokenizer,
+) -> None:
+    """HB-V2-3: All 4 GPL tables map real GEO to >700 tokens strictly N=1 + non-breast endpoints parsed."""
+    from src.data.ingest_and_manifest import collapse_probes_to_hgnc_n1, load_gpl_probe_to_hgnc_map
+
+    # 1. Verify all 4 GPL platforms tokenize real GEO patients to >700 canonical entities
+    g2034 = load_gse2034_cohort(load_omics=True, sample_subset=["GSM36777", "GSM36778"])
+    t_2034 = tokenizer.tokenize_sample(
+        SampleInput(sample_id="GSM36777", cohort_name="GSE2034", rna=g2034.omics["rna"]["GSM36777"]),
+        training=False,
+    )
+    assert len(t_2034.entity_ids) > 700
+    assert bool(t_2034.observed_modality_flags[Modality.RNA]) is True
+
+    # Strictly N=1 invariance of probe-to-HGNC median collapse (perturbing col 1 changes col 0 by exact 0.0)
+    pmap96 = load_gpl_probe_to_hgnc_map("GPL96")
+    raw_df = pd.DataFrame(
+        {"S0": [2.0, 6.0, 10.0], "S1": [1.0, 2.0, 3.0]},
+        index=list(pmap96.keys())[:3],
+    )
+    raw_df_pert = raw_df.copy()
+    raw_df_pert["S1"] = [999.0, -500.0, 42.0]
+    c_a = collapse_probes_to_hgnc_n1(raw_df, pmap96)
+    c_b = collapse_probes_to_hgnc_n1(raw_df_pert, pmap96)
+    assert np.array_equal(c_a["S0"].to_numpy(), c_b["S0"].to_numpy())
+
+    # Verify GPL570 (GSE39582), GPL10558 (GSE65858), and GPL25318 (GSE116918) map & tokenize >700 entities
+    for gse in ("GSE39582", "GSE65858", "GSE116918"):
+        meta_cd = load_nonbreast_geo_cohort(gse, load_omics=False)
+        first_gsm = str(meta_cd.clinical.loc[meta_cd.clinical["has_valid_survival"], "gsm"].iloc[0])
+        cd = load_nonbreast_geo_cohort(gse, load_omics=True, sample_subset=[first_gsm])
+        t = tokenizer.tokenize_sample(
+            SampleInput(sample_id=first_gsm, cohort_name=gse, rna=cd.omics["rna"][first_gsm]),
+            training=False,
+        )
+        assert len(t.entity_ids) > 700, f"{gse} tokenized only {len(t.entity_ids)} entities"
+        assert bool(t.observed_modality_flags[Modality.RNA]) is True
+
+    # 2. Verify all 8 active Tier 2 non-breast GEO cohorts parse valid time_years & event_cr
+    for gse in ("GSE39582", "GSE31210", "GSE50081", "GSE116918", "GSE30219", "GSE65858", "GSE14333", "GSE17536"):
+        cd = load_nonbreast_geo_cohort(gse, load_omics=False)
+        assert "time_years" in cd.clinical.columns
+        assert "event_cr" in cd.clinical.columns
+        assert "has_valid_survival" in cd.clinical.columns
+        assert cd.metadata["n_valid_survival"] >= 100
+        assert cd.metadata["n_events"] >= 20
+
+    # Cohort-specific hygiene checks: GSE39582 adj_ctx, GSE31210 n=204 complete resection, GSE14333 DFS_Cens polarity
+    g39 = load_nonbreast_geo_cohort("GSE39582", load_omics=False)
+    assert set(g39.clinical["adj_ctx"].unique()).issubset({"Y", "N", "NA"})
+    assert "Y" in set(g39.clinical["adj_ctx"]) and "N" in set(g39.clinical["adj_ctx"])
+
+    g31 = load_nonbreast_geo_cohort("GSE31210", load_omics=False, primary_m0_only=True)
+    assert len(g31.clinical) == 204  # exact Okayama complete-resection untreated cohort
+
+    g14 = load_nonbreast_geo_cohort("GSE14333", load_omics=False)
+    ev1_med = float(g14.clinical.loc[g14.clinical["event_cr"] == 1.0, "time_years"].median())
+    ev0_med = float(g14.clinical.loc[g14.clinical["event_cr"] == 0.0, "time_years"].median())
+    assert ev1_med < ev0_med, "GSE14333 DFS_Cens polarity check failed (recurrence must have shorter median time)!"
+
+
+def test_hb_v2_4_tcga_metabric_depmap_multiomic_loaders(vocab: EntityVocabulary) -> None:
+    """HB-V2-4: TCGA MC3+CNA, METABRIC RNA+mut+CNA+173-panel, and DepMap mut+CRISPR+essentials."""
+    # 1. TCGA RNA + MC3 mutations + gene-level CNA on 3 primary patients
+    t_meta = load_tcga_cohort(endpoint="PFI", m0_only=True, load_omics=False)
+    pts3 = t_meta.clinical["bcr_patient_barcode"].head(3).tolist()
+    tcga = load_tcga_cohort(
+        endpoint="PFI",
+        m0_only=True,
+        load_omics=True,
+        omics_modalities=("rna", "mutations", "cna"),
+        sample_subset=pts3,
+        max_genes=50,
+        cna_target_genes=list(vocab.driver_genes[:50]),
+    )
+    assert tcga.omics["rna"].shape[1] == 3
+    assert len(tcga.omics["mutations"]) > 0
+    assert tcga.omics["cna"].shape[1] >= 1
+
+    # 2. METABRIC RNA + targeted mutations + discrete CNA + exact 173-gene panel mask
+    m_meta = load_metabric_cohort(load_omics=False)
+    assert len(m_meta.assay_masks["dna_assayed_genes"]) == 173
+    sids3 = m_meta.clinical["sampleId"].head(5).tolist()
+    met = load_metabric_cohort(load_omics=True, sample_subset=sids3, max_genes=100)
+    assert met.omics["rna"].shape[0] > 0 and met.omics["rna"].shape[1] >= 1
+    assert met.omics["cna"].shape[0] > 0 and met.omics["cna"].shape[1] >= 1
+    assert "mutations" in met.omics and len(met.omics["mutations"]) >= 1
+
+    # 3. DepMap OmicsSomaticMutations + CRISPRGeneEffect + CRISPRInferredCommonEssentials
+    mm = load_metmap_depmap_cohort(
+        stratum="pure_primary",
+        load_omics=True,
+        sample_subset=["ACH-000019", "ACH-000232"],
+        max_genes=50,
+    )
+    assert {"rna", "cn_log2", "mutations", "crispr_chronos", "common_essentials", "gygi_proteomics"}.issubset(
+        set(mm.omics.keys())
+    )
+    assert len(mm.omics["mutations"]) > 0
+    assert mm.omics["crispr_chronos"].shape[0] >= 1 and mm.omics["crispr_chronos"].shape[1] == 50
+    assert len(mm.omics["common_essentials"]) >= 500

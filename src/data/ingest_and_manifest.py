@@ -191,6 +191,157 @@ NONBREAST_GEO_SPECS: dict[str, dict[str, Any]] = {
 }
 
 
+# Mapping of active GEO series to official NCBI GEO platform ID (HB-V2-3)
+GEO_COHORT_TO_GPL: dict[str, str] = {
+    "GSE2034": "GPL96",
+    "GSE7390": "GPL96",
+    "GSE25066": "GPL96",
+    "GSE14333": "GPL570",
+    "GSE17536": "GPL570",
+    "GSE30219": "GPL570",
+    "GSE31210": "GPL570",
+    "GSE39582": "GPL570",
+    "GSE50081": "GPL570",
+    "GSE65858": "GPL10558",
+    "GSE116918": "GPL25318",
+}
+
+_GPL_CACHE: dict[tuple[str, str], dict[str, str]] = {}
+_HG19_COORDS_CACHE: dict[str, pd.DataFrame] = {}
+_CPTAC_NORMAL_SUFFIX_RE = re.compile(r"[_-][AN]$", re.IGNORECASE)
+_CPTAC_TUMOR_SUFFIX_RE = re.compile(r"_T$", re.IGNORECASE)
+
+
+def load_metabric_173_panel(repo_root: Optional[Path | str] = None) -> list[str]:
+    """Load exact 173-gene METABRIC targeted DNA sequencing panel (`panel_METABRIC_173.json`)."""
+    root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
+    pfile = root / "data/raw/cbioportal/panel_METABRIC_173.json"
+    if not pfile.exists():
+        raise FileNotFoundError(
+            f"Missing METABRIC 173-gene panel file at {pfile}. Run scripts/fetch_metabric_omics.py."
+        )
+    data = json.loads(pfile.read_text(encoding="utf-8"))
+    return sorted({str(g["hugoGeneSymbol"]).strip() for g in data.get("genes", []) if g.get("hugoGeneSymbol")})
+
+
+def load_gpl_probe_to_hgnc_map(
+    gpl_id: str,
+    repo_root: Optional[Path | str] = None,
+) -> dict[str, str]:
+    """Parse version-pinned NCBI GEO GPL table -> unambiguous probe_id -> HGNC protein-coding symbol.
+
+    Uses strictly deterministic annotation lookup (zero sample expression statistics):
+    - Splits multi-annotated entries (`///`, `;`, `,`).
+    - Filters candidates to canonical HGNC protein-coding symbols (with Ensembl fallback when present).
+    - Emits a mapping ONLY when a probe maps unambiguously to a single protein-coding gene.
+    """
+    root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
+    gpl = gpl_id.strip().upper()
+    cache_key = (gpl, str(root.resolve()))
+    if cache_key in _GPL_CACHE:
+        return _GPL_CACHE[cache_key]
+
+    gpl_dir = root / "data/raw/geo_platforms"
+    candidates = [
+        gpl_dir / f"{gpl}.soft.txt.gz",
+        gpl_dir / f"{gpl}.annot.gz",
+        gpl_dir / f"{gpl}_family.soft.gz",
+        gpl_dir / f"{gpl}.soft.txt",
+    ]
+    gpl_path = next((p for p in candidates if p.exists() and p.stat().st_size > 1000), None)
+    if gpl_path is None:
+        raise FileNotFoundError(
+            f"Missing NCBI GEO platform annotation table for {gpl} under {gpl_dir}."
+        )
+
+    pc_genes, ens_map = load_hgnc_protein_coding(repo_root=root)
+    opener = gzip.open if gpl_path.name.endswith(".gz") else open
+
+    probe_map: dict[str, str] = {}
+    with opener(gpl_path, "rt", encoding="utf-8", errors="replace") as f:
+        in_table = False
+        header: list[str] = []
+        id_idx = -1
+        sym_idx = -1
+        ens_idx = -1
+        for line in f:
+            line = line.rstrip("\r\n")
+            if line.startswith("!platform_table_begin"):
+                in_table = True
+                continue
+            if line.startswith("!platform_table_end"):
+                break
+            if not in_table:
+                continue
+            if not header:
+                header = line.split("\t")
+                low_hdr = [h.strip().lower() for h in header]
+                id_idx = low_hdr.index("id") if "id" in low_hdr else 0
+                for cand in ("gene symbol", "symbol", "gene_symbol", "ilmn_gene"):
+                    if cand in low_hdr:
+                        sym_idx = low_hdr.index(cand)
+                        break
+                for cand in ("ensembl gene id", "ensembl_gene_id", "ensembl"):
+                    if cand in low_hdr:
+                        ens_idx = low_hdr.index(cand)
+                        break
+                if sym_idx < 0 and ens_idx < 0:
+                    raise ValueError(f"Could not find Gene Symbol or Ensembl column in {gpl_path}: {header}")
+                continue
+
+            parts = line.split("\t")
+            if id_idx >= len(parts):
+                continue
+            probe_id = parts[id_idx].strip().strip('"')
+            if not probe_id:
+                continue
+
+            matched_syms: set[str] = set()
+            if sym_idx >= 0 and sym_idx < len(parts):
+                raw_sym = parts[sym_idx].strip().strip('"')
+                if raw_sym and raw_sym not in ("---", "NA", "null", "None"):
+                    for tok in re.split(r"\s*///\s*|;|,", raw_sym):
+                        s = tok.strip()
+                        if s in pc_genes:
+                            matched_syms.add(s)
+            if not matched_syms and ens_idx >= 0 and ens_idx < len(parts):
+                raw_ens = parts[ens_idx].strip().strip('"')
+                if raw_ens and raw_ens not in ("---", "NA"):
+                    for tok in re.split(r"\s*///\s*|;|,", raw_ens):
+                        ebase = tok.strip().split(".")[0]
+                        sym = ens_map.get(ebase)
+                        if sym and sym in pc_genes:
+                            matched_syms.add(sym)
+
+            if len(matched_syms) == 1:
+                probe_map[probe_id] = next(iter(matched_syms))
+
+    _GPL_CACHE[cache_key] = probe_map
+    return probe_map
+
+
+def collapse_probes_to_hgnc_n1(
+    expr_df: pd.DataFrame,
+    probe_to_symbol: Mapping[str, str],
+) -> pd.DataFrame:
+    """Strictly N=1 probe-to-HGNC collapse via deterministic per-sample median.
+
+    Every column (sample) is collapsed completely independently of every other
+    sample (zero cross-sample variance, IQR, or mean selection).
+    """
+    if expr_df is None or expr_df.empty:
+        return expr_df
+    mapped_syms = [probe_to_symbol.get(str(pid).strip(), "") for pid in expr_df.index]
+    keep_mask = [bool(s) for s in mapped_syms]
+    if not any(keep_mask):
+        return pd.DataFrame(index=pd.Index([], name="Hugo_Symbol"), columns=expr_df.columns, dtype=np.float32)
+    sub = expr_df.loc[keep_mask].copy()
+    sub.index = pd.Index([s for s in mapped_syms if s], name="Hugo_Symbol")
+    # groupby(level=0).median() computes median strictly within each sample column independently (N=1!)
+    collapsed = sub.groupby(level=0, sort=False).median()
+    return collapsed.astype(np.float32)
+
+
 @dataclass
 class CohortData:
     """Standardized return container for all CaMP-1 cohort loaders."""
@@ -902,28 +1053,48 @@ def load_scanb_expression_chunked(
         col_offset = 1 if has_leading_blank else 0
         header_samples = [t.strip().strip('"') for t in raw_header[col_offset:]]
 
-        if req_set is not None:
-            col_indices = [i for i, s in enumerate(header_samples) if s in req_set]
-        else:
-            col_indices = list(range(len(header_samples)))
-        kept_samples = [header_samples[i] for i in col_indices]
+    if req_set is not None:
+        col_indices = [i for i, s in enumerate(header_samples) if s in req_set]
+    else:
+        col_indices = list(range(len(header_samples)))
+    kept_samples = [header_samples[i] for i in col_indices]
+    if not kept_samples:
+        return pd.DataFrame(columns=kept_samples, dtype=np.float32)
 
-        for line in f:
-            if max_genes is not None and len(gene_ids) >= max_genes:
+    # Chunked C-engine column-subsetted read: fast AND strictly bounded RAM (< 150 MiB on 2.4 GB file!)
+    use_data_cols = [0] + [i + 1 for i in col_indices]
+    chunks: list[pd.DataFrame] = []
+    n_read = 0
+    for chunk in pd.read_csv(
+        gex_path,
+        sep="\t",
+        header=None,
+        skiprows=1,
+        usecols=use_data_cols,
+        chunksize=1000,
+        na_values=["", "NA", "NaN"],
+        low_memory=False,
+    ):
+        if max_genes is not None:
+            rem = max_genes - n_read
+            if rem <= 0:
                 break
-            parts = line.rstrip("\r\n").split("\t")
-            if len(parts) <= 1:
-                continue
-            gid = parts[0].strip().strip('"')
-            sym = ann_map.get(gid, gid) if map_to_hgnc else gid
-            vals = parts[1:]
-            gene_ids.append(sym)
-            rows.append([float(vals[i]) if i < len(vals) and vals[i] not in ("", "NA") else np.nan for i in col_indices])
-
-    df = pd.DataFrame(rows, index=gene_ids, columns=kept_samples, dtype=np.float32)
-    if map_to_hgnc and df.index.has_duplicates:
-        df = df.groupby(level=0, sort=False).mean()
-    return df
+            chunk = chunk.iloc[:rem]
+        chunks.append(chunk)
+        n_read += len(chunk)
+        if max_genes is not None and n_read >= max_genes:
+            break
+    df_raw = pd.concat(chunks, ignore_index=True) if chunks else pd.DataFrame()
+    if df_raw.empty:
+        return pd.DataFrame(columns=kept_samples, dtype=np.float32)
+    raw_genes = df_raw.iloc[:, 0].astype(str).str.strip().str.strip('"')
+    gene_index = [ann_map.get(g, g) for g in raw_genes] if map_to_hgnc else raw_genes.tolist()
+    val_df = df_raw.iloc[:, 1:].apply(pd.to_numeric, errors="coerce").astype(np.float32)
+    val_df.index = pd.Index(gene_index, name="Hugo_Symbol")
+    val_df.columns = pd.Index(kept_samples)
+    if map_to_hgnc and val_df.index.has_duplicates:
+        val_df = val_df.groupby(level=0, sort=False).mean()
+    return val_df
 
 
 def load_scanb_cohort(
@@ -1017,6 +1188,7 @@ def load_gse2034_cohort(
     load_omics: bool = False,
     sample_subset: Optional[Sequence[str]] = None,
     max_genes: Optional[int] = None,
+    map_probes_to_hgnc: bool = True,
 ) -> CohortData:
     """Load GSE2034 (Wang 2005) joined with Bioconductor `breastCancerVDX`, dropping 58 GSE5327."""
     root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
@@ -1024,9 +1196,14 @@ def load_gse2034_cohort(
     meta_df, expr_df, expr_shape = parse_geo_series_matrix(
         t1_dir / "GSE2034_series_matrix.txt.gz",
         load_expr=load_omics,
-        max_genes=max_genes,
+        max_genes=None if (load_omics and map_probes_to_hgnc) else max_genes,
         sample_subset=sample_subset,
     )
+    if load_omics and expr_df is not None and map_probes_to_hgnc:
+        pmap = load_gpl_probe_to_hgnc_map("GPL96", repo_root=root)
+        expr_df = collapse_probes_to_hgnc_n1(expr_df, pmap)
+        if max_genes is not None:
+            expr_df = expr_df.iloc[:max_genes]
 
     # Extract/read vdx.rda and strictly keep ONLY the 286 GSE2034 GSMs (drop 58 GSE5327!)
     vdx_rda = t1_dir / "vdx.rda"
@@ -1090,6 +1267,7 @@ def load_gse7390_cohort(
     load_omics: bool = False,
     sample_subset: Optional[Sequence[str]] = None,
     max_genes: Optional[int] = None,
+    map_probes_to_hgnc: bool = True,
 ) -> CohortData:
     """Load GSE7390 (TRANSBIG, n=198 LN-neg untreated), fixing README e.os & size typos.
 
@@ -1130,10 +1308,15 @@ def load_gse7390_cohort(
         _, expr_df, expr_shape = parse_geo_series_matrix(
             t1_dir / "GSE7390_series_matrix.txt.gz",
             load_expr=True,
-            max_genes=max_genes,
+            max_genes=None if map_probes_to_hgnc else max_genes,
             sample_subset=sample_subset,
         )
         if expr_df is not None:
+            if map_probes_to_hgnc:
+                pmap = load_gpl_probe_to_hgnc_map("GPL96", repo_root=root)
+                expr_df = collapse_probes_to_hgnc_n1(expr_df, pmap)
+                if max_genes is not None:
+                    expr_df = expr_df.iloc[:max_genes]
             omics["rna"] = expr_df
 
     if sample_subset is not None:
@@ -1166,6 +1349,7 @@ def load_gse25066_cohort(
     sample_subset: Optional[Sequence[str]] = None,
     max_genes: Optional[int] = None,
     requested_feature_cols: Optional[Sequence[str]] = None,
+    map_probes_to_hgnc: bool = True,
 ) -> CohortData:
     """Load GSE25066 (Hatzis 2011 neoadjuvant breast, n=508).
 
@@ -1182,9 +1366,14 @@ def load_gse25066_cohort(
     meta_df, expr_df, expr_shape = parse_geo_series_matrix(
         t1_dir / "GSE25066_series_matrix.txt.gz",
         load_expr=load_omics,
-        max_genes=max_genes,
+        max_genes=None if (load_omics and map_probes_to_hgnc) else max_genes,
         sample_subset=sample_subset,
     )
+    if load_omics and expr_df is not None and map_probes_to_hgnc:
+        pmap = load_gpl_probe_to_hgnc_map("GPL96", repo_root=root)
+        expr_df = collapse_probes_to_hgnc_n1(expr_df, pmap)
+        if max_genes is not None:
+            expr_df = expr_df.iloc[:max_genes]
     if "drfs_even_time_years" not in meta_df.columns:
         raise ValueError("Expected column 'drfs_even_time_years' missing in GSE25066.")
 
@@ -1226,9 +1415,16 @@ def load_gse25066_cohort(
 # ---------------------------------------------------------------------------
 def load_metabric_cohort(
     repo_root: Optional[Path | str] = None,
+    load_omics: bool = False,
     sample_subset: Optional[Sequence[str]] = None,
+    max_genes: Optional[int] = None,
 ) -> CohortData:
-    """Load METABRIC clean primary cohort (Stage < 4, RFS_MONTHS > 0, strictly Head 2 RFS)."""
+    """Load METABRIC clean primary cohort (Stage < 4, RFS_MONTHS > 0, strictly Head 2 RFS).
+
+    Attaches the exact 173-gene `METABRIC_173` targeted DNA sequencing panel mask
+    (`assay_masks["dna_assayed_genes"]`) and optionally loads `brca_metabric_mrna`,
+    `brca_metabric_mutations`, and `brca_metabric_cna` fetched via cBioPortal REST API.
+    """
     root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
     cbio_dir = root / "data/raw/cbioportal"
 
@@ -1268,6 +1464,40 @@ def load_metabric_cohort(
         ss = set(sample_subset)
         clean = clean[clean["patientId"].isin(ss) | clean["sampleId"].isin(ss)].copy()
 
+    panel_173: list[str] = []
+    if (cbio_dir / "panel_METABRIC_173.json").exists():
+        panel_173 = load_metabric_173_panel(repo_root=root)
+
+    omics: dict[str, Any] = {}
+    if load_omics:
+        kept_sids = set(clean["sampleId"].astype(str))
+        mrna_path = cbio_dir / "brca_metabric_mrna.parquet"
+        cna_path = cbio_dir / "brca_metabric_cna.parquet"
+        mut_path = cbio_dir / "brca_metabric_mutations.tsv.gz"
+
+        if mrna_path.exists():
+            import pyarrow.parquet as pq
+            avail = set(pq.ParquetFile(mrna_path).schema.names)
+            cols = [c for c in sorted(kept_sids) if c in avail]
+            if cols:
+                mrna_df = pd.read_parquet(mrna_path, columns=cols).astype(np.float32)
+                if max_genes is not None:
+                    mrna_df = mrna_df.iloc[:max_genes]
+                omics["rna"] = mrna_df
+        if cna_path.exists():
+            import pyarrow.parquet as pq
+            avail = set(pq.ParquetFile(cna_path).schema.names)
+            cols = [c for c in sorted(kept_sids) if c in avail]
+            if cols:
+                cna_df = pd.read_parquet(cna_path, columns=cols).astype(np.float32)
+                if max_genes is not None:
+                    cna_df = cna_df.iloc[:max_genes]
+                omics["cna"] = cna_df
+        if mut_path.exists():
+            mut_df = pd.read_csv(mut_path, sep="\t", low_memory=False)
+            mut_df = mut_df[mut_df["Tumor_Sample_Barcode"].astype(str).isin(kept_sids)].copy()
+            omics["mutations"] = mut_df.reset_index(drop=True)
+
     return CohortData(
         name="METABRIC",
         role=SplitRole.TRANSDUCTIVE_SSL_OOF,
@@ -1275,12 +1505,19 @@ def load_metabric_cohort(
         treatment_era=TreatmentEra.MIXED_TREATED,
         endpoint="RFS_CR",
         clinical=clean.reset_index(drop=True),
+        omics=omics,
+        assay_masks={
+            "panel_gene_sets": {"METABRIC_173": panel_173},
+            "dna_assayed_genes": panel_173,
+            "cna_assayed_scope": "WES_SNP6",
+        },
         metadata={
             "raw_samples": int(len(df)),
             "clean_primary_stage_lt4_rfs_gt0": int(len(clean)),
             "rfs_events": int((clean["event_cr"] == 1.0).sum()),
             "competing_other_deaths": int((clean["event_cr"] == 2.0).sum()),
             "assigned_head": HeadName.HEAD2_RFS_PFI.value,
+            "n_panel_173_genes": len(panel_173),
         },
     )
 
@@ -1323,42 +1560,210 @@ def load_tcga_ebpp_rna_subset(
 
     with rna_path.open("r", encoding="utf-8", errors="replace") as f:
         raw_cols = [c.strip().strip('"') for c in f.readline().rstrip("\r\n").split("\t")]
-        sample_cols = raw_cols[1:]
-        keep_indices: list[int] = []
-        kept_barcodes: list[str] = []
-        seen_pts: set[str] = set()
-        for idx, barcode in enumerate(sample_cols):
-            if primary_01_only and (len(barcode) < 15 or barcode[13:15] != "01"):
-                continue
-            pt = barcode[:12]
-            if req_pts is not None and pt not in req_pts and barcode not in req_pts:
-                continue
-            if pt in seen_pts:
-                continue
-            seen_pts.add(pt)
-            keep_indices.append(idx)
-            kept_barcodes.append(pt)
+    sample_cols = raw_cols[1:]
+    keep_indices: list[int] = []
+    kept_barcodes: list[str] = []
+    seen_pts: set[str] = set()
+    for idx, barcode in enumerate(sample_cols):
+        if primary_01_only and (len(barcode) < 15 or barcode[13:15] != "01"):
+            continue
+        pt = barcode[:12]
+        if req_pts is not None and pt not in req_pts and barcode not in req_pts:
+            continue
+        if pt in seen_pts:
+            continue
+        seen_pts.add(pt)
+        keep_indices.append(idx)
+        kept_barcodes.append(pt)
 
-        for line in f:
-            if max_genes is not None and len(genes) >= max_genes:
+    if not kept_barcodes:
+        return pd.DataFrame(columns=kept_barcodes, dtype=np.float32)
+
+    # Chunked C-engine column-subsetted read: fast AND strictly bounded RAM (< 150 MiB on 1.8 GB file!)
+    use_data_cols = [0] + [i + 1 for i in keep_indices]
+    chunks_t: list[pd.DataFrame] = []
+    n_read = 0
+    for chunk in pd.read_csv(
+        rna_path,
+        sep="\t",
+        header=None,
+        skiprows=1,
+        usecols=use_data_cols,
+        chunksize=1000,
+        na_values=["", "NA", "NaN"],
+        low_memory=False,
+    ):
+        if max_genes is not None:
+            rem = max_genes - n_read
+            if rem <= 0:
                 break
-            parts = line.rstrip("\r\n").split("\t")
-            if len(parts) <= 1:
-                continue
-            raw_gene = parts[0].strip().strip('"')
-            sym = raw_gene.split("|", 1)[0]
-            if not sym or sym == "?":
-                continue
-            vals = parts[1:]
-            genes.append(sym)
-            rows.append(
-                [float(vals[i]) if i < len(vals) and vals[i] not in ("", "NA", "NaN") else np.nan for i in keep_indices]
-            )
+            chunk = chunk.iloc[:rem]
+        chunks_t.append(chunk)
+        n_read += len(chunk)
+        if max_genes is not None and n_read >= max_genes:
+            break
+    df_raw = pd.concat(chunks_t, ignore_index=True) if chunks_t else pd.DataFrame()
+    if df_raw.empty:
+        return pd.DataFrame(columns=kept_barcodes, dtype=np.float32)
+    raw_g = df_raw.iloc[:, 0].astype(str).str.strip().str.strip('"').str.split("|", n=1).str[0]
+    valid_g = raw_g.ne("") & raw_g.ne("?")
+    df_raw = df_raw.loc[valid_g]
+    val_df = df_raw.iloc[:, 1:].apply(pd.to_numeric, errors="coerce").astype(np.float32)
+    val_df.index = pd.Index(raw_g.loc[valid_g].tolist(), name="Hugo_Symbol")
+    val_df.columns = pd.Index(kept_barcodes)
+    if val_df.index.has_duplicates:
+        val_df = val_df.groupby(level=0, sort=False).mean()
+    return val_df
 
-    df = pd.DataFrame(rows, index=genes, columns=kept_barcodes, dtype=np.float32)
-    if df.index.has_duplicates:
-        df = df.groupby(level=0, sort=False).mean()
-    return df
+
+def load_tcga_mc3_mutations(
+    repo_root: Optional[Path | str] = None,
+    patient_barcodes: Optional[Sequence[str]] = None,
+    primary_01_only: bool = True,
+) -> pd.DataFrame:
+    """Streaming loader for TCGA PanCanAtlas MC3 somatic mutations (`-01` primary only)."""
+    root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
+    maf_path = root / "data/raw/tcga_pancan/mc3.v0.2.8.PUBLIC.maf.gz"
+    req_pts = {str(b)[:12] for b in patient_barcodes} if patient_barcodes is not None else None
+    use_cols = ["Hugo_Symbol", "Variant_Classification", "Tumor_Sample_Barcode", "HGVSp_Short"]
+
+    chunks: list[pd.DataFrame] = []
+    for chunk in pd.read_csv(
+        maf_path,
+        sep="\t",
+        comment="#",
+        usecols=lambda c: c in use_cols,
+        chunksize=100_000,
+        low_memory=False,
+    ):
+        bc = chunk["Tumor_Sample_Barcode"].astype(str)
+        mask = pd.Series(True, index=chunk.index)
+        if primary_01_only:
+            mask &= bc.str.len().ge(15) & bc.str.slice(13, 15).eq("01")
+        pts = bc.str.slice(0, 12)
+        if req_pts is not None:
+            mask &= pts.isin(req_pts)
+        sub = chunk.loc[mask].copy()
+        if len(sub) > 0:
+            sub["Tumor_Sample_Barcode"] = pts.loc[mask].values
+            chunks.append(sub)
+
+    if not chunks:
+        return pd.DataFrame(columns=use_cols)
+    return pd.concat(chunks, ignore_index=True)
+
+
+def _load_hg19_gene_coords(repo_root: Path) -> pd.DataFrame:
+    """Load canonical hg19 gene midpoint/span coordinates from UCSC `hg19_ncbiRefSeqCurated.txt.gz`."""
+    key = str(repo_root.resolve())
+    if key in _HG19_COORDS_CACHE:
+        return _HG19_COORDS_CACHE[key]
+    coord_path = repo_root / "data/raw/refs/hg19_ncbiRefSeqCurated.txt.gz"
+    if not coord_path.exists():
+        raise FileNotFoundError(
+            f"Missing hg19 gene coordinates file {coord_path} needed for TCGA segment-to-gene CNA."
+        )
+    pc_genes, _ = load_hgnc_protein_coding(repo_root=repo_root)
+    # UCSC refGene columns: 2=chrom, 4=txStart, 5=txEnd, 12=name2 (Hugo_Symbol)
+    df = pd.read_csv(
+        coord_path,
+        sep="\t",
+        header=None,
+        usecols=[2, 4, 5, 12],
+        names=["chrom", "start", "end", "symbol"],
+        low_memory=False,
+    )
+    df["chrom"] = df["chrom"].astype(str).str.replace("^chr", "", regex=True)
+    valid_chroms = {str(i) for i in range(1, 23)} | {"X", "Y"}
+    df = df[df["chrom"].isin(valid_chroms) & df["symbol"].isin(pc_genes)].copy()
+    df["start"] = pd.to_numeric(df["start"], errors="coerce")
+    df["end"] = pd.to_numeric(df["end"], errors="coerce")
+    df = df.dropna(subset=["start", "end"])
+    agg = (
+        df.groupby("symbol", sort=False)
+        .agg(chrom=("chrom", "first"), start=("start", "min"), end=("end", "max"))
+        .reset_index()
+    )
+    agg["mid"] = 0.5 * (agg["start"] + agg["end"])
+    _HG19_COORDS_CACHE[key] = agg
+    return agg
+
+
+def load_tcga_gene_cna(
+    repo_root: Optional[Path | str] = None,
+    patient_barcodes: Optional[Sequence[str]] = None,
+    target_genes: Optional[Sequence[str]] = None,
+    primary_01_only: bool = True,
+) -> pd.DataFrame:
+    """Compute gene-level log2 CNA matrix (`genes x patients`) from TCGA SNP6 whitelisted `.seg`."""
+    root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
+    seg_path = root / "data/raw/tcga_pancan/broad.mit.edu_PANCAN_Genome_Wide_SNP_6_whitelisted.seg"
+    req_pts = {str(b)[:12] for b in patient_barcodes} if patient_barcodes is not None else None
+
+    coords = _load_hg19_gene_coords(root)
+    if target_genes is not None:
+        tg = set(target_genes)
+        coords = coords[coords["symbol"].isin(tg)].copy()
+    coords = coords.sort_values(["chrom", "mid"]).reset_index(drop=True)
+    genes = coords["symbol"].tolist()
+    gene_to_idx = {g: i for i, g in enumerate(genes)}
+
+    by_chrom_genes: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    for chrom, grp in coords.groupby("chrom", sort=False):
+        g_idx = np.array([gene_to_idx[s] for s in grp["symbol"]], dtype=np.int64)
+        g_mid = grp["mid"].to_numpy(dtype=np.float64)
+        by_chrom_genes[str(chrom)] = (g_idx, g_mid)
+
+    # Stream segment file filtered strictly to requested primary -01 patients
+    seg_chunks: list[pd.DataFrame] = []
+    for chunk in pd.read_csv(seg_path, sep="\t", chunksize=200_000, low_memory=False):
+        bc = chunk["Sample"].astype(str)
+        mask = pd.Series(True, index=chunk.index)
+        if primary_01_only:
+            mask &= bc.str.len().ge(15) & bc.str.slice(13, 15).eq("01")
+        pts = bc.str.slice(0, 12)
+        if req_pts is not None:
+            mask &= pts.isin(req_pts)
+        sub = chunk.loc[mask].copy()
+        if len(sub) > 0:
+            sub["patient_id"] = pts.loc[mask].values
+            seg_chunks.append(sub)
+
+    if not seg_chunks:
+        return pd.DataFrame(index=pd.Index(genes, name="Hugo_Symbol"), dtype=np.float32)
+
+    seg_df = pd.concat(seg_chunks, ignore_index=True)
+    seg_df["Chromosome"] = seg_df["Chromosome"].astype(str).str.replace("^chr", "", regex=True)
+    seg_df["Start"] = pd.to_numeric(seg_df["Start"], errors="coerce")
+    seg_df["End"] = pd.to_numeric(seg_df["End"], errors="coerce")
+    seg_df["Segment_Mean"] = pd.to_numeric(seg_df["Segment_Mean"], errors="coerce")
+    seg_df = seg_df.dropna(subset=["Start", "End", "Segment_Mean"])
+
+    # Keep first primary aliquot barcode per patient deterministically
+    first_sample = seg_df.groupby("patient_id")["Sample"].first().to_dict()
+    seg_df = seg_df[seg_df["Sample"] == seg_df["patient_id"].map(first_sample)]
+
+    patients = sorted(seg_df["patient_id"].unique().tolist())
+    pt_to_col = {p: i for i, p in enumerate(patients)}
+    mat = np.full((len(genes), len(patients)), np.nan, dtype=np.float32)
+
+    for (pt, chrom), grp in seg_df.groupby(["patient_id", "Chromosome"], sort=False):
+        cinfo = by_chrom_genes.get(str(chrom))
+        if cinfo is None:
+            continue
+        g_idx, g_mid = cinfo
+        col_i = pt_to_col[str(pt)]
+        starts = grp["Start"].to_numpy(dtype=np.float64)
+        ends = grp["End"].to_numpy(dtype=np.float64)
+        means = grp["Segment_Mean"].to_numpy(dtype=np.float32)
+        # Vectorized interval lookup via searchsorted on sorted gene midpoints
+        left = np.searchsorted(g_mid, starts, side="left")
+        right = np.searchsorted(g_mid, ends, side="right")
+        for l_i, r_i, val in zip(left, right, means):
+            if r_i > l_i:
+                mat[g_idx[l_i:r_i], col_i] = val
+
+    return pd.DataFrame(mat, index=pd.Index(genes, name="Hugo_Symbol"), columns=patients, dtype=np.float32)
 
 
 def load_tcga_cohort(
@@ -1366,8 +1771,10 @@ def load_tcga_cohort(
     endpoint: str = "PFI",
     m0_only: bool = True,
     load_omics: bool = False,
+    omics_modalities: Sequence[str] = ("rna", "mutations", "cna"),
     sample_subset: Optional[Sequence[str]] = None,
     max_genes: Optional[int] = None,
+    cna_target_genes: Optional[Sequence[str]] = None,
 ) -> CohortData:
     """Load Tier 2 TCGA PanCanAtlas (`-01` primary, unredacted, non-LAML/PCPG, M0/non-Stage-IV)."""
     root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
@@ -1453,12 +1860,28 @@ def load_tcga_cohort(
 
     omics: dict[str, Any] = {}
     if load_omics:
-        omics["rna"] = load_tcga_ebpp_rna_subset(
-            repo_root=root,
-            patient_barcodes=valid["bcr_patient_barcode"].astype(str).tolist(),
-            max_genes=max_genes,
-            primary_01_only=True,
-        )
+        pts = valid["bcr_patient_barcode"].astype(str).tolist()
+        mod_set = {m.lower() for m in omics_modalities}
+        if "rna" in mod_set:
+            omics["rna"] = load_tcga_ebpp_rna_subset(
+                repo_root=root,
+                patient_barcodes=pts,
+                max_genes=max_genes,
+                primary_01_only=True,
+            )
+        if "mutations" in mod_set:
+            omics["mutations"] = load_tcga_mc3_mutations(
+                repo_root=root,
+                patient_barcodes=pts,
+                primary_01_only=True,
+            )
+        if "cna" in mod_set:
+            omics["cna"] = load_tcga_gene_cna(
+                repo_root=root,
+                patient_barcodes=pts,
+                target_genes=cna_target_genes,
+                primary_01_only=True,
+            )
 
     return CohortData(
         name="TCGA",
@@ -1482,6 +1905,189 @@ def load_tcga_cohort(
 # ---------------------------------------------------------------------------
 # Tier 2 Non-Breast Locked External GEO (9 Series + Moffitt Dedup + GSE46691)
 # ---------------------------------------------------------------------------
+def _parse_nonbreast_geo_endpoints(gse: str, clin: pd.DataFrame, primary_m0_only: bool) -> pd.DataFrame:
+    """Standardize `time_years`, `event_cr`, `has_valid_survival`, and cohort strata for Tier 2 GEO."""
+    df = clin.copy()
+    df["is_primary_m0"] = True
+
+    if gse == "GSE39582":
+        if "dataset" in df.columns:
+            is_normal = df["dataset"].astype(str).str.lower().str.contains("non tumoral|normal", na=False)
+            df.loc[is_normal, "is_primary_m0"] = False
+            if primary_m0_only:
+                df = df[~is_normal].copy()
+        if "tnm.m" in df.columns:
+            is_m1 = df["tnm.m"].astype(str).str.upper().str.contains("M1", na=False)
+            df.loc[is_m1, "is_primary_m0"] = False
+            if primary_m0_only:
+                df = df[~is_m1].copy()
+        if "tnm.stage" in df.columns:
+            is_s4 = df["tnm.stage"].astype(str).str.strip() == "4"
+            df.loc[is_s4, "is_primary_m0"] = False
+            if primary_m0_only:
+                df = df[~is_s4].copy()
+
+        rfs_m = pd.to_numeric(df.get("rfs.delay"), errors="coerce")
+        rfs_e = pd.to_numeric(df.get("rfs.event"), errors="coerce")
+        os_e = pd.to_numeric(df.get("os.event"), errors="coerce")
+        df["time_years"] = rfs_m / 12.0
+        df["event_cr"] = np.where(
+            rfs_e.isna(),
+            np.nan,
+            np.where(rfs_e == 1, 1.0, np.where((rfs_e == 0) & (os_e == 1), 2.0, 0.0)),
+        )
+        raw_ctx = df.get("chemotherapy.adjuvant", pd.Series("NA", index=df.index)).astype(str).str.strip().str.upper()
+        df["adj_ctx"] = np.where(raw_ctx.isin(["Y", "YES"]), "Y", np.where(raw_ctx.isin(["N", "NO"]), "N", "NA"))
+
+    elif gse == "GSE31210":
+        if "tissue" in df.columns:
+            is_norm = df["tissue"].astype(str).str.lower().str.contains("normal", na=False)
+            df.loc[is_norm, "is_primary_m0"] = False
+            if primary_m0_only:
+                df = df[~is_norm].copy()
+        exc_col = next((c for c in df.columns if "exclude" in c.lower()), None)
+        if exc_col is not None:
+            is_exc = df[exc_col].astype(str).str.lower().str.strip() == "exclude"
+            df["exclude_incomplete_or_adj"] = is_exc.values
+            df.loc[is_exc, "is_primary_m0"] = False
+            if primary_m0_only:
+                df = df[~is_exc].copy()
+        else:
+            df["exclude_incomplete_or_adj"] = False
+
+        days = pd.to_numeric(df.get("days before relapse/censor"), errors="coerce")
+        rel_str = df.get("relapse", pd.Series("", index=df.index)).astype(str).str.lower().str.strip()
+        death_str = df.get("death", pd.Series("", index=df.index)).astype(str).str.lower().str.strip()
+        is_rel = rel_str == "relapsed"
+        is_not_rel = rel_str == "not relapsed"
+        is_dead = death_str == "dead"
+        df["time_years"] = days / 365.25
+        df["event_cr"] = np.where(
+            is_rel,
+            1.0,
+            np.where(is_not_rel & is_dead, 2.0, np.where(is_not_rel, 0.0, np.nan)),
+        )
+
+    elif gse == "GSE50081":
+        dfs_yr = pd.to_numeric(df.get("disease-free survival time"), errors="coerce")
+        rec_str = df.get("recurrence", pd.Series("", index=df.index)).astype(str).str.upper().str.strip()
+        stat_str = df.get("status", pd.Series("", index=df.index)).astype(str).str.lower().str.strip()
+        df["time_years"] = dfs_yr
+        df["event_cr"] = np.where(
+            rec_str == "Y",
+            1.0,
+            np.where((rec_str == "N") & (stat_str == "dead"), 2.0, np.where(rec_str == "N", 0.0, np.nan)),
+        )
+
+    elif gse == "GSE116918":
+        met_m = pd.to_numeric(df.get("follow-up time (met, months)"), errors="coerce")
+        met_e = pd.to_numeric(df.get("met event (1=yes, 0=no)"), errors="coerce")
+        df["time_years"] = met_m / 12.0
+        df["event_cr"] = np.where(met_e.isna(), np.nan, np.where(met_e == 1, 1.0, 0.0))
+        if "follow-up time (bcr, months)" in df.columns:
+            df["bcr_time_years"] = pd.to_numeric(df["follow-up time (bcr, months)"], errors="coerce") / 12.0
+        if "bcr event (1=yes, 0=no)" in df.columns:
+            df["bcr_event"] = pd.to_numeric(df["bcr event (1=yes, 0=no)"], errors="coerce")
+
+    elif gse == "GSE30219":
+        if "pm stage" in df.columns:
+            is_m1 = df["pm stage"].astype(str).str.upper().str.contains("M1|NTL", na=False)
+            df.loc[is_m1, "is_primary_m0"] = False
+            if primary_m0_only:
+                df = df[~is_m1].copy()
+        if "histology" in df.columns:
+            is_ntl = df["histology"].astype(str).str.upper().str.contains("NTL|NORMAL", na=False)
+            df.loc[is_ntl, "is_primary_m0"] = False
+            if primary_m0_only:
+                df = df[~is_ntl].copy()
+
+        dfs_m = pd.to_numeric(df.get("disease free survival in months"), errors="coerce")
+        rel_e = pd.to_numeric(df.get("relapse (event=1; no event=0)"), errors="coerce")
+        stat_str = df.get("status", pd.Series("", index=df.index)).astype(str).str.upper().str.strip()
+        df["time_years"] = dfs_m / 12.0
+        df["event_cr"] = np.where(
+            rel_e.isna(),
+            np.nan,
+            np.where(rel_e == 1, 1.0, np.where((rel_e == 0) & (stat_str == "DEAD"), 2.0, 0.0)),
+        )
+
+    elif gse == "GSE65858":
+        if "tumor_type" in df.columns:
+            is_non_prim = df["tumor_type"].astype(str).str.lower().str.strip() != "primary"
+            df.loc[is_non_prim, "is_primary_m0"] = False
+            if primary_m0_only:
+                df = df[~is_non_prim].copy()
+        if "distant_metastasis" in df.columns:
+            is_m1 = df["distant_metastasis"].astype(str).str.strip() == "1"
+            df.loc[is_m1, "is_primary_m0"] = False
+            if primary_m0_only:
+                df = df[~is_m1].copy()
+        if "uicc_stage" in df.columns:
+            is_ivc = df["uicc_stage"].astype(str).str.upper().str.strip() == "IVC"
+            df.loc[is_ivc, "is_primary_m0"] = False
+            if primary_m0_only:
+                df = df[~is_ivc].copy()
+
+        pfs_d = pd.to_numeric(df.get("pfs"), errors="coerce")
+        pfs_e = df.get("pfs_event", pd.Series("", index=df.index)).astype(str).str.upper().str.strip()
+        os_e = df.get("os_event", pd.Series("", index=df.index)).astype(str).str.upper().str.strip()
+        df["time_years"] = pfs_d / 365.25
+        df["event_cr"] = np.where(
+            pfs_e == "TRUE",
+            1.0,
+            np.where((pfs_e == "FALSE") & (os_e == "TRUE"), 2.0, np.where(pfs_e == "FALSE", 0.0, np.nan)),
+        )
+
+    elif gse == "GSE14333":
+        # Parse semicolon-delimited fields packed into `location` characteristic
+        parsed_rows: list[dict[str, str]] = []
+        for raw in df.get("location", pd.Series("", index=df.index)).astype(str):
+            rec: dict[str, str] = {}
+            for part in raw.split(";"):
+                if ":" in part:
+                    k, v = part.split(":", 1)
+                    rec[k.strip()] = v.strip()
+                elif part.strip():
+                    rec["Location"] = part.strip()
+            parsed_rows.append(rec)
+        p_df = pd.DataFrame(parsed_rows, index=df.index)
+        for col in ("DukesStage", "Age_Diag", "Gender", "AdjXRT", "AdjCTX"):
+            if col in p_df.columns:
+                df[col] = p_df[col]
+        df["adj_ctx"] = p_df.get("AdjCTX", pd.Series("NA", index=df.index)).astype(str).str.upper().str.strip()
+        dfs_m = pd.to_numeric(p_df.get("DFS_Time"), errors="coerce")
+        dfs_cens = pd.to_numeric(p_df.get("DFS_Cens"), errors="coerce")
+        # Verified Jorissen 2009 polarity: DFS_Cens == 1 is censored (mean 49.1m), 0 is recurrence event (mean 23.9m)!
+        df["time_years"] = dfs_m / 12.0
+        df["event_cr"] = np.where(dfs_cens.isna(), np.nan, 1.0 - dfs_cens)
+        if "DukesStage" in df.columns:
+            is_d = df["DukesStage"].astype(str).str.upper().str.strip() == "D"
+            df.loc[is_d, "is_primary_m0"] = False
+
+    elif gse == "GSE17536":
+        dfs_m = pd.to_numeric(df.get("dfs_time"), errors="coerce")
+        ev_col = next((c for c in df.columns if c.startswith("dfs_event")), None)
+        os_col = next((c for c in df.columns if c.startswith("overall_event")), None)
+        ev_str = df[ev_col].astype(str).str.lower().str.strip() if ev_col else pd.Series("", index=df.index)
+        os_str = df[os_col].astype(str).str.lower().str.strip() if os_col else pd.Series("", index=df.index)
+        df["time_years"] = dfs_m / 12.0
+        df["event_cr"] = np.where(
+            ev_str == "recurrence",
+            1.0,
+            np.where((ev_str == "no recurrence") & (os_str == "death"), 2.0, np.where(ev_str == "no recurrence", 0.0, np.nan)),
+        )
+        if "ajcc_stage" in df.columns:
+            is_s4 = df["ajcc_stage"].astype(str).str.strip() == "4"
+            df.loc[is_s4, "is_primary_m0"] = False
+
+    df["has_valid_survival"] = (
+        df["is_primary_m0"].astype(bool)
+        & pd.to_numeric(df["time_years"], errors="coerce").gt(0)
+        & pd.to_numeric(df["event_cr"], errors="coerce").notna()
+    )
+    return df
+
+
 def load_nonbreast_geo_cohort(
     gse_id: str,
     repo_root: Optional[Path | str] = None,
@@ -1489,8 +2095,10 @@ def load_nonbreast_geo_cohort(
     sample_subset: Optional[Sequence[str]] = None,
     max_genes: Optional[int] = None,
     primary_m0_only: bool = True,
+    map_probes_to_hgnc: bool = True,
 ) -> CohortData:
-    """Load any of the 9 non-breast locked external GEO cohorts with hygiene filters.
+    """Load any of the 9 non-breast locked external GEO cohorts with hygiene filters,
+    standardized `time_years`/`event_cr` parsing, and strictly N=1 GPL probe-to-HGNC collapse.
 
     Explicitly respects `GSE46691`'s CEL/PSR deferred disposition in `dataset_manifest.json`
     (series_matrix expression table is intentionally `(0, 545)`).
@@ -1533,35 +2141,27 @@ def load_nonbreast_geo_cohort(
     meta_df, expr_df, expr_shape = parse_geo_series_matrix(
         gz_path,
         load_expr=load_omics,
-        max_genes=max_genes,
+        max_genes=None if (load_omics and map_probes_to_hgnc) else max_genes,
         sample_subset=sample_subset,
     )
-    clin = meta_df.copy()
-
-    # Apply cohort-specific primary + M0 hygiene gates (plan.md §3.2)
-    if primary_m0_only:
-        if gse == "GSE39582" and "tnm.m" in clin.columns:
-            clin = clin[~clin["tnm.m"].astype(str).str.upper().str.contains("M1", na=False)].copy()
-        elif gse == "GSE30219":
-            if "pm stage" in clin.columns:
-                clin = clin[~clin["pm stage"].astype(str).str.upper().str.contains("M1", na=False)].copy()
-            if "histology" in clin.columns:
-                clin = clin[~clin["histology"].astype(str).str.upper().str.contains("NTL|NORMAL", na=False)].copy()
-        elif gse == "GSE65858":
-            if "tumor_type" in clin.columns:
-                clin = clin[~clin["tumor_type"].astype(str).str.lower().str.contains("relapse|metast", na=False)].copy()
-            for mcol in ("m_category", "tnm_m", "m"):
-                if mcol in clin.columns:
-                    clin = clin[~clin[mcol].astype(str).str.upper().str.contains("M1", na=False)].copy()
+    clin = _parse_nonbreast_geo_endpoints(gse, meta_df, primary_m0_only=primary_m0_only)
 
     if sample_subset is not None:
         ss = set(sample_subset)
         clin = clin[clin["gsm"].isin(ss)].copy()
-        if expr_df is not None:
-            keep = [c for c in expr_df.columns if c in set(clin["gsm"])]
-            expr_df = expr_df[keep]
+
+    if load_omics and expr_df is not None:
+        keep_cols = [c for c in expr_df.columns if c in set(clin["gsm"])]
+        expr_df = expr_df[keep_cols]
+        if map_probes_to_hgnc:
+            gpl_id = GEO_COHORT_TO_GPL[gse]
+            pmap = load_gpl_probe_to_hgnc_map(gpl_id, repo_root=root)
+            expr_df = collapse_probes_to_hgnc_n1(expr_df, pmap)
+            if max_genes is not None:
+                expr_df = expr_df.iloc[:max_genes]
 
     omics = {"rna": expr_df} if (load_omics and expr_df is not None) else {}
+    valid_surv = clin[clin["has_valid_survival"]]
     return CohortData(
         name=gse,
         role=SplitRole.STRICT_INDUCTIVE_EXTERNAL,
@@ -1572,7 +2172,11 @@ def load_nonbreast_geo_cohort(
         omics=omics,
         metadata={
             "cancer_type": spec["cancer_type"],
+            "gpl_platform": GEO_COHORT_TO_GPL.get(gse),
             "n_samples": int(len(clin)),
+            "n_valid_survival": int(len(valid_surv)),
+            "n_events": int((valid_surv["event_cr"] == 1.0).sum()),
+            "n_competing_deaths": int((valid_surv["event_cr"] == 2.0).sum()),
             "raw_n": int(len(meta_df)),
             "expr_shape": expr_shape,
             "expr_deferred": False,
@@ -1785,25 +2389,118 @@ def _filter_cptac_omics_matrix(
     cancer: str,
     sample_subset: Optional[set[str]] = None,
 ) -> pd.DataFrame:
-    """Normalize CPTAC column IDs (strip leading X) and hard-exclude quarantined IDs."""
-    renamed = {c: normalize_cptac_case_id(str(c)) for c in df.columns}
-    df = df.rename(columns=renamed)
-    keep_cols = [c for c in df.columns if not is_quarantined_cptac_id(c)]
-    if sample_subset is not None:
-        keep_cols = [c for c in keep_cols if c in sample_subset]
-    df = df[keep_cols]
-    # Explicit post-filter assertion: ZERO quarantined IDs may survive
-    leaked = [c for c in df.columns if is_quarantined_cptac_id(c)]
-    if leaked:
-        raise AssertionError(f"Quarantined CPTAC ID(s) leaked into {cancer} omics: {leaked}")
-    return df
+    """Normalize CPTAC column IDs: hard-drop `*_A`/`*_N` adjacent normals, strip `_T`,
+    strip leading `X`, deduplicate tumor aliquots, and hard-exclude quarantined IDs (HB-V2-2).
+    """
+    keep_raw_cols: list[Any] = []
+    norm_names: list[str] = []
+    for raw_c in df.columns:
+        raw_s = str(raw_c).strip()
+        # Hard-drop adjacent normal (_A / _N) columns BEFORE stripping suffixes
+        if _CPTAC_NORMAL_SUFFIX_RE.search(raw_s):
+            continue
+        # Check quarantine on raw ID (catches 604_T, X604_T, CPT000814, TCGA-*)
+        if is_quarantined_cptac_id(raw_s):
+            continue
+        stripped = _CPTAC_TUMOR_SUFFIX_RE.sub("", raw_s)
+        norm = normalize_cptac_case_id(stripped)
+        if is_quarantined_cptac_id(norm):
+            continue
+        if sample_subset is not None and norm not in sample_subset:
+            continue
+        keep_raw_cols.append(raw_c)
+        norm_names.append(norm)
+
+    if not keep_raw_cols:
+        return pd.DataFrame(index=df.index, columns=[], dtype=np.float32)
+
+    sub = df.loc[:, keep_raw_cols].copy()
+    sub.columns = pd.Index(norm_names)
+    # Deterministic collapse if duplicate tumor aliquots map to the same normalized case_id
+    if sub.columns.has_duplicates:
+        sub = sub.apply(pd.to_numeric, errors="coerce")
+        sub = sub.T.groupby(level=0, sort=False).mean().T
+
+    # Explicit post-filter assertions: ZERO quarantined IDs and ZERO _A/_N normals survive
+    leaked_q = [c for c in sub.columns if is_quarantined_cptac_id(str(c))]
+    if leaked_q:
+        raise AssertionError(f"Quarantined CPTAC ID(s) leaked into {cancer} omics: {leaked_q}")
+    leaked_n = [c for c in sub.columns if _CPTAC_NORMAL_SUFFIX_RE.search(str(c))]
+    if leaked_n:
+        raise AssertionError(f"Adjacent normal column(s) leaked into {cancer} omics: {leaked_n}")
+    return sub
+
+
+def load_cptac_maf_mutations(
+    repo_root: Optional[Path | str] = None,
+    case_ids: Optional[Sequence[str]] = None,
+) -> pd.DataFrame:
+    """Load CPTAC PanCan Union MAF (`_T` stripped, `_A`/`_N` dropped, `604` quarantined)."""
+    root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
+    maf_path = (
+        root
+        / "data/raw/cptac_pancan/zenodo_8394329"
+        / "harmonized-all_cancers-somatic_mutation-PanCan_Union_Maf_Broad_WashU_v1.1.maf.gz"
+    )
+    req_ids = {normalize_cptac_case_id(_CPTAC_TUMOR_SUFFIX_RE.sub("", str(c))) for c in case_ids} if case_ids is not None else None
+    keep_cols = ["Hugo_Symbol", "Variant_Classification", "Tumor_Sample_Barcode", "Protein_Change", "COHORT"]
+
+    chunks: list[pd.DataFrame] = []
+    for chunk in pd.read_csv(
+        maf_path,
+        sep="\t",
+        comment="#",
+        usecols=lambda c: c in keep_cols,
+        chunksize=100_000,
+        low_memory=False,
+    ):
+        raw_bc = chunk["Tumor_Sample_Barcode"].astype(str).str.strip()
+        is_norm = raw_bc.str.contains(_CPTAC_NORMAL_SUFFIX_RE)
+        raw_q = raw_bc.map(is_quarantined_cptac_id)
+        stripped = raw_bc.str.replace(_CPTAC_TUMOR_SUFFIX_RE, "", regex=True).map(normalize_cptac_case_id)
+        norm_q = stripped.map(is_quarantined_cptac_id)
+        mask = (~is_norm) & (~raw_q) & (~norm_q)
+        if req_ids is not None:
+            mask &= stripped.isin(req_ids)
+        sub = chunk.loc[mask].copy()
+        if len(sub) > 0:
+            sub["Tumor_Sample_Barcode"] = stripped.loc[mask].values
+            if "Protein_Change" in sub.columns:
+                sub = sub.rename(columns={"Protein_Change": "HGVSp_Short"})
+            chunks.append(sub)
+
+    if not chunks:
+        return pd.DataFrame(columns=["Hugo_Symbol", "Variant_Classification", "Tumor_Sample_Barcode", "HGVSp_Short", "COHORT"])
+    out = pd.concat(chunks, ignore_index=True)
+    if out["Tumor_Sample_Barcode"].map(is_quarantined_cptac_id).any():
+        raise AssertionError("Quarantined CPTAC case leaked into MAF mutations!")
+    return out
+
+
+def _map_cptac_index_to_hgnc(df: pd.DataFrame, ens_map: Mapping[str, str]) -> pd.DataFrame:
+    """Map Ensembl gene IDs (`ENSG...`) in CPTAC CNV/omics rows to HGNC symbols if present."""
+    if df.empty:
+        return df
+    sample_idx = [str(x).strip() for x in df.index[:10]]
+    if not any(s.startswith("ENSG") for s in sample_idx):
+        return df
+    mapped = [ens_map.get(str(x).strip().split(".", 1)[0], "") for x in df.index]
+    keep = [bool(s) for s in mapped]
+    if not any(keep):
+        return df
+    sub = df.loc[keep].copy()
+    sub.index = pd.Index([s for s in mapped if s], name="Hugo_Symbol")
+    sub = sub.apply(pd.to_numeric, errors="coerce")
+    if sub.index.has_duplicates:
+        sub = sub.groupby(level=0, sort=False).mean()
+    return sub.astype(np.float32)
 
 
 def load_cptac_cohort(
     phase_or_cancer: str = "cptac3",
     repo_root: Optional[Path | str] = None,
     load_omics: bool = False,
-    omics_modalities: Sequence[str] = ("proteomics", "phospho", "rna"),
+    omics_modalities: Sequence[str] = ("proteomics", "phospho", "rna", "mutations", "cna"),
     sample_subset: Optional[Sequence[str]] = None,
     max_features: Optional[int] = None,
     pdc_study_id: Optional[str] = None,
@@ -1893,28 +2590,46 @@ def load_cptac_cohort(
         norm_ss = {normalize_cptac_case_id(s) for s in sample_subset}
         clin = clin[clin["case_id"].isin(norm_ss)].copy()
 
-    omics: dict[str, dict[str, pd.DataFrame]] = {}
+    omics: dict[str, dict[str, Any]] = {}
     if load_omics:
         ss_set = set(clin["case_id"].tolist())
         mod_set = {m.lower() for m in omics_modalities}
+        _, ens_map = load_hgnc_protein_coding(repo_root=root) if "cna" in mod_set else (set(), {})
+        maf_all: Optional[pd.DataFrame] = None
+        if "mutations" in mod_set:
+            maf_all = load_cptac_maf_mutations(repo_root=root, case_ids=sorted(ss_set))
+
         for cancer in cancers:
             clow = cancer.lower()
-            c_omics: dict[str, pd.DataFrame] = {}
+            cancer_cases = set(clin.loc[clin["cancer_type"] == cancer, "case_id"].tolist())
+            c_omics: dict[str, Any] = {}
             if "proteomics" in mod_set:
                 matches = sorted(z_dir.glob(f"bcm-{clow}-proteomics-*Tumor*.txt.gz"))
                 if matches:
                     pdf = pd.read_csv(matches[0], sep="\t", index_col=0, nrows=max_features, low_memory=False)
-                    c_omics["proteomics"] = _filter_cptac_omics_matrix(pdf, cancer, ss_set)
+                    c_omics["proteomics"] = _filter_cptac_omics_matrix(pdf, cancer, cancer_cases)
             if "rna" in mod_set:
                 matches = sorted(z_dir.glob(f"bcm-{clow}-transcriptomics-*.txt.gz"))
                 if matches:
                     rdf = pd.read_csv(matches[0], sep="\t", index_col=0, nrows=max_features, low_memory=False)
-                    c_omics["rna"] = _filter_cptac_omics_matrix(rdf, cancer, ss_set)
+                    c_omics["rna"] = _filter_cptac_omics_matrix(rdf, cancer, cancer_cases)
             if "phospho" in mod_set:
                 pfile = s3_dir / f"{cancer}_phospho_tumor.txt"
                 if pfile.exists():
                     phdf = pd.read_csv(pfile, sep="\t", index_col=0, nrows=max_features, low_memory=False)
-                    c_omics["phospho"] = _filter_cptac_omics_matrix(phdf, cancer, ss_set)
+                    c_omics["phospho"] = _filter_cptac_omics_matrix(phdf, cancer, cancer_cases)
+            if "cna" in mod_set:
+                cnv_matches = sorted(z_dir.glob(f"bcm-{clow}-CNV-*.txt.gz")) + sorted(
+                    z_dir.glob(f"washu-{clow}-CNV-*.tsv.gz")
+                )
+                if cnv_matches:
+                    cdf = pd.read_csv(cnv_matches[0], sep="\t", index_col=0, nrows=max_features, low_memory=False)
+                    cdf = _filter_cptac_omics_matrix(cdf, cancer, cancer_cases)
+                    c_omics["cna"] = _map_cptac_index_to_hgnc(cdf, ens_map)
+            if "mutations" in mod_set and maf_all is not None:
+                c_omics["mutations"] = maf_all[
+                    maf_all["Tumor_Sample_Barcode"].isin(cancer_cases)
+                ].reset_index(drop=True)
             omics[cancer] = c_omics
 
     valid_pfs = clin[clin["has_valid_pfs"]]
@@ -1946,27 +2661,39 @@ def _load_depmap_matrix_subset(
     model_ids: Optional[set[str]] = None,
     max_genes: Optional[int] = None,
 ) -> pd.DataFrame:
-    """Chunked low-RAM subset loader for wide DepMap 24Q4 CSV matrices."""
+    """Fast low-RAM subset loader for wide DepMap 24Q4 CSV matrices (handles blank index header)."""
     with csv_path.open("r", encoding="utf-8", errors="replace") as f:
         header = [c.strip().strip('"') for c in f.readline().rstrip("\r\n").split(",")]
-    id_col = header[0]
-    feat_cols = header[1 : (1 + max_genes)] if max_genes is not None else header[1:]
-    usecols = [id_col] + feat_cols
+        feat_cols = header[1 : (1 + max_genes)] if max_genes is not None else header[1:]
+        clean_cols = [c.split(" (", 1)[0].strip() for c in feat_cols]
+        n_feat = len(feat_cols)
 
-    chunks = []
-    for chunk in pd.read_csv(csv_path, usecols=usecols, chunksize=200, low_memory=False):
-        chunk = chunk.rename(columns={id_col: "ModelID"})
-        chunk["ModelID"] = chunk["ModelID"].astype(str)
+        # Fast line-prefix scan when filtering to a small subset of cell lines (~50x faster!)
         if model_ids is not None:
-            chunk = chunk[chunk["ModelID"].isin(model_ids)]
-        if len(chunk) > 0:
-            chunks.append(chunk)
+            row_ids: list[str] = []
+            row_vals: list[list[float]] = []
+            for line in f:
+                comma = line.find(",")
+                if comma < 0:
+                    continue
+                mid = line[:comma].strip().strip('"')
+                if mid not in model_ids:
+                    continue
+                parts = line.rstrip("\r\n").split(",", n_feat + 1)[1 : 1 + n_feat]
+                row_ids.append(mid)
+                row_vals.append([float(x) if x not in ("", "NA", "NaN") else np.nan for x in parts])
+            if not row_ids:
+                return pd.DataFrame(columns=clean_cols, dtype=np.float32)
+            return pd.DataFrame(row_vals, index=pd.Index(row_ids, name="ModelID"), columns=clean_cols, dtype=np.float32)
 
-    if not chunks:
-        return pd.DataFrame(columns=feat_cols)
-    df = pd.concat(chunks, ignore_index=True).set_index("ModelID")
-    # Clean DepMap "SYMBOL (ENTREZ)" column names -> "SYMBOL"
-    df.columns = [c.split(" (", 1)[0].strip() for c in df.columns]
+    # Full-matrix path using integer column indices (avoids pandas `['']` empty-header ValueError!)
+    use_idx = list(range(0, 1 + n_feat))
+    df = pd.read_csv(csv_path, usecols=use_idx, low_memory=False)
+    id_col_actual = df.columns[0]
+    df = df.rename(columns={id_col_actual: "ModelID"})
+    df["ModelID"] = df["ModelID"].astype(str)
+    df = df.set_index("ModelID")
+    df.columns = clean_cols
     return df.astype(np.float32)
 
 
@@ -2003,6 +2730,77 @@ def load_gygi_proteomics_subset(
     if val_df.index.has_duplicates:
         val_df = val_df.groupby(level=0, sort=False).mean()
     return val_df.astype(np.float32)
+
+
+def _map_depmap_variant_info(vinfo: str, likely_lof: Any) -> str:
+    """Map DepMap 24Q4 `VariantInfo` / `LikelyLoF` to MAF-compatible `Variant_Classification`."""
+    low = str(vinfo).lower()
+    if "stop_gained" in low or "nonsense" in low:
+        return "Nonsense_Mutation"
+    if "frameshift" in low:
+        return "Frame_Shift_Del"
+    if "splice_donor" in low or "splice_acceptor" in low or "splice_site" in low:
+        return "Splice_Site"
+    if "start_lost" in low:
+        return "Translation_Start_Site"
+    if "stop_lost" in low:
+        return "Nonstop_Mutation"
+    if "missense" in low:
+        return "Missense_Mutation"
+    if "inframe_deletion" in low:
+        return "In_Frame_Del"
+    if "inframe_insertion" in low:
+        return "In_Frame_Ins"
+    if str(likely_lof).strip().lower() in ("true", "1"):
+        return "Nonsense_Mutation"
+    return "Silent"
+
+
+def load_depmap_somatic_mutations(
+    repo_root: Optional[Path | str] = None,
+    model_ids: Optional[Sequence[str]] = None,
+) -> pd.DataFrame:
+    """Streaming loader for DepMap 24Q4 `OmicsSomaticMutations.csv` mapped to MAF columns."""
+    root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
+    mpath = root / "data/staged/depmap_24q4/OmicsSomaticMutations.csv"
+    req = set(model_ids) if model_ids is not None else None
+    use_cols = ["ModelID", "HugoSymbol", "VariantInfo", "ProteinChange", "LikelyLoF", "Hotspot"]
+
+    chunks: list[pd.DataFrame] = []
+    for chunk in pd.read_csv(mpath, usecols=lambda c: c in use_cols, chunksize=100_000, low_memory=False):
+        if req is not None:
+            chunk = chunk[chunk["ModelID"].astype(str).isin(req)]
+        if len(chunk) > 0:
+            chunks.append(chunk)
+
+    if not chunks:
+        return pd.DataFrame(columns=["Hugo_Symbol", "Variant_Classification", "Tumor_Sample_Barcode", "HGVSp_Short", "is_hotspot"])
+    raw = pd.concat(chunks, ignore_index=True)
+    out = pd.DataFrame(
+        {
+            "Hugo_Symbol": raw["HugoSymbol"].astype(str).str.strip(),
+            "Variant_Classification": [
+                _map_depmap_variant_info(v, lof)
+                for v, lof in zip(
+                    raw.get("VariantInfo", ""),
+                    raw.get("LikelyLoF", False),
+                )
+            ],
+            "Tumor_Sample_Barcode": raw["ModelID"].astype(str).str.strip(),
+            "HGVSp_Short": raw.get("ProteinChange", pd.Series("", index=raw.index)).fillna("").astype(str),
+            "is_hotspot": raw.get("Hotspot", pd.Series(False, index=raw.index)).astype(str).str.lower().isin(["true", "1"]),
+        }
+    )
+    return out
+
+
+def load_depmap_common_essentials(repo_root: Optional[Path | str] = None) -> list[str]:
+    """Load DepMap 24Q4 `CRISPRInferredCommonEssentials.csv` stripping ` (ENTREZ)` suffix."""
+    root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
+    epath = root / "data/staged/depmap_24q4/CRISPRInferredCommonEssentials.csv"
+    df = pd.read_csv(epath)
+    col = df.columns[0]
+    return sorted({str(x).split(" (", 1)[0].strip() for x in df[col].dropna() if str(x).strip()})
 
 
 def load_metmap_depmap_cohort(
@@ -2102,6 +2900,16 @@ def load_metmap_depmap_cohort(
             model_ids=mids,
             max_genes=max_genes,
         )
+        omics["mutations"] = load_depmap_somatic_mutations(
+            repo_root=root,
+            model_ids=sorted(mids),
+        )
+        omics["crispr_chronos"] = _load_depmap_matrix_subset(
+            dm_dir / "CRISPRGeneEffect.csv",
+            model_ids=mids,
+            max_genes=max_genes,
+        )
+        omics["common_essentials"] = load_depmap_common_essentials(repo_root=root)
         omics["gygi_proteomics"] = load_gygi_proteomics_subset(
             repo_root=root,
             ccle_names=out_df["CCLE_name"].tolist(),
@@ -2128,6 +2936,7 @@ __all__ = [
     "COHORT_ROLE_MAP",
     "CohortData",
     "DEFAULT_REPO_ROOT",
+    "GEO_COHORT_TO_GPL",
     "LOCO_LINEAGE_TO_SSL_COHORTS_EXCLUDED",
     "LOCO_LINEAGE_TO_TCGA_TYPES",
     "ManifestLoader",
@@ -2137,6 +2946,7 @@ __all__ = [
     "assert_no_banned_covariates",
     "assert_ssl_boundary",
     "check_cptac_tcga_maf_jaccard",
+    "collapse_probes_to_hgnc_n1",
     "compute_file_hashes",
     "filter_tcga_liu_table3",
     "get_cohort_role",
@@ -2144,12 +2954,17 @@ __all__ = [
     "is_banned_cptac_pdc_study",
     "is_quarantined_cptac_id",
     "load_cptac_cohort",
+    "load_cptac_maf_mutations",
+    "load_depmap_common_essentials",
+    "load_depmap_somatic_mutations",
+    "load_gpl_probe_to_hgnc_map",
     "load_gse2034_cohort",
     "load_gse7390_cohort",
     "load_gse25066_cohort",
     "load_gygi_proteomics_subset",
     "load_hgnc_protein_coding",
     "load_impact_panels",
+    "load_metabric_173_panel",
     "load_metabric_cohort",
     "load_metmap_depmap_cohort",
     "load_moffitt_crc_deduplicated",
@@ -2160,6 +2975,8 @@ __all__ = [
     "load_scanb_expression_chunked",
     "load_tcga_cohort",
     "load_tcga_ebpp_rna_subset",
+    "load_tcga_gene_cna",
+    "load_tcga_mc3_mutations",
     "normalize_cohort_name",
     "normalize_cptac_case_id",
     "parse_geo_series_matrix",

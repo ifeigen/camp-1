@@ -2674,5 +2674,96 @@
         }
       }
     }
+  },
+  "geo_platform_annotations": {
+    "GPL96": {
+      "rel_path": "data/raw/geo_platforms/GPL96.soft.txt.gz",
+      "bytes": 6046164,
+      "sha256": "a93f49dc371a3373ce091f55750eed243ec8c5d6cf1cc28da718f3bc4e098563",
+      "source_url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GPL96&targ=self&form=text&view=data",
+      "note": "Affymetrix HG-U133A platform table for GSE2034, GSE7390, GSE25066 (HB-V2-3)",
+      "verified_utc": "2026-12-27T14:40:57.232329+00:00"
+    },
+    "GPL570": {
+      "rel_path": "data/raw/geo_platforms/GPL570.soft.txt.gz",
+      "bytes": 11620690,
+      "sha256": "39e69b5782665260b18de48b83359d53a61a395cbae83a57702bc408fa39aa17",
+      "source_url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GPL570&targ=self&form=text&view=data",
+      "note": "Affymetrix HG-U133 Plus 2.0 platform table for GSE14333, GSE17536, GSE30219, GSE31210, GSE39582, GSE50081 (HB-V2-3)",
+      "verified_utc": "2026-12-27T14:40:57.271303+00:00"
+    },
+    "GPL10558": {
+      "rel_path": "data/raw/geo_platforms/GPL10558.soft.txt.gz",
+      "bytes": 15089872,
+      "sha256": "64e49f1bc0ddae0e1a4fb4690480e504249a1391f559b0b2c9edd74944de1659",
+      "source_url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GPL10558&targ=self&form=text&view=data",
+      "note": "Illumina HumanHT-12 V4.0 platform table for GSE65858 (HB-V2-3)",
+      "verified_utc": "2026-12-27T14:40:57.608103+00:00"
+    },
+    "GPL25318": {
+      "rel_path": "data/raw/geo_platforms/GPL25318.soft.txt.gz",
+      "bytes": 6979730,
+      "sha256": "27271d1155298dcf4c624ae900f9caf69fbf5d8f1957736f707f918772677f4f",
+      "source_url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GPL25318&targ=self&form=text&view=data",
+      "note": "Almac Xcel Prostate platform table for GSE116918 (HB-V2-3)",
+      "verified_utc": "2026-12-27T14:40:57.773397+00:00"
+    }
+  },
+  "metabric_omics_cbioportal": {
+    "panel_METABRIC_173": {
+      "rel_path": "data/raw/cbioportal/panel_METABRIC_173.json",
+      "bytes": 12848,
+      "sha256": "9978ba15f0832b6ea0580f5d1b24ca02679b3e4c79eb90dbf27c225c23167e82",
+      "source_url": "https://www.cbioportal.org/api/gene-panels/METABRIC_173",
+      "note": "Exact 173-gene METABRIC targeted DNA sequencing panel definition (HB-V2-4)",
+      "verified_utc": "2026-12-27T14:40:57.773895+00:00"
+    },
+    "brca_metabric_mutations": {
+      "rel_path": "data/raw/cbioportal/brca_metabric_mutations.tsv.gz",
+      "bytes": 236754,
+      "sha256": "327b51c046a9ba0812dc1c994c6772ff703ed52249e04d3ea79b8d9b70e3155e",
+      "source_url": "https://www.cbioportal.org/api/molecular-profiles/brca_metabric_mutations/mutations/fetch",
+      "note": "METABRIC targeted somatic mutations (13,183 calls across 173 genes, HB-V2-4)",
+      "verified_utc": "2026-12-27T14:40:57.775050+00:00"
+    },
+    "brca_metabric_cna": {
+      "rel_path": "data/raw/cbioportal/brca_metabric_cna.parquet",
+      "bytes": 8099304,
+      "sha256": "6c4fe54ab6899b1f039d120e62f812b52fc07a9d81855dc6ecbef02eb0a732ab",
+      "source_url": "https://www.cbioportal.org/api/molecular-profiles/brca_metabric_cna/discrete-copy-number/fetch",
+      "note": "METABRIC discrete copy-number matrix (18,420 HGNC genes x 2,173 samples, HB-V2-4)",
+      "verified_utc": "2026-12-27T14:40:57.812122+00:00"
+    },
+    "brca_metabric_mrna": {
+      "rel_path": "data/raw/cbioportal/brca_metabric_mrna.parquet",
+      "bytes": 164608139,
+      "sha256": "09c41c3384c771ffd8fe6df4fe53aaeb6e704ef0cfb406efac814e77dbef7f5f",
+      "source_url": "https://www.cbioportal.org/api/molecular-profiles/brca_metabric_mrna/molecular-data/fetch",
+      "note": "METABRIC Illumina HT-12 v3 log2 mRNA matrix (18,243 HGNC genes x 1,980 samples, HB-V2-4)",
+      "verified_utc": "2026-12-27T14:40:58.293503+00:00"
+    }
+  },
+  "tcga_hg19_gene_coords": {
+    "rel_path": "data/raw/refs/hg19_ncbiRefSeqCurated.txt.gz",
+    "bytes": 4607912,
+    "sha256": "daf41b6c1a7465f71e0de1e680b973249b9345bab6adad15b48acd620ea30062",
+    "source_url": "https://hgdownload.soe.ucsc.edu/goldenPath/hg19/database/ncbiRefSeqCurated.txt.gz",
+    "note": "UCSC hg19 RefSeq curated gene coordinates for TCGA SNP6 segment-to-gene log2 CNA mapping (HB-V2-4)",
+    "verified_utc": "2026-12-27T14:40:58.477965+00:00"
+  },
+  "cptac3_competing_death_reconciliation_w_v2_2": {
+    "canonical_stage4_to_8_competing_deaths": 115,
+    "canonical_n_valid_pfs": 673,
+    "canonical_n_pfs_events": 199,
+    "raw_total_rows_across_7_cohorts": 728,
+    "raw_pfs0_os1_ignoring_nan_pfs_days": 131,
+    "excluded_nan_pfs_days_diff": 16,
+    "excluded_breakdown_by_cancer": {
+      "GBM": 8,
+      "HNSCC": 2,
+      "LSCC": 5,
+      "PDAC": 1
+    },
+    "note": "All 16 excluded rows have PFS_days == NaN (8 with finite OS_days > 0, 8 with OS_days == NaN). Canonical Stage 4-8 competing-risk denominator strictly requires PFS_days > 0 -> n_valid_pfs = 673, n_pfs_events = 199, n_competing_deaths = 115."
   }
 }

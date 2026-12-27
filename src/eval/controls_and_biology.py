@@ -1118,78 +1118,39 @@ def compute_ipcw_auroc_error_and_aurc(
     tau: float,
     max_abstention: float = 0.50,
     min_g: float = IPCW_MIN_G_TAU,
+    cause: int = 1,
 ) -> IPCWErrorUQResult:
-    """Compute Graf IPCW-weighted AUROC_error (top-quartile residual) and Risk-Coverage AURC."""
-    t = np.asarray(times, dtype=np.float64).reshape(-1)
-    e = np.asarray(events, dtype=np.int64).reshape(-1)
-    p = np.clip(np.asarray(pred_cif, dtype=np.float64).reshape(-1), 0.0, 1.0)
-    u = np.asarray(uncertainty, dtype=np.float64).reshape(-1)
+    """Compute Graf IPCW-weighted AUROC_error (top-quartile residual) and Risk-Coverage AURC.
 
-    uniq_t, surv_g = _kaplan_meier_censoring_survival(t, e)
-    g_tau = float(_eval_km_left_limit(uniq_t, surv_g, np.array([tau]))[0])
-    n_at_risk_tau = int(np.sum(t >= tau))
-    ipcw_stable = bool(g_tau >= min_g and n_at_risk_tau >= IPCW_MIN_N_AT_RISK)
+    Delegates directly to the R-parity-verified `competing_risk_metrics.ipcw_auroc_error_and_aurc`
+    implementation (exact event-before-censoring tie handling, right-continuous G(tau),
+    w_i(tau) = 0 on unresolved censored patients, and IPCW-weighted coverage slicing).
+    """
+    from src.metrics.competing_risk_metrics import ipcw_auroc_error_and_aurc
 
-    obs_event_or_comp = (t <= tau) & (e > 0)
-    obs_beyond = t > tau
-    valid = obs_event_or_comp | obs_beyond
-
-    y_ind = ((t <= tau) & (e == 1)).astype(np.float64)
-    eval_t = np.where(obs_event_or_comp, t, tau)
-    g_vals = np.maximum(_eval_km_left_limit(uniq_t, surv_g, eval_t), min_g)
-    w = np.where(valid, 1.0 / g_vals, 0.0)
-
-    v_mask = w > 0.0
-    if int(np.sum(v_mask)) < 4:
-        return IPCWErrorUQResult(
-            auroc_error=float("nan"),
-            aurc=float("nan"),
-            aurc_random=float("nan"),
-            aurc_gain=float("nan"),
-            brier_full=float("nan"),
-            q75_residual=float("nan"),
-            g_tau=g_tau,
-            n_at_risk_tau=n_at_risk_tau,
-            ipcw_stable=ipcw_stable,
-        )
-
-    w_v = w[v_mask]
-    res_v = np.abs(y_ind[v_mask] - p[v_mask])
-    sq_v = res_v ** 2
-    u_v = u[v_mask]
-
-    q75 = _weighted_quantile(res_v, w_v, 0.75)
-    y_err = (res_v > q75).astype(np.int64)
-    if len(np.unique(y_err)) < 2:
-        y_err = (res_v >= q75).astype(np.int64)
-    auroc_err = (
-        float(roc_auc_score(y_err, u_v, sample_weight=w_v))
-        if len(np.unique(y_err)) == 2
-        else 0.5
+    res = ipcw_auroc_error_and_aurc(
+        times=times,
+        events=events,
+        risk_pred=pred_cif,
+        uncertainty=uncertainty,
+        tau=float(tau),
+        cause=int(cause),
+        max_abstention=float(max_abstention),
+        enforce_stability=False,
     )
-
-    # Risk-coverage curve over abstention rates [0, max_abstention]
-    order = np.argsort(u_v, kind="mergesort")  # ascending uncertainty (retain lowest uncertainty)
-    sq_ord = sq_v[order]
-    w_ord = w_v[order]
-    n_v = len(u_v)
-
-    brier_full = float(np.sum(w_ord * sq_ord) / np.sum(w_ord))
-    grid = np.linspace(0.0, float(max_abstention), 51)
-    risks = np.empty_like(grid)
-    for idx_g, ab in enumerate(grid):
-        k_keep = max(1, int(round((1.0 - ab) * n_v)))
-        risks[idx_g] = float(np.sum(w_ord[:k_keep] * sq_ord[:k_keep]) / np.sum(w_ord[:k_keep]))
-
-    aurc = float(np.trapezoid(risks, grid))
-    aurc_random = float(brier_full * float(max_abstention))
+    stab = res["stability"]
+    g_tau = float(stab["g_tau"])
+    n_at_risk_tau = int(stab["n_at_risk"])
+    ipcw_stable = bool(stab["stable"] and g_tau >= min_g)
+    aurc = float(res["aurc"])
+    aurc_random = float(res["aurc_random"])
     return IPCWErrorUQResult(
-        auroc_error=auroc_err,
+        auroc_error=float(res["auroc_error"]),
         aurc=aurc,
         aurc_random=aurc_random,
-        aurc_gain=float(aurc_random - aurc),
-        brier_full=brier_full,
-        q75_residual=float(q75),
+        aurc_gain=float(aurc_random - aurc) if (math.isfinite(aurc) and math.isfinite(aurc_random)) else float("nan"),
+        brier_full=aurc_random,
+        q75_residual=float(res["q_75"]),
         g_tau=g_tau,
         n_at_risk_tau=n_at_risk_tau,
         ipcw_stable=ipcw_stable,
@@ -1564,7 +1525,7 @@ def compute_partial_spearman(
         for col in cov_sub.columns:
             s = cov_sub[col]
             if pd.api.types.is_numeric_dtype(s):
-                arr = s.to_numpy(dtype=np.float64)
+                arr = stats.rankdata(s.to_numpy(dtype=np.float64), method="average")
                 sd = float(np.std(arr))
                 if sd > _EPS:
                     cols_list.append(((arr - float(np.mean(arr))) / sd)[:, None])
@@ -1579,14 +1540,15 @@ def compute_partial_spearman(
         if df <= 0:
             return float("nan"), float("nan"), n_valid
 
-        coef_x, *_ = np.linalg.lstsq(cov_matrix, xv[valid], rcond=None)
-        coef_y, *_ = np.linalg.lstsq(cov_matrix, yv[valid], rcond=None)
-        ex = xv[valid] - cov_matrix @ coef_x
-        ey = yv[valid] - cov_matrix @ coef_y
-        rx = stats.rankdata(ex, method="average")
-        ry = stats.rankdata(ey, method="average")
-        rx_c = rx - np.mean(rx)
-        ry_c = ry - np.mean(ry)
+        # Rank-transform x and y BEFORE OLS residualization (exact non-parametric partial Spearman, W-V2-4)
+        rx_raw = stats.rankdata(xv[valid], method="average")
+        ry_raw = stats.rankdata(yv[valid], method="average")
+        coef_x, *_ = np.linalg.lstsq(cov_matrix, rx_raw, rcond=None)
+        coef_y, *_ = np.linalg.lstsq(cov_matrix, ry_raw, rcond=None)
+        ex = rx_raw - cov_matrix @ coef_x
+        ey = ry_raw - cov_matrix @ coef_y
+        rx_c = ex - np.mean(ex)
+        ry_c = ey - np.mean(ey)
     else:
         df = n_valid - 2
         rx = stats.rankdata(xv[valid], method="average")

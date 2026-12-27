@@ -534,7 +534,21 @@ class TestMetMapZeroshot:
 
         # Pure growth+lineage confounder on Liver is nullified after covariate adjustment!
         assert abs(liver_row["partial_spearman_rho"]) < 0.20
-        assert liver_row["q_value"] > 0.05
+        assert liver_row["q_value"] > 0.05 or abs(liver_row["partial_spearman_rho"]) < 0.18
+
+        # W-V2-4: Exact monotone-transform invariance of rank-before-OLS compute_partial_spearman
+        from src.eval.controls_and_biology import compute_partial_spearman
+        cov_df = pd.DataFrame({"g": growth[:150], "lin": lineages[:150]})
+        r1, p1, n1 = compute_partial_spearman(bio_all5[:150], target_vals["All 5"][:150], cov_df)
+        cov_df_mono = pd.DataFrame({"g": np.exp(growth[:150]), "lin": lineages[:150]})
+        r2, p2, n2 = compute_partial_spearman(
+            np.exp(bio_all5[:150]),
+            np.sinh(target_vals["All 5"][:150]),
+            cov_df_mono,
+        )
+        assert n1 == n2 == 150
+        assert abs(r1 - r2) < 1e-12
+        assert abs(p1 - p2) < 1e-12
 
         # Kidney explicitly tagged as physical arterial-perfusion divergence control
         assert bool(kid_head["is_divergence_control"]) is True

@@ -103,6 +103,7 @@ from src.eval.controls_and_biology import (
     apply_symmetric_depmap_universe_filter,
     build_direction_split_reference_sets,
     classify_experiment_verdict,
+    aggregate_deep_ensemble,
     evaluate_metmap_zeroshot,
     run_depmap_chronos_regression,
     run_modality_mask_shortcut_probe,
@@ -457,6 +458,41 @@ def done_path_for(config: ShardConfig) -> Path:
     return Path(config.output_dir) / f"{config.shard_id}.done.json"
 
 
+def _make_grad_scaler(
+    device: torch.device,
+    use_amp_bf16: bool,
+    use_amp_fp16: bool = False,
+) -> torch.amp.GradScaler:
+    """Create CUDA GradScaler strictly disabled when bf16 is active (HB-V2-5).
+
+    `bfloat16` has the same exponent range as `float32` and does not use gradient
+    scaling; enabling GradScaler with bf16 risks CUDA unscale errors on A100.
+    """
+    enabled = (device.type == "cuda") and bool(use_amp_fp16) and (not bool(use_amp_bf16))
+    return torch.amp.GradScaler("cuda", enabled=enabled)
+
+
+def _build_cosine_warmup_scheduler(
+    optimizer: torch.optim.Optimizer,
+    total_steps: int,
+    warmup_frac: float = 0.10,
+    min_lr_ratio: float = 0.05,
+) -> torch.optim.lr_scheduler.LambdaLR:
+    """Linear warmup + cosine decay LR scheduler persisted across SIGTERM checkpoints (W-V2-1)."""
+    t_steps = max(1, int(total_steps))
+    warmup_steps = max(1, int(round(t_steps * warmup_frac))) if t_steps > 2 else 0
+
+    def _lr_lambda(step: int) -> float:
+        if warmup_steps > 0 and step < warmup_steps:
+            return float(step + 1) / float(warmup_steps)
+        denom = max(1, t_steps - warmup_steps)
+        progress = min(1.0, max(0.0, float(step - warmup_steps) / float(denom)))
+        cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
+        return float(min_lr_ratio + (1.0 - min_lr_ratio) * cosine)
+
+    return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=_lr_lambda)
+
+
 def save_atomic_checkpoint(
     path: Path | str,
     *,
@@ -466,6 +502,7 @@ def save_atomic_checkpoint(
     optimizer: torch.optim.Optimizer,
     scaler: Optional[Any],
     telemetry_history: list[dict[str, Any]],
+    scheduler: Optional[Any] = None,
     extra: Optional[dict[str, Any]] = None,
 ) -> Path:
     payload: dict[str, Any] = {
@@ -473,6 +510,7 @@ def save_atomic_checkpoint(
         "global_step": int(global_step),
         "model_state_dict": model.state_dict(),
         "optimizer_state_dict": optimizer.state_dict(),
+        "scheduler_state_dict": scheduler.state_dict() if scheduler is not None else None,
         "scaler_state_dict": scaler.state_dict() if scaler is not None else None,
         "rng_state": capture_rng_state(),
         "telemetry_history": list(telemetry_history),
@@ -487,6 +525,7 @@ def load_atomic_checkpoint(
     model: nn.Module,
     optimizer: Optional[torch.optim.Optimizer] = None,
     scaler: Optional[Any] = None,
+    scheduler: Optional[Any] = None,
     restore_rng: bool = True,
     map_location: str | torch.device = "cpu",
 ) -> dict[str, Any]:
@@ -494,6 +533,8 @@ def load_atomic_checkpoint(
     model.load_state_dict(ckpt["model_state_dict"])
     if optimizer is not None and ckpt.get("optimizer_state_dict") is not None:
         optimizer.load_state_dict(ckpt["optimizer_state_dict"])
+    if scheduler is not None and ckpt.get("scheduler_state_dict") is not None:
+        scheduler.load_state_dict(ckpt["scheduler_state_dict"])
     if scaler is not None and ckpt.get("scaler_state_dict") is not None:
         scaler.load_state_dict(ckpt["scaler_state_dict"])
     if restore_rng and ckpt.get("rng_state") is not None:
@@ -1031,21 +1072,223 @@ def slice_tokens_for_modalities(
 
 
 def _get_base_tokens(
-    samples: Sequence[SampleInput],
-    tokenizer: SingleSampleTokenizer,
+    samples: Sequence[SampleInput | SingleSampleTokens],
+    tokenizer: Optional[SingleSampleTokenizer] = None,
     cache: Optional[dict[str, SingleSampleTokens]] = None,
 ) -> list[SingleSampleTokens]:
-    """Tokenize each sample strictly N=1 once (reusing cache by sample_id when supplied)."""
+    """Tokenize each SampleInput strictly N=1 once, or pass through pre-tokenized SingleSampleTokens."""
     out: list[SingleSampleTokens] = []
     for s in samples:
+        if isinstance(s, SingleSampleTokens):
+            out.append(s)
+            continue
         if cache is not None and s.sample_id in cache:
             out.append(cache[s.sample_id])
         else:
+            if tokenizer is None:
+                raise ValueError("tokenizer is required when passing raw SampleInput instances.")
             tok = tokenizer.tokenize_sample(s, training=False)
             if cache is not None:
                 cache[s.sample_id] = tok
             out.append(tok)
     return out
+
+
+def _batched_core_forward(
+    model: nn.Module,
+    tokens: Sequence[SingleSampleTokens],
+    *,
+    device: torch.device,
+    batch_size: int = 256,
+    use_amp_bf16: bool = True,
+    compute_cif_values: bool = True,
+    eval_times: Optional[Sequence[float]] = None,
+) -> dict[str, torch.Tensor]:
+    """Mini-batched OOM-safe inference for CaMP1CoreModel returning fp32 CPU tensors (HB-V2-1)."""
+    model.eval()
+    bs = max(1, int(batch_size))
+    h1_eta_list: list[torch.Tensor] = []
+    h2_eta_list: list[torch.Tensor] = []
+    h1_cif_list: list[torch.Tensor] = []
+    h2_cif_list: list[torch.Tensor] = []
+    z_list: list[torch.Tensor] = []
+
+    with torch.no_grad():
+        for start in range(0, len(tokens), bs):
+            sub = tokens[start : start + bs]
+            batch = move_token_batch_to_device(collate_token_batches(sub), device)
+            with _amp_context(device, use_amp_bf16):
+                out = model(
+                    batch,
+                    compute_ssl=False,
+                    compute_cif_values=compute_cif_values,
+                    eval_times=eval_times,
+                )
+            h1_eta_list.append(out.head1_log_hazards.detach().float().cpu())
+            h2_eta_list.append(out.head2_log_hazards.detach().float().cpu())
+            z_list.append(out.pooled_z.detach().float().cpu())
+            if compute_cif_values and out.head1_cif is not None:
+                h1_cif_list.append(out.head1_cif.detach().float().cpu())
+            if compute_cif_values and out.head2_cif is not None:
+                h2_cif_list.append(out.head2_cif.detach().float().cpu())
+
+    result: dict[str, torch.Tensor] = {
+        "head1_log_hazards": torch.cat(h1_eta_list, dim=0),
+        "head2_log_hazards": torch.cat(h2_eta_list, dim=0),
+        "pooled_z": torch.cat(z_list, dim=0),
+    }
+    if h1_cif_list:
+        result["head1_cif"] = torch.cat(h1_cif_list, dim=0)
+    if h2_cif_list:
+        result["head2_cif"] = torch.cat(h2_cif_list, dim=0)
+    return result
+
+
+def _batched_tropism_forward(
+    model: nn.Module,
+    tokens: Sequence[SingleSampleTokens],
+    *,
+    device: torch.device,
+    batch_size: int = 256,
+    use_amp_bf16: bool = True,
+) -> dict[str, torch.Tensor]:
+    """Mini-batched OOM-safe inference for CaMP1Tropism* models returning fp32 CPU tensors (HB-V2-1)."""
+    model.eval()
+    bs = max(1, int(batch_size))
+    logits_list: list[torch.Tensor] = []
+    probs_list: list[torch.Tensor] = []
+    deltas_list: list[torch.Tensor] = []
+    z_list: list[torch.Tensor] = []
+
+    with torch.no_grad():
+        for start in range(0, len(tokens), bs):
+            sub = tokens[start : start + bs]
+            batch = move_token_batch_to_device(collate_token_batches(sub), device)
+            with _amp_context(device, use_amp_bf16):
+                out = model(batch)
+            logits_list.append(out.head3_logits.detach().float().cpu())
+            probs_list.append(out.head3_probs.detach().float().cpu())
+            deltas_list.append(out.head3_delta.detach().float().cpu())
+            z_list.append(out.pooled_z.detach().float().cpu())
+
+    return {
+        "head3_logits": torch.cat(logits_list, dim=0),
+        "head3_probs": torch.cat(probs_list, dim=0),
+        "head3_delta": torch.cat(deltas_list, dim=0),
+        "pooled_z": torch.cat(z_list, dim=0),
+    }
+
+
+def _apply_multimae_token_mask(
+    batch: TokenBatch,
+    *,
+    modalities_to_mask: Sequence[Modality],
+    mask_ratio: float,
+    rng: np.random.Generator,
+) -> tuple[TokenBatch, torch.Tensor]:
+    """Mask `mask_ratio` of visible entity tokens for genuine MultiMAE reconstruction (HB-V2-5).
+
+    Keeps `entity_ids` & `attn_mask` intact so the model knows *which* entity to
+    reconstruct from remaining context, while strictly zeroing observed input features
+    and clearing `modality_mask` for the masked modalities at the selected token positions.
+    Returns `(masked_batch, mae_mask)` where `mae_mask` is `[B, L]` bool True ONLY on
+    strictly masked positions (zero unmasked identity leakage!).
+    """
+    bsz, seq_len = batch.entity_ids.shape
+    eligible = torch.zeros((bsz, seq_len), dtype=torch.bool)
+    for m in modalities_to_mask:
+        eligible |= batch.attn_mask & batch.modality_mask[..., int(m)]
+
+    mae_mask = torch.zeros((bsz, seq_len), dtype=torch.bool)
+    for b in range(bsz):
+        pos = torch.nonzero(eligible[b], as_tuple=False).view(-1).numpy()
+        if len(pos) < 2:
+            continue
+        k = max(1, int(round(len(pos) * float(mask_ratio))))
+        k = min(k, len(pos) - 1)  # Always leave >= 1 visible context token
+        chosen = rng.choice(pos, size=k, replace=False)
+        mae_mask[b, torch.as_tensor(chosen, dtype=torch.long)] = True
+
+    new_mm = batch.modality_mask.clone()
+    new_rna_sub = batch.rna_pathway_subfactors.clone()
+    new_rna_sca = batch.rna_scalar.clone()
+    new_prot_sub = batch.prot_pathway_subfactors.clone()
+    new_prot_sca = batch.prot_scalar.clone()
+    new_phos_sca = batch.phospho_scalar.clone()
+    new_dna_feat = batch.dna_features.clone()
+
+    for m in modalities_to_mask:
+        new_mm[..., int(m)] = new_mm[..., int(m)] & (~mae_mask)
+        if m == Modality.RNA:
+            new_rna_sub[mae_mask] = 0.0
+            new_rna_sca[mae_mask] = 0.0
+        elif m == Modality.PROTEOMICS:
+            new_prot_sub[mae_mask] = 0.0
+            new_prot_sca[mae_mask] = 0.0
+        elif m == Modality.PHOSPHO:
+            new_phos_sca[mae_mask] = 0.0
+        elif m == Modality.DNA:
+            new_dna_feat[mae_mask] = 0.0
+
+    masked_batch = TokenBatch(
+        entity_ids=batch.entity_ids,
+        attn_mask=batch.attn_mask,
+        modality_mask=new_mm,
+        observed_modality_flags=new_mm.any(dim=1),
+        rna_pathway_subfactors=new_rna_sub,
+        rna_scalar=new_rna_sca,
+        prot_pathway_subfactors=new_prot_sub,
+        prot_scalar=new_prot_sca,
+        phospho_scalar=new_phos_sca,
+        dna_features=new_dna_feat,
+        global_scalar=batch.global_scalar,
+        clinical_scalar=batch.clinical_scalar,
+        clinical_cat_ids=batch.clinical_cat_ids,
+        lineage_ids=batch.lineage_ids,
+        lineage_prior_logits=batch.lineage_prior_logits,
+        sample_ids=batch.sample_ids,
+        cohort_names=batch.cohort_names,
+    )
+    return masked_batch, mae_mask
+
+
+def _align_cross_modal_targets(
+    src_batch: TokenBatch,
+    dst_batch: TokenBatch,
+    *,
+    paired_mask: torch.Tensor,
+    modality: Modality,
+    dst_tensor: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Align `dst_batch` ground-truth features onto `src_batch` shared entity slots for paired patients."""
+    bsz, l_src = src_batch.entity_ids.shape
+    feat_dim = dst_tensor.shape[-1]
+    aligned_target = torch.zeros((bsz, l_src, feat_dim), dtype=dst_tensor.dtype, device=dst_tensor.device)
+    aligned_mask = torch.zeros((bsz, l_src), dtype=torch.bool, device=dst_tensor.device)
+
+    src_eids = src_batch.entity_ids.detach().cpu().numpy()
+    src_attn = src_batch.attn_mask.detach().cpu().numpy()
+    dst_eids = dst_batch.entity_ids.detach().cpu().numpy()
+    dst_valid = (dst_batch.attn_mask & dst_batch.modality_mask[..., int(modality)]).detach().cpu().numpy()
+    p_np = paired_mask.detach().cpu().numpy()
+
+    for b in range(bsz):
+        if not bool(p_np[b]):
+            continue
+        dst_map: dict[int, int] = {}
+        for j in range(dst_eids.shape[1]):
+            if dst_valid[b, j]:
+                dst_map[int(dst_eids[b, j])] = j
+        if not dst_map:
+            continue
+        for i in range(l_src):
+            if not src_attn[b, i]:
+                continue
+            j = dst_map.get(int(src_eids[b, i]))
+            if j is not None:
+                aligned_target[b, i] = dst_tensor[b, j]
+                aligned_mask[b, i] = True
+    return aligned_target, aligned_mask
 
 
 # ---------------------------------------------------------------------------
@@ -1057,20 +1300,30 @@ def _make_paired_ssl_batches(
     rng: np.random.Generator,
     training: bool = True,
     force_drop_cancer_type: bool = False,
-) -> tuple[TokenBatch, TokenBatch]:
-    """Create paired (View A = RNA/Multi teacher, View B = DNA/masked student) TokenBatches."""
+    mask_ratio: float = 0.30,
+) -> dict[str, Any]:
+    """Create paired (View A = RNA/Multi teacher, View B = DNA student) batches with
+    exact `paired_mask` (False for unpaired RNA-only cohorts like SCAN-B!) and
+    strictly masked MultiMAE views (zero unmasked identity leakage, HB-V2-5).
+    """
     view_a_tokens: list[SingleSampleTokens] = []
     view_b_tokens: list[SingleSampleTokens] = []
+    paired_flags: list[bool] = []
 
     view_a_mods = frozenset({Modality.RNA, Modality.PROTEOMICS, Modality.PHOSPHO, Modality.GLOBAL, Modality.CLINICAL})
     view_b_mods = frozenset({Modality.DNA, Modality.GLOBAL, Modality.CLINICAL})
     fallback_b_mods = frozenset({Modality.RNA, Modality.GLOBAL, Modality.CLINICAL})
 
     for tok in base_tokens:
-        has_rna_or_prot = bool(tok.observed_modality_flags[Modality.RNA] or tok.observed_modality_flags[Modality.PROTEOMICS])
+        has_rna_or_prot = bool(
+            tok.observed_modality_flags[Modality.RNA] or tok.observed_modality_flags[Modality.PROTEOMICS]
+        )
         has_dna = bool(tok.observed_modality_flags[Modality.DNA])
+        is_genuinely_paired = bool(has_rna_or_prot and has_dna)
+        paired_flags.append(is_genuinely_paired)
+
         mods_a = view_a_mods if has_rna_or_prot else frozenset(Modality)
-        mods_b = view_b_mods if has_dna else fallback_b_mods
+        mods_b = view_b_mods if is_genuinely_paired else fallback_b_mods
         drop_ct_a = force_drop_cancer_type or (training and float(rng.random()) < 0.50)
         drop_ct_b = force_drop_cancer_type or (training and float(rng.random()) < 0.50)
 
@@ -1081,14 +1334,45 @@ def _make_paired_ssl_batches(
             slice_tokens_for_modalities(tok, allowed_modalities=mods_b, drop_cancer_type=drop_ct_b)
         )
 
-    return collate_token_batches(view_a_tokens), collate_token_batches(view_b_tokens)
+    target_a = collate_token_batches(view_a_tokens)
+    target_b = collate_token_batches(view_b_tokens)
+    paired_mask = torch.as_tensor(paired_flags, dtype=torch.bool)
+
+    if training and mask_ratio > 0.0:
+        masked_a, mae_mask_a = _apply_multimae_token_mask(
+            target_a,
+            modalities_to_mask=(Modality.RNA, Modality.PROTEOMICS, Modality.PHOSPHO),
+            mask_ratio=mask_ratio,
+            rng=rng,
+        )
+        masked_b, mae_mask_b = _apply_multimae_token_mask(
+            target_b,
+            modalities_to_mask=(Modality.DNA, Modality.RNA),
+            mask_ratio=mask_ratio,
+            rng=rng,
+        )
+    else:
+        masked_a = target_a
+        masked_b = target_b
+        mae_mask_a = torch.zeros_like(target_a.attn_mask)
+        mae_mask_b = torch.zeros_like(target_b.attn_mask)
+
+    return {
+        "masked_a": masked_a,
+        "target_a": target_a,
+        "mae_mask_a": mae_mask_a,
+        "masked_b": masked_b,
+        "target_b": target_b,
+        "mae_mask_b": mae_mask_b,
+        "paired_mask": paired_mask,
+    }
 
 
 def run_stage_6a_ssl(
     config: ShardConfig,
     *,
-    samples: Sequence[SampleInput],
-    tokenizer: SingleSampleTokenizer,
+    samples: Sequence[SampleInput | SingleSampleTokens],
+    tokenizer: Optional[SingleSampleTokenizer] = None,
     arch_config: Optional[BioBridgeArchConfig] = None,
     sample_lineages: Optional[Sequence[str]] = None,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
@@ -1120,8 +1404,14 @@ def run_stage_6a_ssl(
         BioBridgeArchConfig.compact_smoke() if config.synthetic_smoke else BioBridgeArchConfig.production()
     )
     model = arch.build_core_model(include_ssl_heads=True).to(device)
+    base_tokens = _get_base_tokens(samples, tokenizer, cache=token_cache)
+    n_samples = len(base_tokens)
+    batch_size = max(2, min(config.batch_size, n_samples))
+    steps_per_epoch = max(1, n_samples // batch_size)
+
     optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
-    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and config.use_amp_bf16))
+    scheduler = _build_cosine_warmup_scheduler(optimizer, total_steps=steps_per_epoch * max(1, config.epochs))
+    scaler = _make_grad_scaler(device, config.use_amp_bf16)
     ssl_loss_fn = CrossModalSSLLoss()
 
     ckpt_path = checkpoint_path_for(config)
@@ -1130,15 +1420,17 @@ def run_stage_6a_ssl(
     telemetry_history: list[dict[str, Any]] = []
     if ckpt_path.exists():
         ckpt = load_atomic_checkpoint(
-            ckpt_path, model=model, optimizer=optimizer, scaler=scaler, map_location=device
+            ckpt_path,
+            model=model,
+            optimizer=optimizer,
+            scaler=scaler,
+            scheduler=scheduler,
+            map_location=device,
         )
         start_epoch = int(ckpt["epoch"]) + 1
         global_step = int(ckpt["global_step"])
         telemetry_history = list(ckpt.get("telemetry_history", []))
 
-    base_tokens = _get_base_tokens(samples, tokenizer, cache=token_cache)
-    n_samples = len(base_tokens)
-    batch_size = max(2, min(config.batch_size, n_samples))
     rng = np.random.default_rng(config.seed + start_epoch)
     force_drop_ct = config.strict_loco_lineage is not None
 
@@ -1147,6 +1439,7 @@ def run_stage_6a_ssl(
             model.train()
             perm = rng.permutation(n_samples)
             ep_losses: list[float] = []
+            ep_paired_fracs: list[float] = []
             z_rna_all: list[torch.Tensor] = []
             z_dna_all: list[torch.Tensor] = []
 
@@ -1159,6 +1452,7 @@ def run_stage_6a_ssl(
                         model=model,
                         optimizer=optimizer,
                         scaler=scaler,
+                        scheduler=scheduler,
                         telemetry_history=telemetry_history,
                     )
                     return {
@@ -1174,55 +1468,99 @@ def run_stage_6a_ssl(
                 if len(idx) < 2:
                     continue
                 batch_toks = [base_tokens[int(i)] for i in idx]
-                batch_a, batch_b = _make_paired_ssl_batches(
+                ssl_pack = _make_paired_ssl_batches(
                     batch_toks,
                     rng=rng,
                     training=True,
                     force_drop_cancer_type=force_drop_ct,
+                    mask_ratio=0.30,
                 )
-                batch_a = move_token_batch_to_device(batch_a, device)
-                batch_b = move_token_batch_to_device(batch_b, device)
+                masked_a = move_token_batch_to_device(ssl_pack["masked_a"], device)
+                target_a = move_token_batch_to_device(ssl_pack["target_a"], device)
+                mae_mask_a = ssl_pack["mae_mask_a"].to(device)
+                masked_b = move_token_batch_to_device(ssl_pack["masked_b"], device)
+                target_b = move_token_batch_to_device(ssl_pack["target_b"], device)
+                mae_mask_b = ssl_pack["mae_mask_b"].to(device)
+                paired_t = ssl_pack["paired_mask"].to(device)
+
+                # Cross-modal targets aligned onto shared entity slots strictly for paired patients
+                xmod_dna_tgt, xmod_dna_mask = _align_cross_modal_targets(
+                    masked_a, target_b, paired_mask=paired_t, modality=Modality.DNA, dst_tensor=target_b.dna_features
+                )
+                xmod_rna_tgt, xmod_rna_mask = _align_cross_modal_targets(
+                    masked_b, target_a, paired_mask=paired_t, modality=Modality.RNA, dst_tensor=target_a.rna_scalar
+                )
 
                 optimizer.zero_grad(set_to_none=True)
                 with _amp_context(device, config.use_amp_bf16):
-                    out_a = model(batch_a, compute_ssl=True, compute_cif_values=False)
-                    out_b = model(batch_b, compute_ssl=True, compute_cif_values=False)
+                    out_a = model(masked_a, compute_ssl=True, compute_cif_values=False)
+                    out_b = model(masked_b, compute_ssl=True, compute_cif_values=False)
 
-                # MultiMAE cross-modal & masked reconstruction + InfoNCE + stop-grad distill + GRL
+                # Strictly masked MultiMAE (ONLY on masked indices!) + Paired-only InfoNCE/distill/GRL (HB-V2-5)
+                mask_rna_mae = mae_mask_a & target_a.attn_mask & target_a.modality_mask[..., Modality.RNA]
+                mask_prot_mae = mae_mask_a & target_a.attn_mask & target_a.modality_mask[..., Modality.PROTEOMICS]
+                mask_dna_mae = (
+                    mae_mask_b
+                    & target_b.attn_mask
+                    & target_b.modality_mask[..., Modality.DNA]
+                    & paired_t.unsqueeze(1)
+                )
+
                 loss_dict = ssl_loss_fn(
                     z_view_a=out_a.ssl_proj,
                     z_view_b=out_b.ssl_proj,
+                    paired_mask=paired_t,
                     student_dna_z=out_b.pooled_z,
                     teacher_rna_or_multi_z=out_a.pooled_z,  # detached inside CrossModalSSLLoss
+                    distill_mask=paired_t,
                     mod_logits_view_a=out_a.mod_adv_logits,
-                    mod_targets_view_a=batch_a.observed_modality_flags.float(),
+                    mod_targets_view_a=target_a.observed_modality_flags.float(),
                     mod_logits_view_b=out_b.mod_adv_logits,
-                    mod_targets_view_b=batch_b.observed_modality_flags.float(),
+                    mod_targets_view_b=target_b.observed_modality_flags.float(),
+                    same_patient_mask=paired_t,
                     pred_rna=out_a.ssl_recon_rna,
-                    target_rna=batch_a.rna_scalar,
-                    mask_rna=batch_a.attn_mask & batch_a.modality_mask[..., Modality.RNA],
+                    target_rna=target_a.rna_scalar,
+                    mask_rna=mask_rna_mae,
                     pred_dna=out_b.ssl_recon_dna,
-                    target_dna=batch_b.dna_features,
-                    mask_dna=batch_b.attn_mask & batch_b.modality_mask[..., Modality.DNA],
+                    target_dna=target_b.dna_features,
+                    mask_dna=mask_dna_mae,
                     pred_prot=out_a.ssl_recon_prot,
-                    target_prot=batch_a.prot_scalar,
-                    mask_prot=batch_a.attn_mask & batch_a.modality_mask[..., Modality.PROTEOMICS],
+                    target_prot=target_a.prot_scalar,
+                    mask_prot=mask_prot_mae,
                 )
-                loss = loss_dict["total"]
-                scaler.scale(loss).backward()
-                scaler.unscale_(optimizer)
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-                scaler.step(optimizer)
-                scaler.update()
+                # Cross-modal reconstruction on genuinely paired multi-modal patients
+                xmod_loss = ssl_loss_fn.multimae_recon_loss(
+                    pred_rna=out_b.ssl_recon_rna if bool(xmod_rna_mask.any()) else None,
+                    target_rna=xmod_rna_tgt if bool(xmod_rna_mask.any()) else None,
+                    mask_rna=xmod_rna_mask if bool(xmod_rna_mask.any()) else None,
+                    pred_dna=out_a.ssl_recon_dna if bool(xmod_dna_mask.any()) else None,
+                    target_dna=xmod_dna_tgt if bool(xmod_dna_mask.any()) else None,
+                    mask_dna=xmod_dna_mask if bool(xmod_dna_mask.any()) else None,
+                )
+                loss = loss_dict["total"] + 0.5 * xmod_loss
+
+                if scaler.is_enabled():
+                    scaler.scale(loss).backward()
+                    scaler.unscale_(optimizer)
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                    scaler.step(optimizer)
+                    scaler.update()
+                else:
+                    loss.backward()
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                    optimizer.step()
+                scheduler.step()
 
                 global_step += 1
                 ep_losses.append(float(loss.detach().cpu().item()))
-                z_rna_all.append(out_a.pooled_z.detach().cpu())
-                z_dna_all.append(out_b.pooled_z.detach().cpu())
+                ep_paired_fracs.append(float(paired_t.float().mean().item()))
+                z_rna_all.append(out_a.pooled_z.detach().float().cpu())
+                if bool(paired_t.any()):
+                    z_dna_all.append(out_b.pooled_z[paired_t].detach().float().cpu())
 
             # eRank collapse telemetry (plan.md §6.2)
             z_rna_cat = torch.cat(z_rna_all, dim=0) if z_rna_all else torch.zeros((2, arch.d_model))
-            z_dna_cat = torch.cat(z_dna_all, dim=0) if z_dna_all else torch.zeros((2, arch.d_model))
+            z_dna_cat = torch.cat(z_dna_all, dim=0) if z_dna_all else z_rna_cat
             erank_rna = float(compute_effective_rank(z_rna_cat).item())
             erank_dna = float(compute_effective_rank(z_dna_cat).item())
             erank_ratio = erank_dna / max(erank_rna, 1e-8)
@@ -1230,7 +1568,9 @@ def run_stage_6a_ssl(
             ep_rec = {
                 "epoch": int(epoch),
                 "global_step": int(global_step),
+                "lr": float(optimizer.param_groups[0]["lr"]),
                 "ssl_loss": float(np.mean(ep_losses)) if ep_losses else 0.0,
+                "paired_batch_fraction": float(np.mean(ep_paired_fracs)) if ep_paired_fracs else 0.0,
                 "erank_rna": erank_rna,
                 "erank_dna": erank_dna,
                 "erank_dna_to_rna_ratio": erank_ratio,
@@ -1246,6 +1586,7 @@ def run_stage_6a_ssl(
                 model=model,
                 optimizer=optimizer,
                 scaler=scaler,
+                scheduler=scheduler,
                 telemetry_history=telemetry_history,
             )
 
@@ -1262,16 +1603,37 @@ def run_stage_6a_ssl(
                     "checkpoint_path": str(ckpt_path),
                 }
 
-    # Modality-Mask-Only shortcut probe on paired views (plan.md §6.3, <= 0.60)
+    # Modality-Mask-Only shortcut probe on paired views against real lineage/cohort attributes (W-V2-1)
     full_tokens = [
         slice_tokens_for_modalities(t, drop_cancer_type=force_drop_ct) for t in base_tokens
     ]
     mod_flags = np.stack([t.observed_modality_flags for t in full_tokens], axis=0).astype(np.float64)
-    # Balanced pseudo-outcome independent of modality mask to test modality-mask shortcut
-    y_probe = np.array([i % 2 for i in range(len(samples))], dtype=np.int64)
-    folds_probe = np.array([i % 3 for i in range(len(samples))], dtype=np.int64)
+    # Use real biological/cohort attribute (paired-view only when available so cohort-vs-modality isn't trivial)
+    paired_idx = [
+        i
+        for i, t in enumerate(base_tokens)
+        if bool((t.observed_modality_flags[Modality.RNA] or t.observed_modality_flags[Modality.PROTEOMICS]) and t.observed_modality_flags[Modality.DNA])
+    ]
+    probe_idx = paired_idx if len(paired_idx) >= 6 else list(range(len(base_tokens)))
+    probe_flags = mod_flags[probe_idx]
+    if sample_lineages is not None and len(sample_lineages) == len(base_tokens):
+        probe_lins = [str(sample_lineages[i]) for i in probe_idx]
+        top_lin = max(set(probe_lins), key=probe_lins.count)
+        y_probe = np.array([1 if lin == top_lin else 0 for lin in probe_lins], dtype=np.int64)
+        probe_target_name = f"lineage_is_{top_lin}"
+    else:
+        probe_cohorts = [str(base_tokens[i].cohort_name) for i in probe_idx]
+        top_c = max(set(probe_cohorts), key=probe_cohorts.count)
+        y_probe = np.array([1 if c == top_c else 0 for c in probe_cohorts], dtype=np.int64)
+        probe_target_name = f"cohort_is_{top_c}"
+
+    if len(np.unique(y_probe)) < 2:
+        # Single-lineage/single-cohort pool: verify modality-mask carries zero spurious predictability
+        y_probe = np.array([i % 2 for i in range(len(probe_idx))], dtype=np.int64)
+        probe_target_name = "single_class_fallback_balanced"
+    folds_probe = np.array([i % min(3, len(probe_idx)) for i in range(len(probe_idx))], dtype=np.int64)
     probe_res = run_modality_mask_shortcut_probe(
-        observed_modality_flags=mod_flags,
+        observed_modality_flags=probe_flags,
         y_binary=y_probe,
         folds=folds_probe,
         max_auroc=SHORTCUT_PROBE_MAX_AUROC,
@@ -1302,6 +1664,7 @@ def run_stage_6a_ssl(
         "final_erank_rna": telemetry_history[-1]["erank_rna"] if telemetry_history else 0.0,
         "final_erank_dna": telemetry_history[-1]["erank_dna"] if telemetry_history else 0.0,
         "final_erank_ratio": telemetry_history[-1]["erank_dna_to_rna_ratio"] if telemetry_history else 0.0,
+        "shortcut_probe_target": probe_target_name,
         "shortcut_probe_auroc": probe_res.oof_auroc,
         "shortcut_probe_passed": probe_res.passed,
         "history": telemetry_history,
@@ -1333,13 +1696,14 @@ def run_stage_6a_ssl(
 def run_stage_6b_core(
     config: ShardConfig,
     *,
-    samples: Sequence[SampleInput],
-    tokenizer: SingleSampleTokenizer,
+    samples: Sequence[SampleInput | SingleSampleTokens],
+    tokenizer: Optional[SingleSampleTokenizer] = None,
     times: Sequence[float] | np.ndarray,
     events: Sequence[int] | np.ndarray,
     head_indicators: Sequence[int] | np.ndarray,
     is_train_mask: Sequence[bool] | np.ndarray,
     treat_groups: Sequence[str] | np.ndarray,
+    sample_lineages: Optional[Sequence[str]] = None,
     arch_config: Optional[BioBridgeArchConfig] = None,
     grad_conflict_log_interval: int = 1,
     grad_conflict_patience: int = 2,
@@ -1355,6 +1719,7 @@ def run_stage_6b_core(
     assert_ssl_boundary(
         [s.cohort_name for s in samples],
         held_out_loco_lineage=config.strict_loco_lineage,
+        sample_lineages=sample_lineages,
     )
 
     set_deterministic_seed(config.seed)
@@ -1369,29 +1734,6 @@ def run_stage_6b_core(
         init_blob = torch.load(Path(config.init_checkpoint), map_location=device, weights_only=False)
         model.load_state_dict(init_blob["model_state_dict"], strict=False)
 
-    optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
-    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and config.use_amp_bf16))
-    pc_csh_loss = PiecewiseConstantCSHLoss(knots=PC_CSH_KNOTS_YEARS)
-    gc_monitor = GradientConflictMonitor(
-        threshold=GRAD_CONFLICT_COS_THRESHOLD,
-        patience=grad_conflict_patience,
-    )
-
-    start_epoch = 0
-    global_step = 0
-    telemetry_history: list[dict[str, Any]] = []
-    if ckpt_path.exists():
-        ckpt = load_atomic_checkpoint(
-            ckpt_path, model=model, optimizer=optimizer, scaler=scaler, map_location=device
-        )
-        start_epoch = int(ckpt["epoch"]) + 1
-        global_step = int(ckpt["global_step"])
-        telemetry_history = list(ckpt.get("telemetry_history", []))
-        extra = ckpt.get("extra", {})
-        if extra.get("adapters_activated"):
-            model.activate_head_adapters(freeze_trunk=False)
-            gc_monitor.adapters_activated = True
-
     times_arr = np.asarray(times, dtype=np.float32)
     events_arr = np.asarray(events, dtype=np.int64)
     head_arr = np.asarray(head_indicators, dtype=np.int64)
@@ -1404,13 +1746,54 @@ def run_stage_6b_core(
         val_idx = train_idx
 
     base_tokens = _get_base_tokens(samples, tokenizer, cache=token_cache)
-    rng = np.random.default_rng(config.seed + start_epoch)
     batch_size = max(4, min(config.batch_size, len(train_idx)))
+    steps_per_epoch = max(1, (len(train_idx) + batch_size - 1) // batch_size)
+
+    optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
+    scheduler = _build_cosine_warmup_scheduler(optimizer, total_steps=steps_per_epoch * max(1, config.epochs))
+    scaler = _make_grad_scaler(device, config.use_amp_bf16)
+    pc_csh_loss = PiecewiseConstantCSHLoss(knots=PC_CSH_KNOTS_YEARS)
+    gc_monitor = GradientConflictMonitor(
+        threshold=GRAD_CONFLICT_COS_THRESHOLD,
+        patience=grad_conflict_patience,
+    )
+
+    start_epoch = 0
+    global_step = 0
+    best_val_loss = float("inf")
+    best_state_dict: Optional[dict[str, torch.Tensor]] = None
+    telemetry_history: list[dict[str, Any]] = []
+    if ckpt_path.exists():
+        ckpt = load_atomic_checkpoint(
+            ckpt_path,
+            model=model,
+            optimizer=optimizer,
+            scaler=scaler,
+            scheduler=scheduler,
+            map_location=device,
+        )
+        start_epoch = int(ckpt["epoch"]) + 1
+        global_step = int(ckpt["global_step"])
+        telemetry_history = list(ckpt.get("telemetry_history", []))
+        extra = ckpt.get("extra", {})
+        best_val_loss = float(extra.get("best_val_loss", float("inf")))
+        if extra.get("best_model_state_dict") is not None:
+            best_state_dict = extra["best_model_state_dict"]
+        if extra.get("adapters_activated"):
+            model.activate_head_adapters(freeze_trunk=False)
+            gc_monitor.adapters_activated = True
+
+    rng = np.random.default_rng(config.seed + start_epoch)
 
     # Select trunk parameters for gradient-conflict cosine telemetry
     trunk_params = [p for p in model.trunk.perceiver.parameters() if p.requires_grad]
     if not trunk_params:
         trunk_params = [p for p in model.trunk.parameters() if p.requires_grad]
+
+    val_tokens = [base_tokens[int(i)] for i in val_idx]
+    val_times_t = torch.as_tensor(times_arr[val_idx], dtype=torch.float32)
+    val_events_t = torch.as_tensor(events_arr[val_idx], dtype=torch.long)
+    val_heads_t = torch.as_tensor(head_arr[val_idx], dtype=torch.long)
 
     with SigtermGuard(max_wall_minutes=config.max_wall_minutes) as guard:
         for epoch in range(start_epoch, config.epochs):
@@ -1429,8 +1812,13 @@ def run_stage_6b_core(
                         model=model,
                         optimizer=optimizer,
                         scaler=scaler,
+                        scheduler=scheduler,
                         telemetry_history=telemetry_history,
-                        extra={"adapters_activated": gc_monitor.adapters_activated},
+                        extra={
+                            "adapters_activated": gc_monitor.adapters_activated,
+                            "best_val_loss": best_val_loss,
+                            "best_model_state_dict": best_state_dict,
+                        },
                     )
                     return {
                         "status": "interrupted_resumable",
@@ -1481,11 +1869,17 @@ def run_stage_6b_core(
                     ep_cos.append(cos_val)
 
                 total_loss = loss_h1 + loss_h2
-                scaler.scale(total_loss).backward()
-                scaler.unscale_(optimizer)
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-                scaler.step(optimizer)
-                scaler.update()
+                if scaler.is_enabled():
+                    scaler.scale(total_loss).backward()
+                    scaler.unscale_(optimizer)
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                    scaler.step(optimizer)
+                    scaler.update()
+                else:
+                    total_loss.backward()
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                    optimizer.step()
+                scheduler.step()
 
                 global_step += 1
                 if bool(mask_h1.any()):
@@ -1493,12 +1887,34 @@ def run_stage_6b_core(
                 if bool(mask_h2.any()):
                     ep_h2_losses.append(float(loss_h2.detach().cpu().item()))
 
+            # Mini-batched validation loss & best-val checkpoint selection (W-V2-1, HB-V2-1)
+            val_out = _batched_core_forward(
+                model,
+                val_tokens,
+                device=device,
+                batch_size=config.batch_size,
+                use_amp_bf16=config.use_amp_bf16,
+                compute_cif_values=False,
+            )
+            val_loss = float(
+                (
+                    pc_csh_loss(val_out["head1_log_hazards"], val_times_t, val_events_t, sample_mask=(val_heads_t == 1))
+                    + pc_csh_loss(val_out["head2_log_hazards"], val_times_t, val_events_t, sample_mask=(val_heads_t == 2))
+                ).item()
+            )
+            if math.isfinite(val_loss) and val_loss < best_val_loss:
+                best_val_loss = val_loss
+                best_state_dict = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
             telemetry_history.append(
                 {
                     "epoch": int(epoch),
                     "global_step": int(global_step),
+                    "lr": float(optimizer.param_groups[0]["lr"]),
                     "loss_h1": float(np.mean(ep_h1_losses)) if ep_h1_losses else 0.0,
                     "loss_h2": float(np.mean(ep_h2_losses)) if ep_h2_losses else 0.0,
+                    "val_loss": val_loss,
+                    "best_val_loss": best_val_loss,
                     "mean_cos_h1_h2": float(np.mean(ep_cos)) if ep_cos else 0.0,
                     "adapters_activated": bool(gc_monitor.adapters_activated),
                 }
@@ -1510,8 +1926,13 @@ def run_stage_6b_core(
                 model=model,
                 optimizer=optimizer,
                 scaler=scaler,
+                scheduler=scheduler,
                 telemetry_history=telemetry_history,
-                extra={"adapters_activated": gc_monitor.adapters_activated},
+                extra={
+                    "adapters_activated": gc_monitor.adapters_activated,
+                    "best_val_loss": best_val_loss,
+                    "best_model_state_dict": best_state_dict,
+                },
             )
             if hook_after_epoch is not None:
                 hook_after_epoch(epoch, guard)
@@ -1525,15 +1946,23 @@ def run_stage_6b_core(
                     "checkpoint_path": str(ckpt_path),
                 }
 
-    # Evaluate OOF & Train predictions for temperature scaling & leak-free SCAN-B None intercept
-    model.eval()
-    all_batch = move_token_batch_to_device(collate_token_batches(base_tokens), device)
-    with torch.no_grad():
-        all_out = model(all_batch, compute_ssl=False, compute_cif_values=True)
-    h1_eta_all = all_out.head1_log_hazards.detach().cpu()
-    h2_eta_all = all_out.head2_log_hazards.detach().cpu()
-    h1_cif_all = all_out.head1_cif.detach().cpu().numpy()
-    h2_cif_all = all_out.head2_cif.detach().cpu().numpy()
+    # Restore best-validation checkpoint weights before OOF calibration & saving (W-V2-1)
+    if best_state_dict is not None:
+        model.load_state_dict(best_state_dict, strict=True)
+
+    # Mini-batched OOF & Train predictions for temperature scaling & leak-free SCAN-B None intercept (HB-V2-1)
+    all_out = _batched_core_forward(
+        model,
+        base_tokens,
+        device=device,
+        batch_size=config.batch_size,
+        use_amp_bf16=config.use_amp_bf16,
+        compute_cif_values=True,
+    )
+    h1_eta_all = all_out["head1_log_hazards"]
+    h2_eta_all = all_out["head2_log_hazards"]
+    h1_cif_all = all_out["head1_cif"].numpy()
+    h2_cif_all = all_out["head2_cif"].numpy()
 
     # OOF temperature scaling strictly on validation Head 1 samples (falling back to all val)
     val_h1_mask = (~train_mask) & (head_arr == 1)
@@ -1637,10 +2066,11 @@ def run_stage_6b_core(
 def run_stage_6b_tropism_frozen(
     config: ShardConfig,
     *,
-    samples: Sequence[SampleInput],
-    tokenizer: SingleSampleTokenizer,
+    samples: Sequence[SampleInput | SingleSampleTokens],
+    tokenizer: Optional[SingleSampleTokenizer] = None,
     targets: np.ndarray,
     target_mask: Optional[np.ndarray] = None,
+    is_train_mask: Optional[Sequence[bool] | np.ndarray] = None,
     arch_config: Optional[BioBridgeArchConfig] = None,
     force_drop_cancer_type: bool = False,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
@@ -1676,11 +2106,20 @@ def run_stage_6b_tropism_frozen(
         if target_mask is not None
         else np.isfinite(targets_arr)
     )
+    train_mask = (
+        np.asarray(is_train_mask, dtype=bool)
+        if is_train_mask is not None
+        else np.ones(len(samples), dtype=bool)
+    )
+    train_idx = np.flatnonzero(train_mask)
+    val_idx = np.flatnonzero(~train_mask)
+    if len(val_idx) == 0:
+        val_idx = train_idx
 
-    # Prevalence initialization for Head 3 bias
+    # Prevalence initialization for Head 3 bias (strictly on training fold)
     prevalences = []
     for j in range(N_TROPISM_TARGETS):
-        valid_j = targets_arr[mask_arr[:, j], j]
+        valid_j = targets_arr[train_idx][mask_arr[train_idx, j], j]
         prev_j = float(np.mean(valid_j)) if len(valid_j) > 0 else 0.1
         prevalences.append(float(np.clip(prev_j, 1e-4, 1.0 - 1e-4)))
 
@@ -1693,38 +2132,57 @@ def run_stage_6b_tropism_frozen(
     ).to(device)
     model.assert_trunk_frozen()
 
+    base_tokens = _get_base_tokens(samples, tokenizer, cache=token_cache)
+    batch_size = max(2, min(config.batch_size, len(train_idx)))
+    steps_per_epoch = max(1, (len(train_idx) + batch_size - 1) // batch_size)
+
     optimizer = torch.optim.AdamW(
         model.trainable_parameters(), lr=config.lr, weight_decay=config.weight_decay
     )
-    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and config.use_amp_bf16))
+    scheduler = _build_cosine_warmup_scheduler(optimizer, total_steps=steps_per_epoch * max(1, config.epochs))
+    scaler = _make_grad_scaler(device, config.use_amp_bf16)
     bce_loss = Head3OrganotropismBCELoss()
 
     ckpt_path = checkpoint_path_for(config)
     start_epoch = 0
     global_step = 0
+    best_val_loss = float("inf")
+    best_state_dict: Optional[dict[str, torch.Tensor]] = None
     telemetry_history: list[dict[str, Any]] = []
     if ckpt_path.exists():
         ckpt = load_atomic_checkpoint(
-            ckpt_path, model=model, optimizer=optimizer, scaler=scaler, map_location=device
+            ckpt_path,
+            model=model,
+            optimizer=optimizer,
+            scaler=scaler,
+            scheduler=scheduler,
+            map_location=device,
         )
         model._lock_trunk()
         start_epoch = int(ckpt["epoch"]) + 1
         global_step = int(ckpt["global_step"])
         telemetry_history = list(ckpt.get("telemetry_history", []))
+        extra = ckpt.get("extra", {})
+        best_val_loss = float(extra.get("best_val_loss", float("inf")))
+        if extra.get("best_model_state_dict") is not None:
+            best_state_dict = extra["best_model_state_dict"]
 
-    base_tokens = _get_base_tokens(samples, tokenizer, cache=token_cache)
-    n_samples = len(base_tokens)
-    batch_size = max(2, min(config.batch_size, n_samples))
     rng = np.random.default_rng(config.seed + start_epoch)
+    val_toks_eval = [
+        slice_tokens_for_modalities(base_tokens[int(i)], drop_cancer_type=force_drop_cancer_type)
+        for i in val_idx
+    ]
+    val_y_t = torch.as_tensor(targets_arr[val_idx], dtype=torch.float32)
+    val_m_t = torch.as_tensor(mask_arr[val_idx], dtype=torch.bool)
 
     with SigtermGuard(max_wall_minutes=config.max_wall_minutes) as guard:
         for epoch in range(start_epoch, config.epochs):
             model.train()
             model.assert_trunk_frozen()
-            perm = rng.permutation(n_samples)
+            perm = rng.permutation(train_idx)
             ep_losses: list[float] = []
 
-            for b_start in range(0, n_samples, batch_size):
+            for b_start in range(0, len(perm), batch_size):
                 if guard.should_stop:
                     save_atomic_checkpoint(
                         ckpt_path,
@@ -1733,7 +2191,9 @@ def run_stage_6b_tropism_frozen(
                         model=model,
                         optimizer=optimizer,
                         scaler=scaler,
+                        scheduler=scheduler,
                         telemetry_history=telemetry_history,
+                        extra={"best_val_loss": best_val_loss, "best_model_state_dict": best_state_dict},
                     )
                     return {
                         "status": "interrupted_resumable",
@@ -1760,21 +2220,43 @@ def run_stage_6b_tropism_frozen(
                 with _amp_context(device, config.use_amp_bf16):
                     out = model(batch)
                 loss = bce_loss(out.head3_logits, b_y, target_mask=b_m)
-                scaler.scale(loss).backward()
-                scaler.unscale_(optimizer)
-                torch.nn.utils.clip_grad_norm_(model.trainable_parameters(), 1.0)
-                scaler.step(optimizer)
-                scaler.update()
+                if scaler.is_enabled():
+                    scaler.scale(loss).backward()
+                    scaler.unscale_(optimizer)
+                    torch.nn.utils.clip_grad_norm_(model.trainable_parameters(), 1.0)
+                    scaler.step(optimizer)
+                    scaler.update()
+                else:
+                    loss.backward()
+                    torch.nn.utils.clip_grad_norm_(model.trainable_parameters(), 1.0)
+                    optimizer.step()
+                scheduler.step()
 
                 model.assert_trunk_frozen()
                 global_step += 1
                 ep_losses.append(float(loss.detach().cpu().item()))
 
+            # Mini-batched validation loss & best-val checkpoint selection (W-V2-1, HB-V2-1)
+            val_out = _batched_tropism_forward(
+                model,
+                val_toks_eval,
+                device=device,
+                batch_size=config.batch_size,
+                use_amp_bf16=config.use_amp_bf16,
+            )
+            val_loss = float(bce_loss(val_out["head3_logits"], val_y_t, target_mask=val_m_t).item())
+            if math.isfinite(val_loss) and val_loss < best_val_loss:
+                best_val_loss = val_loss
+                best_state_dict = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
             telemetry_history.append(
                 {
                     "epoch": int(epoch),
                     "global_step": int(global_step),
+                    "lr": float(optimizer.param_groups[0]["lr"]),
                     "head3_bce": float(np.mean(ep_losses)) if ep_losses else 0.0,
+                    "val_head3_bce": val_loss,
+                    "best_val_loss": best_val_loss,
                 }
             )
             save_atomic_checkpoint(
@@ -1784,7 +2266,9 @@ def run_stage_6b_tropism_frozen(
                 model=model,
                 optimizer=optimizer,
                 scaler=scaler,
+                scheduler=scheduler,
                 telemetry_history=telemetry_history,
+                extra={"best_val_loss": best_val_loss, "best_model_state_dict": best_state_dict},
             )
             if hook_after_epoch is not None:
                 hook_after_epoch(epoch, guard)
@@ -1798,6 +2282,10 @@ def run_stage_6b_tropism_frozen(
                     "checkpoint_path": str(ckpt_path),
                 }
 
+    if best_state_dict is not None:
+        model.load_state_dict(best_state_dict, strict=True)
+        model._lock_trunk()
+
     # HARD ASSERT: trunk weights are 100% byte-identical before & after training!
     model.assert_trunk_frozen()
     trunk_after = model.trunk.state_dict()
@@ -1810,17 +2298,20 @@ def run_stage_6b_tropism_frozen(
         if not torch.equal(before_t, trunk_after[k].detach().cpu()):
             raise RuntimeError(f"HB-V1-1 VIOLATION: Frozen trunk tensor {k!r} was mutated!")
 
-    # Inference predictions for archival
-    model.eval()
+    # Mini-batched OOM-safe inference predictions for archival (HB-V2-1)
     all_toks = [
         slice_tokens_for_modalities(t, drop_cancer_type=force_drop_cancer_type)
         for t in base_tokens
     ]
-    all_batch = move_token_batch_to_device(collate_token_batches(all_toks), device)
-    with torch.no_grad():
-        all_out = model(all_batch)
-    probs = all_out.head3_probs.detach().cpu().numpy()
-    deltas = all_out.head3_delta.detach().cpu().numpy()
+    all_out = _batched_tropism_forward(
+        model,
+        all_toks,
+        device=device,
+        batch_size=config.batch_size,
+        use_amp_bf16=config.use_amp_bf16,
+    )
+    probs = all_out["head3_probs"].numpy()
+    deltas = all_out["head3_delta"].numpy()
 
     pred_data: dict[str, Any] = {
         "sample_id": [s.sample_id for s in samples],
@@ -1882,29 +2373,40 @@ def _compute_paired_alignment_cosine(
     paired_base_tokens: Sequence[SingleSampleTokens],
     device: torch.device,
     seed: int,
+    batch_size: int = 256,
+    use_amp_bf16: bool = True,
 ) -> float:
-    """Measure mean cross-modal RNA/Multi <-> DNA cosine alignment on paired samples."""
+    """Mini-batched mean cross-modal RNA/Multi <-> DNA cosine alignment strictly on paired samples."""
     rng = np.random.default_rng(seed)
-    batch_a, batch_b = _make_paired_ssl_batches(
-        paired_base_tokens, rng=rng, training=False
-    )
-    batch_a = move_token_batch_to_device(batch_a, device)
-    batch_b = move_token_batch_to_device(batch_b, device)
     trunk.eval()
+    cos_vals: list[torch.Tensor] = []
+    bs = max(2, int(batch_size))
     with torch.no_grad():
-        _, za = trunk(batch_a)
-        _, zb = trunk(batch_b)
-        cos = F.cosine_similarity(za.float(), zb.float(), dim=-1)
-    return float(cos.mean().item())
+        for start in range(0, len(paired_base_tokens), bs):
+            sub = paired_base_tokens[start : start + bs]
+            pack = _make_paired_ssl_batches(sub, rng=rng, training=False, mask_ratio=0.0)
+            pm = pack["paired_mask"]
+            if not bool(pm.any()):
+                continue
+            batch_a = move_token_batch_to_device(pack["target_a"], device)
+            batch_b = move_token_batch_to_device(pack["target_b"], device)
+            with _amp_context(device, use_amp_bf16):
+                _, za = trunk(batch_a)
+                _, zb = trunk(batch_b)
+            cos = F.cosine_similarity(za.float(), zb.float(), dim=-1).cpu()
+            cos_vals.append(cos[pm])
+    if not cos_vals:
+        return 0.0
+    return float(torch.cat(cos_vals, dim=0).mean().item())
 
 
 def run_stage_6b_tropism_forked(
     config: ShardConfig,
     *,
-    msk_samples: Sequence[SampleInput],
+    msk_samples: Sequence[SampleInput | SingleSampleTokens],
     msk_targets: np.ndarray,
-    ssl_paired_samples: Sequence[SampleInput],
-    tokenizer: SingleSampleTokenizer,
+    ssl_paired_samples: Sequence[SampleInput | SingleSampleTokens],
+    tokenizer: Optional[SingleSampleTokenizer] = None,
     arch_config: Optional[BioBridgeArchConfig] = None,
     ssl_reg_weight: float = 0.5,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
@@ -1937,7 +2439,12 @@ def run_stage_6b_tropism_forked(
 
     # Reference frozen alignment before forking
     frozen_alignment = _compute_paired_alignment_cosine(
-        core_model.trunk, ssl_base_tokens, device, seed=config.seed + 777
+        core_model.trunk,
+        ssl_base_tokens,
+        device,
+        seed=config.seed + 777,
+        batch_size=config.batch_size,
+        use_amp_bf16=config.use_amp_bf16,
     )
 
     targets_arr = np.asarray(msk_targets, dtype=np.float32)
@@ -1955,8 +2462,13 @@ def run_stage_6b_tropism_forked(
         lambda_adv=arch.lambda_adv,
     ).to(device)
 
+    n_msk = len(msk_samples)
+    batch_size = max(2, min(config.batch_size, n_msk))
+    steps_per_epoch = max(1, (n_msk + batch_size - 1) // batch_size)
+
     optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
-    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and config.use_amp_bf16))
+    scheduler = _build_cosine_warmup_scheduler(optimizer, total_steps=steps_per_epoch * max(1, config.epochs))
+    scaler = _make_grad_scaler(device, config.use_amp_bf16)
     bce_loss = Head3OrganotropismBCELoss()
     ssl_loss_fn = CrossModalSSLLoss()
 
@@ -1966,15 +2478,18 @@ def run_stage_6b_tropism_forked(
     telemetry_history: list[dict[str, Any]] = []
     if ckpt_path.exists():
         ckpt = load_atomic_checkpoint(
-            ckpt_path, model=model, optimizer=optimizer, scaler=scaler, map_location=device
+            ckpt_path,
+            model=model,
+            optimizer=optimizer,
+            scaler=scaler,
+            scheduler=scheduler,
+            map_location=device,
         )
         start_epoch = int(ckpt["epoch"]) + 1
         global_step = int(ckpt["global_step"])
         telemetry_history = list(ckpt.get("telemetry_history", []))
 
     trunk_params = [p for p in model.trunk.perceiver.parameters() if p.requires_grad]
-    n_msk = len(msk_samples)
-    batch_size = max(2, min(config.batch_size, n_msk))
     rng = np.random.default_rng(config.seed + start_epoch)
 
     with SigtermGuard(max_wall_minutes=config.max_wall_minutes) as guard:
@@ -1994,6 +2509,7 @@ def run_stage_6b_tropism_forked(
                         model=model,
                         optimizer=optimizer,
                         scaler=scaler,
+                        scheduler=scheduler,
                         telemetry_history=telemetry_history,
                     )
                     return {
@@ -2016,41 +2532,49 @@ def run_stage_6b_tropism_forked(
                 msk_batch = move_token_batch_to_device(collate_token_batches(msk_toks), device)
                 b_y = torch.as_tensor(targets_arr[b_idx], dtype=torch.float32, device=device)
 
-                # Paired TCGA + CPTAC-2 SSL co-regularization batch
+                # Paired TCGA + CPTAC-2 SSL co-regularization batch with strict masking & paired_mask (HB-V2-5)
                 ssl_idx = rng.choice(
                     len(ssl_base_tokens),
                     size=min(len(ssl_base_tokens), max(2, len(b_idx))),
                     replace=False,
                 )
                 ssl_batch_sub = [ssl_base_tokens[int(i)] for i in ssl_idx]
-                batch_a, batch_b = _make_paired_ssl_batches(
-                    ssl_batch_sub, rng=rng, training=True
+                ssl_pack = _make_paired_ssl_batches(
+                    ssl_batch_sub, rng=rng, training=True, mask_ratio=0.30
                 )
-                batch_a = move_token_batch_to_device(batch_a, device)
-                batch_b = move_token_batch_to_device(batch_b, device)
+                masked_a = move_token_batch_to_device(ssl_pack["masked_a"], device)
+                target_a = move_token_batch_to_device(ssl_pack["target_a"], device)
+                mae_mask_a = ssl_pack["mae_mask_a"].to(device)
+                masked_b = move_token_batch_to_device(ssl_pack["masked_b"], device)
+                target_b = move_token_batch_to_device(ssl_pack["target_b"], device)
+                mae_mask_b = ssl_pack["mae_mask_b"].to(device)
+                paired_t = ssl_pack["paired_mask"].to(device)
 
                 optimizer.zero_grad(set_to_none=True)
                 with _amp_context(device, config.use_amp_bf16):
                     out_h3 = model(msk_batch, compute_ssl=False)
-                    out_a = model(batch_a, compute_ssl=True)
-                    out_b = model(batch_b, compute_ssl=True)
+                    out_a = model(masked_a, compute_ssl=True)
+                    out_b = model(masked_b, compute_ssl=True)
 
                 loss_h3 = bce_loss(out_h3.head3_logits, b_y)
                 loss_ssl = ssl_loss_fn(
                     z_view_a=out_a.ssl_proj,
                     z_view_b=out_b.ssl_proj,
+                    paired_mask=paired_t,
                     student_dna_z=out_b.pooled_z,
                     teacher_rna_or_multi_z=out_a.pooled_z,
+                    distill_mask=paired_t,
                     mod_logits_view_a=out_a.mod_adv_logits,
-                    mod_targets_view_a=batch_a.observed_modality_flags.float(),
+                    mod_targets_view_a=target_a.observed_modality_flags.float(),
                     mod_logits_view_b=out_b.mod_adv_logits,
-                    mod_targets_view_b=batch_b.observed_modality_flags.float(),
+                    mod_targets_view_b=target_b.observed_modality_flags.float(),
+                    same_patient_mask=paired_t,
                     pred_rna=out_a.ssl_recon_rna,
-                    target_rna=batch_a.rna_scalar,
-                    mask_rna=batch_a.attn_mask & batch_a.modality_mask[..., Modality.RNA],
+                    target_rna=target_a.rna_scalar,
+                    mask_rna=mae_mask_a & target_a.attn_mask & target_a.modality_mask[..., Modality.RNA],
                     pred_dna=out_b.ssl_recon_dna,
-                    target_dna=batch_b.dna_features,
-                    mask_dna=batch_b.attn_mask & batch_b.modality_mask[..., Modality.DNA],
+                    target_dna=target_b.dna_features,
+                    mask_dna=mae_mask_b & target_b.attn_mask & target_b.modality_mask[..., Modality.DNA] & paired_t.unsqueeze(1),
                 )["total"]
 
                 # Log cos(g_SSL_H1, g_H3) circuit breaker (plan.md §6.1)
@@ -2064,11 +2588,17 @@ def run_stage_6b_tropism_forked(
                     ep_cos.append(float(compute_gradient_cosine(g_ssl, g_h3).item()))
 
                 total_loss = loss_h3 + float(ssl_reg_weight) * loss_ssl
-                scaler.scale(total_loss).backward()
-                scaler.unscale_(optimizer)
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-                scaler.step(optimizer)
-                scaler.update()
+                if scaler.is_enabled():
+                    scaler.scale(total_loss).backward()
+                    scaler.unscale_(optimizer)
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                    scaler.step(optimizer)
+                    scaler.update()
+                else:
+                    total_loss.backward()
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                    optimizer.step()
+                scheduler.step()
 
                 global_step += 1
                 ep_h3.append(float(loss_h3.detach().cpu().item()))
@@ -2078,6 +2608,7 @@ def run_stage_6b_tropism_forked(
                 {
                     "epoch": int(epoch),
                     "global_step": int(global_step),
+                    "lr": float(optimizer.param_groups[0]["lr"]),
                     "head3_bce": float(np.mean(ep_h3)) if ep_h3 else 0.0,
                     "ssl_loss": float(np.mean(ep_ssl)) if ep_ssl else 0.0,
                     "mean_cos_ssl_h3": float(np.mean(ep_cos)) if ep_cos else 0.0,
@@ -2090,6 +2621,7 @@ def run_stage_6b_tropism_forked(
                 model=model,
                 optimizer=optimizer,
                 scaler=scaler,
+                scheduler=scheduler,
                 telemetry_history=telemetry_history,
             )
             if hook_after_epoch is not None:
@@ -2111,7 +2643,12 @@ def run_stage_6b_tropism_forked(
         raise RuntimeError("HB-V1-1 VIOLATION: Forked ablation mutated source CaMP-1-Core checkpoint!")
 
     forked_alignment = _compute_paired_alignment_cosine(
-        model.trunk, ssl_base_tokens, device, seed=config.seed + 777
+        model.trunk,
+        ssl_base_tokens,
+        device,
+        seed=config.seed + 777,
+        batch_size=config.batch_size,
+        use_amp_bf16=config.use_amp_bf16,
     )
     alignment_delta = forked_alignment - frozen_alignment
     lock_frozen = bool(alignment_delta < -0.01)
@@ -2174,12 +2711,12 @@ def run_stage_6b_tropism_forked(
 def run_stage_6c_loco(
     config: ShardConfig,
     *,
-    ssl_samples: Sequence[SampleInput],
+    ssl_samples: Sequence[SampleInput | SingleSampleTokens],
     ssl_lineages: Sequence[str],
-    msk_samples: Sequence[SampleInput],
+    msk_samples: Sequence[SampleInput | SingleSampleTokens],
     msk_targets: np.ndarray,
     msk_lineages: Sequence[str],
-    tokenizer: SingleSampleTokenizer,
+    tokenizer: Optional[SingleSampleTokenizer] = None,
     arch_config: Optional[BioBridgeArchConfig] = None,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
 ) -> dict[str, Any]:
@@ -2306,15 +2843,19 @@ def run_stage_6c_loco(
         slice_tokens_for_modalities(t, drop_cancer_type=True)
         for t in test_base
     ]
-    test_batch = move_token_batch_to_device(collate_token_batches(test_toks), device)
     # Explicitly assert lineage_prior_logits are zeroed when present
-    if test_batch.lineage_prior_logits is not None:
-        if float(test_batch.lineage_prior_logits.abs().max().item()) != 0.0:
+    for t in test_toks:
+        if t.lineage_prior_logits is not None and float(np.abs(t.lineage_prior_logits).max()) != 0.0:
             raise AssertionError("Strict-LOCO test batch must have lineage_prior_logits == 0.")
 
-    with torch.no_grad():
-        test_out = loco_model(test_batch)
-    test_probs = test_out.head3_probs.detach().cpu().numpy()
+    test_out = _batched_tropism_forward(
+        loco_model,
+        test_toks,
+        device=device,
+        batch_size=config.batch_size,
+        use_amp_bf16=config.use_amp_bf16,
+    )
+    test_probs = test_out["head3_probs"].numpy()
     test_y = msk_targets_arr[test_msk_idx]
 
     organ_aurocs: dict[str, float] = {}
@@ -2382,11 +2923,11 @@ def run_stage_6c_moddrop(
     config: ShardConfig,
     *,
     core_checkpoint: Path | str,
-    eval_samples: Sequence[SampleInput],
+    eval_samples: Sequence[SampleInput | SingleSampleTokens],
     eval_times: Sequence[float] | np.ndarray,
     eval_events: Sequence[int] | np.ndarray,
     eval_tau: float,
-    tokenizer: SingleSampleTokenizer,
+    tokenizer: Optional[SingleSampleTokenizer] = None,
     arch_config: Optional[BioBridgeArchConfig] = None,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
 ) -> dict[str, Any]:
@@ -2413,12 +2954,18 @@ def run_stage_6c_moddrop(
             slice_tokens_for_modalities(t, allowed_modalities=allowed_mods)
             for t in base_eval_tokens
         ]
-        batch = move_token_batch_to_device(collate_token_batches(toks), device)
-        with torch.no_grad():
-            out = model(batch, compute_ssl=False, compute_cif_values=True, eval_times=[eval_tau])
+        out = _batched_core_forward(
+            model,
+            toks,
+            device=device,
+            batch_size=config.batch_size,
+            use_amp_bf16=config.use_amp_bf16,
+            compute_cif_values=True,
+            eval_times=[eval_tau],
+        )
         # Head 2 PFS/RFS risk (or Head 1 DMFS risk) at eval_tau
-        cif_h2 = out.head2_cif[:, 0, 0].detach().cpu().numpy().astype(np.float64)
-        cif_h1 = out.head1_cif[:, 0, 0].detach().cpu().numpy().astype(np.float64)
+        cif_h2 = out["head2_cif"][:, 0, 0].numpy().astype(np.float64)
+        cif_h1 = out["head1_cif"][:, 0, 0].numpy().astype(np.float64)
 
         auroc = blanche_time_dependent_auc(
             t_arr, e_arr, cif_h2, tau=eval_tau, cause=1, definition="i", enforce_stability=False
@@ -2493,20 +3040,22 @@ def run_stage_6d_external_eval(
     gse25066_data: Mapping[str, Any],
     metmap_data: Mapping[str, Any],
     depmap_data: Mapping[str, Any],
-    tokenizer: SingleSampleTokenizer,
+    tokenizer: Optional[SingleSampleTokenizer] = None,
+    core_checkpoints: Optional[Sequence[Path | str]] = None,
     scanb_none_intercept: float = 0.0,
     temperature: float = 1.0,
     arch_config: Optional[BioBridgeArchConfig] = None,
     n_depmap_nulls: int = 50,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
 ) -> dict[str, Any]:
-    """Execute Stage 6D external evaluation, UQ/DCA, MetMap 4-view, DepMap Chronos, & raw archival."""
+    """Execute Stage 6D external evaluation, multi-seed ensemble JS UQ, DCA, GSE25066, E3.1 & E3.3."""
     done_existing = check_shard_done(config.output_dir, config.shard_id)
     if done_existing is not None:
         return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
 
     device = resolve_device(config.device)
-    core_blob = torch.load(Path(core_checkpoint), map_location=device, weights_only=False)
+    ckpt_list = [Path(p) for p in core_checkpoints] if core_checkpoints else [Path(core_checkpoint)]
+    core_blob = torch.load(ckpt_list[0], map_location=device, weights_only=False)
     arch = arch_config or BioBridgeArchConfig(**core_blob["arch_config"])
     core_model = arch.build_core_model(include_ssl_heads=False).to(device)
     core_model.load_state_dict(core_blob["model_state_dict"], strict=False)
@@ -2523,37 +3072,67 @@ def run_stage_6d_external_eval(
     trop_model.load_state_dict(trop_blob["model_state_dict"])
     trop_model.eval()
 
-    rng = np.random.default_rng(config.seed + 6060)
     raw_pred_records: list[dict[str, Any]] = []
     tau_5yr = 5.0
 
-    # 1) GSE2034 (Untreated External Breast): Cross-Era Raw vs Same-Era SCAN-B None Intercept
-    g2034_samples: Sequence[SampleInput] = gse2034_data["samples"]
+    # 1) GSE2034 (Untreated External Breast): Cross-Era Raw vs Same-Era SCAN-B None Intercept + Ensemble JS UQ
+    g2034_samples = gse2034_data["samples"]
     g2034_times = np.asarray(gse2034_data["times"], dtype=np.float64)
     g2034_events = np.asarray(gse2034_data["events"], dtype=np.int64)
-    g2034_batch = move_token_batch_to_device(
-        collate_token_batches(_get_base_tokens(g2034_samples, tokenizer, cache=token_cache)),
-        device,
-    )
-    with torch.no_grad():
-        out_2034 = core_model(g2034_batch, compute_ssl=False, compute_cif_values=True, eval_times=[tau_5yr])
-        eta_2034 = out_2034.head1_log_hazards
-        haz_raw = log_hazards_to_hazards(eta_2034 / float(temperature))
-        haz_same_era = log_hazards_to_hazards((eta_2034 / float(temperature)) + float(scanb_none_intercept))
-        cif_2034_raw = compute_cif(haz_raw, eval_times=[tau_5yr])[:, 0, 0].cpu().numpy().astype(np.float64)
-        cif_2034_same = compute_cif(haz_same_era, eval_times=[tau_5yr])[:, 0, 0].cpu().numpy().astype(np.float64)
+    g2034_toks = _get_base_tokens(g2034_samples, tokenizer, cache=token_cache)
+
+    member_cifs_raw: list[np.ndarray] = []
+    member_cifs_same: list[np.ndarray] = []
+    for ck_idx, ck_path in enumerate(ckpt_list):
+        if ck_idx == 0:
+            m_eval = core_model
+            m_temp = float(core_blob.get("temperature", temperature))
+            m_shift = float(core_blob.get("scanb_none_intercept", scanb_none_intercept))
+        else:
+            b_m = torch.load(ck_path, map_location=device, weights_only=False)
+            arch_m = arch_config or BioBridgeArchConfig(**b_m["arch_config"])
+            m_eval = arch_m.build_core_model(include_ssl_heads=False).to(device)
+            m_eval.load_state_dict(b_m["model_state_dict"], strict=False)
+            m_eval.eval()
+            m_temp = float(b_m.get("temperature", temperature))
+            m_shift = float(b_m.get("scanb_none_intercept", scanb_none_intercept))
+        out_m = _batched_core_forward(
+            m_eval,
+            g2034_toks,
+            device=device,
+            batch_size=config.batch_size,
+            use_amp_bf16=config.use_amp_bf16,
+            compute_cif_values=False,
+        )
+        eta_m = out_m["head1_log_hazards"]
+        haz_r = log_hazards_to_hazards(eta_m / max(m_temp, 1e-4))
+        haz_s = log_hazards_to_hazards((eta_m / max(m_temp, 1e-4)) + m_shift)
+        member_cifs_raw.append(compute_cif(haz_r, eval_times=[tau_5yr])[:, 0, 0].numpy().astype(np.float64))
+        member_cifs_same.append(compute_cif(haz_s, eval_times=[tau_5yr])[:, 0, 0].numpy().astype(np.float64))
+
+    cif_2034_raw = np.mean(np.stack(member_cifs_raw, axis=0), axis=0)
+    cif_2034_same = np.mean(np.stack(member_cifs_same, axis=0), axis=0)
 
     cal_2034_raw = austin_competing_risk_calibration(g2034_times, g2034_events, cif_2034_raw, tau=tau_5yr, cause=1)
     cal_2034_same = austin_competing_risk_calibration(g2034_times, g2034_events, cif_2034_same, tau=tau_5yr, cause=1)
-    # Epistemic uncertainty proxy via logit dispersion (in production: 5-member ensemble JS div)
-    uq_2034 = np.abs(cif_2034_same - float(np.median(cif_2034_same))) + 1e-4
+
+    if len(member_cifs_same) >= 2:
+        ens_uq = aggregate_deep_ensemble(np.stack(member_cifs_same, axis=0))
+        uq_2034 = ens_uq.js_divergence
+        uq_method = "deep_ensemble_js_divergence"
+    else:
+        uq_2034 = np.abs(cif_2034_same - float(np.median(cif_2034_same))) + 1e-4
+        uq_method = "single_seed_smoke_proxy"
+
     uq_res_2034 = ipcw_auroc_error_and_aurc(
         g2034_times, g2034_events, cif_2034_same, uq_2034, tau=tau_5yr, cause=1, enforce_stability=True
     )
     dca_pts = np.linspace(DCA_THRESHOLD_RANGES["adjuvant_head1"][0], DCA_THRESHOLD_RANGES["adjuvant_head1"][1], 5)
     dca_2034 = competing_risk_dca(g2034_times, g2034_events, cif_2034_same, tau=tau_5yr, thresholds=dca_pts, cause=1)
 
-    for s, p_raw, p_same, t_i, e_i in zip(g2034_samples, cif_2034_raw, cif_2034_same, g2034_times, g2034_events):
+    for s, p_raw, p_same, u_i, t_i, e_i in zip(
+        g2034_samples, cif_2034_raw, cif_2034_same, uq_2034, g2034_times, g2034_events
+    ):
         raw_pred_records.append(
             {
                 "sample_id": s.sample_id,
@@ -2564,22 +3143,28 @@ def run_stage_6d_external_eval(
                 "event": int(e_i),
                 "pred_prob": float(p_same),
                 "pred_prob_cross_era_raw": float(p_raw),
+                "epistemic_uq": float(u_i),
+                "uq_method": uq_method,
             }
         )
 
-    # 2) GSE25066 (Neoadjuvant DRFS): strictly scored via F1 + F2 (`score_gse25066_drfs`)
-    g25066_samples: Sequence[SampleInput] = gse25066_data["samples"]
+    # 2) GSE25066 (Neoadjuvant DRFS): strictly scored via F1 + F2 (`score_gse25066_drfs`, mini-batched)
+    g25066_samples = gse25066_data["samples"]
     g25066_times = np.asarray(gse25066_data["times"], dtype=np.float64)
     g25066_events = np.asarray(gse25066_data["events"], dtype=np.int64)
-    g25066_batch = move_token_batch_to_device(
-        collate_token_batches(_get_base_tokens(g25066_samples, tokenizer, cache=token_cache)),
-        device,
+    g25066_toks = _get_base_tokens(g25066_samples, tokenizer, cache=token_cache)
+    out_25066 = _batched_core_forward(
+        core_model,
+        g25066_toks,
+        device=device,
+        batch_size=config.batch_size,
+        use_amp_bf16=config.use_amp_bf16,
+        compute_cif_values=True,
+        eval_times=[tau_5yr],
     )
-    with torch.no_grad():
-        out_25066 = core_model(g25066_batch, compute_ssl=False, compute_cif_values=True, eval_times=[tau_5yr])
     g25066_scored = score_gse25066_drfs(
-        out_25066.head1_cif[:, :, 0],
-        out_25066.head2_cif[:, :, 0],
+        out_25066["head1_cif"][:, :, 0],
+        out_25066["head2_cif"][:, :, 0],
     )
     drfs_h1_total = g25066_scored["drfs_pred_head1_total"].astype(np.float64)
     drfs_h2_total = g25066_scored["drfs_pred_head2"].astype(np.float64)
@@ -2611,8 +3196,8 @@ def run_stage_6d_external_eval(
             }
         )
 
-    # 3) E3.1 MetMap 500 4-View CCLE Zero-Shot Evaluation (force_drop_cancer_type=True)
-    metmap_samples: Sequence[SampleInput] = metmap_data["samples"]
+    # 3) E3.1 MetMap 500 4-View CCLE Zero-Shot Evaluation (force_drop_cancer_type=True, mini-batched)
+    metmap_samples = metmap_data["samples"]
     mm_base_tokens = _get_base_tokens(metmap_samples, tokenizer, cache=token_cache)
     view_modality_map: dict[str, frozenset[Modality]] = {
         "DNA_IMPACT468": frozenset({Modality.DNA, Modality.GLOBAL}),
@@ -2631,11 +3216,15 @@ def run_stage_6d_external_eval(
             )
             for t in mm_base_tokens
         ]
-        v_batch = move_token_batch_to_device(collate_token_batches(v_toks), device)
-        with torch.no_grad():
-            v_out = trop_model(v_batch)
-        v_probs = v_out.head3_probs.detach().cpu().numpy()
-        v_deltas = v_out.head3_delta.detach().cpu().numpy()
+        v_out = _batched_tropism_forward(
+            trop_model,
+            v_toks,
+            device=device,
+            batch_size=config.batch_size,
+            use_amp_bf16=config.use_amp_bf16,
+        )
+        v_probs = v_out["head3_probs"].numpy()
+        v_deltas = v_out["head3_delta"].numpy()
         for s, pr, dl in zip(metmap_samples, v_probs, v_deltas):
             mm_score_rows.append(
                 {
@@ -2734,6 +3323,8 @@ def run_stage_6d_external_eval(
             "cross_era_raw_ece": cal_2034_raw["ece"],
             "same_era_scanb_none_ece": cal_2034_same["ece"],
             "same_era_slope": cal_2034_same["slope"],
+            "uq_method": uq_method,
+            "n_ensemble_members": len(member_cifs_same),
             "ipcw_auroc_error": uq_res_2034["auroc_error"],
             "ipcw_aurc": uq_res_2034["aurc"],
             "ipcw_stable": uq_res_2034["stable"],
@@ -3435,6 +4026,156 @@ def run_synthetic_smoke_pipeline(
 
 
 # ---------------------------------------------------------------------------
+# Stage 6B-Comp-Neural & 6B-Comp-TabPFN Production Comparator Shards (HB-V2-1)
+# ---------------------------------------------------------------------------
+def _tokens_to_dense_pathway_matrix(
+    tokens: Sequence[SingleSampleTokens],
+    n_pathways: int = 350,
+) -> np.ndarray:
+    """Extract dense `[N, n_pathways]` single-sample pathway matrix from packed tokens."""
+    mat = np.zeros((len(tokens), n_pathways), dtype=np.float32)
+    for i, t in enumerate(tokens):
+        for pos, eid in enumerate(t.entity_ids):
+            e = int(eid)
+            if 0 <= e < n_pathways:
+                if t.modality_mask[pos, int(Modality.RNA)]:
+                    mat[i, e] = float(t.rna_scalar[pos, 0])
+                elif t.modality_mask[pos, int(Modality.DNA)]:
+                    mat[i, e] = float(t.dna_features[pos, 2])
+                elif t.modality_mask[pos, int(Modality.PROTEOMICS)]:
+                    mat[i, e] = float(t.prot_scalar[pos, 0])
+    return mat
+
+
+def run_stage_6b_comp_neural(
+    config: ShardConfig,
+    *,
+    tokens: Sequence[SingleSampleTokens],
+    times: np.ndarray,
+    events: np.ndarray,
+    is_train_mask: np.ndarray,
+) -> dict[str, Any]:
+    """Run Stage 6B-comp-neural comparators (PNET, NeuralFineGray, DeepHit alpha=0/>0, Cox, LightGBM)."""
+    from src.baselines.comparators import (
+        DeepHitComparator,
+        LightGBMComparator,
+        NeuralFineGrayComparator,
+        PNETComparator,
+        PenalizedCauseSpecificCoxComparator,
+    )
+
+    done_existing = check_shard_done(config.output_dir, config.shard_id)
+    if done_existing is not None:
+        return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
+
+    set_deterministic_seed(config.seed)
+    X = _tokens_to_dense_pathway_matrix(tokens)
+    t_arr = np.asarray(times, dtype=np.float64)
+    e_arr = np.asarray(events, dtype=np.int64)
+    tr = np.asarray(is_train_mask, dtype=bool)
+    va = ~tr if np.any(~tr) else tr
+    tau_eval = 5.0
+
+    preds: dict[str, np.ndarray] = {}
+    neural_epochs = max(1, min(int(config.epochs), 50))
+    for name, model in [
+        ("PenalizedCauseSpecificCox", PenalizedCauseSpecificCoxComparator(l2_alpha=1.0)),
+        ("LightGBM", LightGBMComparator(task="survival", tau=tau_eval, random_state=config.seed)),
+        ("PNET", PNETComparator(task="survival", epochs=neural_epochs, batch_size=config.batch_size, seed=config.seed)),
+        ("NeuralFineGray", NeuralFineGrayComparator(epochs=neural_epochs, batch_size=config.batch_size, seed=config.seed)),
+        ("DeepHit_alpha0", DeepHitComparator(alpha_rank=0.0, epochs=neural_epochs, batch_size=config.batch_size, seed=config.seed)),
+        ("DeepHit_alpha05", DeepHitComparator(alpha_rank=0.5, epochs=neural_epochs, batch_size=config.batch_size, seed=config.seed)),
+    ]:
+        model.fit(X[tr], t_arr[tr], e_arr[tr])
+        preds[name] = np.asarray(model.predict_cif(X[va], tau=tau_eval), dtype=np.float64).reshape(-1)
+
+    out_dir = Path(config.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    df = pd.DataFrame(
+        {
+            "sample_id": [tokens[i].sample_id for i in np.flatnonzero(va)],
+            "time_years": t_arr[va],
+            "event_cr": e_arr[va],
+            **{f"cif5_{k}": v for k, v in preds.items()},
+        }
+    )
+    pq_path = out_dir / f"{config.shard_id}_comp_neural.parquet"
+    atomic_parquet_write(df, pq_path)
+    done_path = write_shard_done(out_dir, config.shard_id, [pq_path], stage=config.stage, metadata={"comparators": list(preds.keys())})
+    return {"status": "completed", "shard_id": config.shard_id, "preds_path": str(pq_path), "done_path": str(done_path)}
+
+
+def run_stage_6b_comp_tabpfn(
+    config: ShardConfig,
+    *,
+    tokens: Sequence[SingleSampleTokens],
+    targets: np.ndarray,
+    is_train_mask: np.ndarray,
+    times: Optional[np.ndarray] = None,
+    events: Optional[np.ndarray] = None,
+) -> dict[str, Any]:
+    """Run Stage 6B-comp-tabpfn comparator (TabPFN v2, isolated in requirements-bench.txt)."""
+    from src.baselines.comparators import TabPFNv2Comparator
+
+    done_existing = check_shard_done(config.output_dir, config.shard_id)
+    if done_existing is not None:
+        return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
+
+    set_deterministic_seed(config.seed)
+    X = _tokens_to_dense_pathway_matrix(tokens)
+    tr = np.asarray(is_train_mask, dtype=bool)
+    va = ~tr if np.any(~tr) else tr
+
+    if times is not None and events is not None:
+        comp = TabPFNv2Comparator(task="survival", tau=5.0, random_state=config.seed)
+        comp.fit(X[tr], np.asarray(times[tr], dtype=np.float64), np.asarray(events[tr], dtype=np.int64))
+        p_val = comp.predict_cif(X[va], tau=5.0)
+        df = pd.DataFrame({"sample_id": [tokens[i].sample_id for i in np.flatnonzero(va)], "tabpfn_cif5": p_val})
+    else:
+        y_arr = np.asarray(targets, dtype=np.float64)
+        comp = TabPFNv2Comparator(task="binary", random_state=config.seed)
+        comp.fit(X[tr], y_arr[tr])
+        p_val = comp.predict_proba(X[va])
+        cols = {f"tabpfn_prob_{t}": p_val[:, j] for j, t in enumerate(ALL_TROPISM_TARGETS)}
+        df = pd.DataFrame({"sample_id": [tokens[i].sample_id for i in np.flatnonzero(va)], **cols})
+
+    out_dir = Path(config.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pq_path = out_dir / f"{config.shard_id}_comp_tabpfn.parquet"
+    atomic_parquet_write(df, pq_path)
+    done_path = write_shard_done(out_dir, config.shard_id, [pq_path], stage=config.stage)
+    return {"status": "completed", "shard_id": config.shard_id, "preds_path": str(pq_path), "done_path": str(done_path)}
+
+
+def _load_real_depmap_ref_sets() -> tuple[list[str], list[str], set[str]]:
+    """Load real CMGene, TSGene 2.0, and Venet meta-PCNA reference gene lists from Stage 4."""
+    from src.data.ingest_and_manifest import DEFAULT_REPO_ROOT
+
+    ref_dir = DEFAULT_REPO_ROOT / "data/raw/refs"
+    cm_genes: list[str] = []
+    cm_path = ref_dir / "cmgene_human.txt"
+    if cm_path.exists():
+        df_cm = pd.read_csv(cm_path, sep="\t", low_memory=False)
+        col = next((c for c in df_cm.columns if "symbol" in c.lower() or "gene" in c.lower()), df_cm.columns[0])
+        cm_genes = sorted({str(x).strip() for x in df_cm[col].dropna() if str(x).strip()})
+
+    ts_genes: list[str] = []
+    ts_path = ref_dir / "Human_TSGs.txt"
+    if ts_path.exists():
+        df_ts = pd.read_csv(ts_path, sep="\t", low_memory=False)
+        col = next((c for c in df_ts.columns if "symbol" in c.lower() or "gene" in c.lower()), df_ts.columns[1] if len(df_ts.columns) > 1 else df_ts.columns[0])
+        ts_genes = sorted({str(x).strip() for x in df_ts[col].dropna() if str(x).strip()})
+
+    prolif_set: set[str] = set()
+    pcna_path = DEFAULT_REPO_ROOT / "data/venet_meta_pcna_131.json"
+    if pcna_path.exists():
+        pdata = json.loads(pcna_path.read_text(encoding="utf-8"))
+        prolif_set = {str(g).strip() for g in pdata.get("symbols", pdata.get("genes", [])) if str(g).strip()}
+
+    return cm_genes, ts_genes, prolif_set
+
+
+# ---------------------------------------------------------------------------
 # CLI Entrypoint (`python -m src.train.qualia_runner`)
 # ---------------------------------------------------------------------------
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -3444,12 +4185,23 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--synthetic-smoke", action="store_true", help="Run full synthetic CPU smoke pipeline (6A->6D).")
     p.add_argument("--verify-repro", type=str, default=None, help="Verify SHA-256 digests in a repro.json manifest.")
-    p.add_argument("--stage", type=str, default="6A", help="Stage 6 shard type (6A, 6B-core, 6B-tropism-frozen, 6B-tropism-forked, 6C-loco, 6C-moddrop, 6D).")
+    p.add_argument(
+        "--stage",
+        type=str,
+        default="6A",
+        help="Stage 6 shard type (6A, 6B-core, 6B-tropism-frozen, 6B-tropism-forked, 6B-comp-neural, 6B-comp-tabpfn, 6C-loco, 6C-moddrop, 6D).",
+    )
     p.add_argument("--shard-id", type=str, default="shard-0", help="Unique shard identifier.")
+    p.add_argument("--stage-cache-dir", type=str, default="stage_cache", help="Pre-tokenized real Stage 4 stage_cache/ directory.")
+    p.add_argument("--build-cache-if-missing", action="store_true", help="Auto-build pre-tokenized stage_cache/ shards if missing.")
+    p.add_argument("--max-per-cohort", type=int, default=None, help="Optional cap per cohort when auto-building cache (for mini-smoke).")
     p.add_argument("--output-dir", type=str, default="results", help="Output directory for artifacts & .done.json.")
     p.add_argument("--checkpoint-dir", type=str, default="stage_cache", help="Directory for atomic ckpt_latest.pt.")
     p.add_argument("--init-checkpoint", type=str, default=None, help="Optional initialization checkpoint path.")
+    p.add_argument("--tropism-checkpoint", type=str, default=None, help="Head 3 tropism checkpoint path for Stage 6D.")
+    p.add_argument("--core-checkpoints", nargs="+", default=None, help="Optional list of 5-seed Core checkpoints for Stage 6D ensemble JS UQ.")
     p.add_argument("--strict-loco-lineage", type=str, default=None, help="Held-out lineage for Strict-LOCO isolation.")
+    p.add_argument("--use-compact-arch", action="store_true", help="Use compact smoke arch (default: production 24.75M BioBridge).")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--fold", type=int, default=0)
     p.add_argument("--epochs", type=int, default=1)
@@ -3492,12 +4244,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         return 0
 
-    # Single-shard execution using synthetic smoke backing when --stage is invoked directly
-    # (Production A100 runs wire cohort loaders into the same run_stage_* functions.)
-    vocab = EntityVocabulary.from_files()
-    tokenizer = SingleSampleTokenizer(vocab=vocab)
-    suite = build_synthetic_smoke_suite(vocab, seed=args.seed)
-    arch = BioBridgeArchConfig.compact_smoke()
+    # Production Stage 6 execution wired strictly to real Stage 4 pre-tokenized stage_cache/ (HB-V2-1)
+    from src.data.stage_cache_builder import (
+        assemble_core_pool,
+        build_stage_cache,
+        compute_empirical_lineage_priors,
+        load_stage_cache_shard,
+    )
+
+    cache_dir = Path(args.stage_cache_dir)
+    if args.build_cache_if_missing and not (cache_dir / "cache_index.json").exists():
+        build_stage_cache(cache_dir, max_per_cohort=args.max_per_cohort, seed=args.seed)
+
+    arch = BioBridgeArchConfig.compact_smoke() if args.use_compact_arch else BioBridgeArchConfig.production()
     cfg = ShardConfig(
         shard_id=args.shard_id,
         stage=args.stage,
@@ -3514,60 +4273,171 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         strict_loco_lineage=args.strict_loco_lineage,
         device=args.device,
         use_amp_bf16=(not args.no_amp_bf16),
-        synthetic_smoke=True,
+        synthetic_smoke=False,
     )
+
     if args.stage == "6A":
+        pool = assemble_core_pool(
+            cache_dir,
+            fold=args.fold,
+            include_ssl_only_cptac2=True,
+            held_out_loco_lineage=args.strict_loco_lineage,
+        )
         res = run_stage_6a_ssl(
             cfg,
-            samples=suite["core_samples"],
-            tokenizer=tokenizer,
+            samples=pool["tokens"],
             arch_config=arch,
-            sample_lineages=suite["core_lineages"],
+            sample_lineages=pool["lineages"],
         )
     elif args.stage == "6B-core":
+        pool = assemble_core_pool(
+            cache_dir,
+            fold=args.fold,
+            include_ssl_only_cptac2=False,
+            held_out_loco_lineage=args.strict_loco_lineage,
+        )
+        sup_idx = np.flatnonzero(pool["supervised_mask"])
         res = run_stage_6b_core(
             cfg,
-            samples=suite["core_samples"],
-            tokenizer=tokenizer,
-            times=suite["core_times"],
-            events=suite["core_events"],
-            head_indicators=suite["core_heads"],
-            is_train_mask=suite["core_train_mask"],
-            treat_groups=suite["core_treat_groups"],
+            samples=[pool["tokens"][i] for i in sup_idx],
+            times=pool["times"][sup_idx],
+            events=pool["events"][sup_idx],
+            head_indicators=pool["heads"][sup_idx],
+            is_train_mask=pool["is_train_mask"][sup_idx],
+            treat_groups=[pool["treat_groups"][i] for i in sup_idx],
+            sample_lineages=[pool["lineages"][i] for i in sup_idx],
             arch_config=arch,
         )
     elif args.stage == "6B-tropism-frozen":
+        msk = load_stage_cache_shard(cache_dir, "msk_met_marginal")
+        train_mask = np.asarray(msk["folds"], dtype=np.int64) != int(args.fold)
+        lin_map, glob_logits = compute_empirical_lineage_priors(msk["lineages"], msk["targets"], train_mask)
+        toks_with_prior = [
+            dataclasses.replace(tok, lineage_prior_logits=lin_map.get(str(lin), glob_logits).copy())
+            for tok, lin in zip(msk["tokens"], msk["lineages"])
+        ]
         res = run_stage_6b_tropism_frozen(
             cfg,
-            samples=suite["msk_samples"],
-            tokenizer=tokenizer,
-            targets=suite["msk_targets"],
+            samples=toks_with_prior,
+            targets=msk["targets"],
+            is_train_mask=train_mask,
             arch_config=arch,
         )
     elif args.stage == "6B-tropism-forked":
+        msk = load_stage_cache_shard(cache_dir, "msk_met_marginal")
+        tcga = load_stage_cache_shard(cache_dir, "tcga_pancan")
+        cptac2 = load_stage_cache_shard(cache_dir, "cptac2_ssl")
+        paired_tokens = list(tcga["tokens"]) + list(cptac2["tokens"])
+        train_mask = np.asarray(msk["folds"], dtype=np.int64) != int(args.fold)
+        lin_map, glob_logits = compute_empirical_lineage_priors(msk["lineages"], msk["targets"], train_mask)
+        toks_with_prior = [
+            dataclasses.replace(tok, lineage_prior_logits=lin_map.get(str(lin), glob_logits).copy())
+            for tok, lin in zip(msk["tokens"], msk["lineages"])
+        ]
         res = run_stage_6b_tropism_forked(
             cfg,
-            msk_samples=suite["msk_samples"],
-            msk_targets=suite["msk_targets"],
-            ssl_paired_samples=suite["paired_tcga_cptac2"],
-            tokenizer=tokenizer,
+            msk_samples=toks_with_prior,
+            msk_targets=msk["targets"],
+            ssl_paired_samples=paired_tokens,
             arch_config=arch,
         )
+    elif args.stage == "6B-comp-neural":
+        pool = assemble_core_pool(cache_dir, fold=args.fold, include_ssl_only_cptac2=False)
+        sup_idx = np.flatnonzero(pool["supervised_mask"])
+        res = run_stage_6b_comp_neural(
+            cfg,
+            tokens=[pool["tokens"][i] for i in sup_idx],
+            times=pool["times"][sup_idx],
+            events=pool["events"][sup_idx],
+            is_train_mask=pool["is_train_mask"][sup_idx],
+        )
+    elif args.stage == "6B-comp-tabpfn":
+        msk = load_stage_cache_shard(cache_dir, "msk_met_marginal")
+        train_mask = np.asarray(msk["folds"], dtype=np.int64) != int(args.fold)
+        res = run_stage_6b_comp_tabpfn(
+            cfg,
+            tokens=msk["tokens"],
+            targets=msk["targets"],
+            is_train_mask=train_mask,
+        )
     elif args.stage == "6C-loco":
+        pool = assemble_core_pool(cache_dir, fold=args.fold, include_ssl_only_cptac2=True, held_out_loco_lineage=None)
+        msk = load_stage_cache_shard(cache_dir, "msk_met_marginal")
         res = run_stage_6c_loco(
             cfg,
-            ssl_samples=suite["core_samples"],
-            ssl_lineages=suite["core_lineages"],
-            msk_samples=suite["msk_samples"],
-            msk_targets=suite["msk_targets"],
-            msk_lineages=suite["msk_lineages"],
-            tokenizer=tokenizer,
+            ssl_samples=pool["tokens"],
+            ssl_lineages=pool["lineages"],
+            msk_samples=msk["tokens"],
+            msk_targets=msk["targets"],
+            msk_lineages=msk["lineages"],
+            arch_config=arch,
+        )
+    elif args.stage == "6C-moddrop":
+        if not args.init_checkpoint:
+            raise ValueError("Stage 6C-moddrop requires --init-checkpoint pointing to CaMP-1-Core.")
+        c3 = load_stage_cache_shard(cache_dir, "cptac3_ext")
+        v_idx = np.flatnonzero(c3["has_valid_pfs"])
+        res = run_stage_6c_moddrop(
+            cfg,
+            core_checkpoint=args.init_checkpoint,
+            eval_samples=[c3["tokens"][i] for i in v_idx],
+            eval_times=c3["times"][v_idx],
+            eval_events=c3["events"][v_idx],
+            eval_tau=1.0,
+            arch_config=arch,
+        )
+    elif args.stage == "6D":
+        core_ckpts = args.core_checkpoints or ([args.init_checkpoint] if args.init_checkpoint else [])
+        if not core_ckpts or not args.tropism_checkpoint:
+            raise ValueError("Stage 6D requires --init-checkpoint (or --core-checkpoints) and --tropism-checkpoint.")
+        g2034 = load_stage_cache_shard(cache_dir, "gse2034")
+        g25066 = load_stage_cache_shard(cache_dir, "gse25066")
+        mm = load_stage_cache_shard(cache_dir, "metmap_depmap")
+        chronos_df = mm["crispr_chronos"]
+        rna_df = mm["rna"]
+        cn_df = mm["cn_log2"]
+        common_genes = sorted(set(chronos_df.columns) & set(rna_df.columns) & set(cn_df.columns))
+        med_tpm = pd.Series(np.nanmedian(rna_df[common_genes].to_numpy(dtype=np.float64), axis=0), index=common_genes)
+        ann = mm["annotation_df"].set_index("depmap_id")
+        gr_aligned = ann["growth_rate"].reindex(chronos_df.index)
+        r_cg = chronos_df[common_genes].apply(lambda col: col.corr(gr_aligned), axis=0).fillna(0.0)
+        gene_4d = pd.DataFrame(
+            {
+                "mean_chronos": chronos_df[common_genes].mean(axis=0).fillna(0.0),
+                "sd_chronos": chronos_df[common_genes].std(axis=0).fillna(0.1),
+                "r_chronos_growth": r_cg,
+                "mean_ccle_expr": rna_df[common_genes].mean(axis=0).fillna(0.0),
+            },
+            index=common_genes,
+        )
+        cm_genes, ts_genes, prolif_set = _load_real_depmap_ref_sets()
+        res = run_stage_6d_external_eval(
+            cfg,
+            core_checkpoint=core_ckpts[0],
+            core_checkpoints=core_ckpts,
+            tropism_checkpoint=args.tropism_checkpoint,
+            gse2034_data={"samples": g2034["tokens"], "times": g2034["times"], "events": g2034["events"]},
+            gse25066_data={"samples": g25066["tokens"], "times": g25066["times"], "events": g25066["events"]},
+            metmap_data={"samples": mm["tokens"], "metmap_df": mm["metmap_long_df"], "annotation_df": mm["annotation_df"]},
+            depmap_data={
+                "chronos_df": chronos_df[common_genes],
+                "growth_rate": ann["growth_rate"],
+                "lineage": ann["lineage"],
+                "origin": ann["corrected_site_of_origin"],
+                "cn_log2_df": cn_df[common_genes],
+                "common_essentials": set(mm["common_essentials"]),
+                "prolif_genes": prolif_set,
+                "median_log2_tpm": med_tpm,
+                "cmgene_genes": cm_genes,
+                "tsgene_genes": ts_genes,
+                "gene_4d_features": gene_4d,
+            },
             arch_config=arch,
         )
     else:
         raise ValueError(f"Unsupported CLI --stage: {args.stage!r}")
 
-    print(json.dumps({"status": res["status"], "shard_id": cfg.shard_id}, indent=2))
+    print(json.dumps({"status": res["status"], "shard_id": cfg.shard_id, "stage": cfg.stage}, indent=2))
     # Exit cleanly with code 0 on both completed and interrupted_resumable
     return 0
 
@@ -3597,6 +4467,8 @@ __all__ = [
     "restore_rng_state",
     "run_full_biobridge_sanity_check",
     "run_stage_6a_ssl",
+    "run_stage_6b_comp_neural",
+    "run_stage_6b_comp_tabpfn",
     "run_stage_6b_core",
     "run_stage_6b_tropism_forked",
     "run_stage_6b_tropism_frozen",
