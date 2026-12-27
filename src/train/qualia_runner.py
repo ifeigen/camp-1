@@ -242,9 +242,20 @@ def restore_rng_state(state: Mapping[str, Any]) -> None:
     if "numpy" in state:
         np.random.set_state(state["numpy"])
     if "torch_cpu" in state:
-        torch.set_rng_state(state["torch_cpu"])
+        cpu_state = state["torch_cpu"]
+        if isinstance(cpu_state, torch.Tensor):
+            cpu_state = cpu_state.detach().cpu().to(dtype=torch.uint8)
+        torch.set_rng_state(cpu_state)
     if "torch_cuda" in state and torch.cuda.is_available():
-        torch.cuda.set_rng_state_all(state["torch_cuda"])
+        raw_cuda = state["torch_cuda"]
+        cuda_states = [
+            s.detach().cpu().to(dtype=torch.uint8) if isinstance(s, torch.Tensor) else s
+            for s in raw_cuda
+        ]
+        if len(cuda_states) == torch.cuda.device_count():
+            torch.cuda.set_rng_state_all(cuda_states)
+        elif cuda_states:
+            torch.cuda.set_rng_state(cuda_states[0])
 
 
 def sha256_file(path: Path | str) -> str:
