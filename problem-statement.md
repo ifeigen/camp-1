@@ -1,5 +1,11 @@
 # CaMP-1: Universal Pan-Cancer Metastasis & Organotropism Predictor — Stage 1 Triage & Problem Statement
 
+> **Plain-English Identity Box**
+> - **Sole Public Model Name:** `CaMP-1` (*Cancer Metastasis Predictor - 1*; Research Use Only; unfrozen-trunk check referred to solely as `"CaMP-1 (unfrozen-trunk ablation)"`).
+> - **Inputs → Outputs:** Takes any available subset of primary-tumor biomarkers (transcriptomics, somatic DNA/CNA panels, mass-spec proteomics/phosphoproteomics, and clinical covariates) and outputs calibrated competing-risk distant-metastasis probabilities $p_\tau \in [0, 1]$, a 4-organ colonization vector $\mathbf{p}_{\text{organ}} \in [0, 1]^4$ (`brain`, `bone`, `liver`, `lung`), epistemic uncertainty, and pathway attributions.
+> - **Baselines to Beat:** `Clinical-Only`, `Cancer-Type Lineage Prior`, `PenalizedCS-Cox`, `PenalizedFineGray`, `ElasticNet`, `LightGBM`, `TabPFN v2`, `P-NET`, `NeuralFineGray`, `DeepHit`, `genefu` clinical breast proxies (`PAM50`, `MammaPrint-70`, `Oncotype-21`), 100 Venet random signatures, and `meta-PCNA`.
+> - **Approved New Terms:** `CaMP-1` only (zero unconsented nicknames, lifted paper names, or split public sub-model names).
+
 - **Project Slug:** `camp-1`
 - **Track:** Track A (Computational Biology / ML / Open-Science Audit — Qualia Max A100 GPU Scale)
 - **Date:** 2026-12-27

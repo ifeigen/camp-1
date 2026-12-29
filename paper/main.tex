@@ -1,0 +1,481 @@
+\documentclass[11pt,reqno]{amsart}
+
+% --- Core Mathematical & Publishing Packages ---
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{placeins}
+\usepackage{caption}
+\usepackage{etoolbox}
+\usepackage{xurl}
+\usepackage[top=1.2in,bottom=1.2in,left=1.1in,right=1.1in]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue!70!black,citecolor=green!50!black,urlcolor=blue!80!black]{hyperref}
+
+\raggedbottom
+\setlength{\emergencystretch}{2.5em}
+\linespread{1.22}
+\setlength{\parskip}{6pt plus 2pt minus 1pt}
+\setlength{\parindent}{0pt}
+\setlength{\textfloatsep}{18pt plus 4pt minus 4pt}
+\setlength{\floatsep}{16pt plus 4pt minus 4pt}
+\setlength{\intextsep}{18pt plus 4pt minus 4pt}
+\renewcommand{\arraystretch}{1.14}
+\captionsetup{width=0.97\textwidth,font=small,labelfont=sc,skip=8pt}
+\renewcommand{\bibliofont}{\normalsize}
+\AtBeginEnvironment{table}{\linespread{1.06}\selectfont}
+\AtBeginEnvironment{figure}{\linespread{1.14}\selectfont}
+\AtBeginEnvironment{itemize}{\setlength{\itemsep}{3pt}\setlength{\topsep}{5pt}}
+\AtBeginDocument{%
+  \setlength{\abovedisplayskip}{11pt plus 3pt minus 2pt}%
+  \setlength{\belowdisplayskip}{11pt plus 3pt minus 2pt}%
+  \setlength{\abovedisplayshortskip}{7pt plus 2pt minus 2pt}%
+  \setlength{\belowdisplayshortskip}{7pt plus 2pt minus 2pt}%
+}
+
+% --- AMS Typography Overrides (Stacked Center Header, Clean Page 1) ---
+\makeatletter
+\def\@settitle{\begin{center}%
+  \LARGE\bfseries\linespread{1.15}\selectfont
+  \@title
+  \end{center}%
+}
+\def\section{\@startsection{section}{1}%
+  \z@{1.45\linespacing\@plus\linespacing}{.75\linespacing}%
+  {\normalfont\Large\scshape\centering}}
+\def\subsection{\@startsection{subsection}{2}%
+  \z@{1.15\linespacing\@plus.5\linespacing}{.4\linespacing}%
+  {\normalfont\large\bfseries}}
+\patchcmd{\thebibliography}{\usecounter{enumiv}}{\usecounter{enumiv}\setlength{\itemsep}{4.5pt plus 2pt}}{}{}
+\renewenvironment{abstract}{%
+  \ifx\maketitle\relax
+    \ClassWarning{\@classname}{Abstract should precede
+      \protect\maketitle\space in AMS document classes; reported}%
+  \fi
+  \global\setbox\abstractbox=\vtop \bgroup
+    \normalfont\normalsize
+    \linespread{1.20}\selectfont
+    \setlength{\parskip}{0pt}%
+    \begin{center}
+      {\large\scshape\abstractname}
+    \end{center}
+    \vspace{-4pt}%
+    \list{}{\labelwidth\z@
+      \leftmargin1.5pc \rightmargin\leftmargin
+      \listparindent\normalparindent \itemindent\z@
+      \parsep\z@ \@plus\p@
+      \let\fullwidthdisplay\relax
+    }%
+    \item\relax
+}{%
+  \endlist\egroup
+  \ifx\@setabstract\relax \@setabstracta \fi
+}
+\def\@setauthors{%
+  \begingroup
+  \def\thanks{\protect\thanks@warning}%
+  \setlength{\parskip}{0pt}%
+  \trivlist
+  \centering \@topsep20\p@\relax
+  \advance\@topsep by -\baselineskip
+  \item\relax
+  \author@andify\authors
+  \def\\{\protect\linebreak}%
+  {\large\scshape\authors}%
+  \par\vspace{5pt}%
+  {\normalfont\normalsize
+    ORCID: \href{https://orcid.org/0009-0007-9210-6599}{0009-0007-9210-6599}}%
+  \par\vspace{3pt}%
+  {\normalfont\small\color{black!65}December 30, 2026 (v1.0.0)}%
+  \endtrivlist
+  \endgroup
+}
+\makeatother
+
+\setcounter{topnumber}{2}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{3}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.80}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.75}
+
+\numberwithin{equation}{section}
+
+% --- Math Operators & Shorthands ---
+\DeclareMathOperator{\AUROC}{AUROC}
+\DeclareMathOperator{\AUPRC}{AUPRC}
+\DeclareMathOperator{\BSS}{BSS}
+\DeclareMathOperator{\ECE}{ECE}
+\DeclareMathOperator{\NB}{NB}
+\DeclareMathOperator{\logit}{logit}
+\DeclareMathOperator{\softplus}{softplus}
+\newcommand{\I}{\mathbb{I}}
+\newcommand{\R}{\mathbb{R}}
+
+\title[Metastasis and Organ Colonization Prediction Models]{Metastasis and Organ Colonization Prediction Models}
+
+\author[Immanuel A. Garibaldi]{Immanuel A. Garibaldi}
+\date{}
+
+\begin{document}
+
+\begin{abstract}
+We report a pre-registered pan-cancer benchmark of metastasis and organ-colonization prediction models across $34{,}618$ tokenized primary tumor and preclinical profiles spanning $18$ public cohorts, evaluating the $25.64$-million-parameter masked multi-omic Transformer \texttt{CaMP-1} ($151.1\text{ ms}$ CPU latency) alongside penalized Cox, Fine--Gray, ElasticNet, \texttt{LightGBM}, \texttt{TabPFN v2}, \texttt{P-NET}, and \texttt{NeuralFineGray}, with \texttt{DeepHit} calibration contrasts. Under locked falsification gates, $8$ of $9$ superiority hypotheses for \texttt{CaMP-1} were falsified and $1$ evaluated to partial-inconclusive. Internally ($n = 15{,}448$ strict out-of-fold survival), \texttt{CaMP-1} achieves strong competing-risk calibration ($\ECE = 0.0116\text{--}0.0274$) and passes breast random-signature ($p = 0.0099$) and proliferation-adjusted Cox controls ($\mathrm{HR} = 1.110$, $p = 0.0307$), whereas \texttt{LightGBM}, \texttt{P-NET}, and \texttt{NeuralFineGray} lead discrimination. Across $11$ external microarrays lacking clinical covariates ($n = 2{,}985$), \texttt{CaMP-1} prediction spread contracts $10\text{--}200\times$ and pooled discrimination falls to chance ($\AUROC = 0.4824$), while breast gene proxies reach $0.618\text{--}0.716$. On \texttt{CPTAC-3} ($n = 673$), full multi-omic inputs degrade below clinical-plus-RNA at $1$ and $2$ years. On primary \texttt{MSK-MET} ($n = 13{,}085$), \texttt{CaMP-1} beats lineage priors on $4/4$ core organs ($p \le 0.014$) with $4/4$ calibrated heads and $2/4$ positive decision curves, whereas \texttt{LightGBM} and \texttt{TabPFN v2} lead within-lineage ranking and \texttt{TabPFN v2} yields positive net benefit on $4/4$ organs; leave-one-cancer-out transfer ($10$ lineages, $n = 10{,}793$) yields median $\AUROC = 0.5245$. Preclinical \texttt{MetMap 500} ($0/4$ core organs), pathway stability ($0/71$), and \texttt{DepMap 24Q4} single-gene hits ($0/17{,}548$ at $5\%$ FDR) fail pre-registered thresholds despite weak set-level enrichment ($\mathrm{NES} = 1.1450$, $p = 0.0060$).
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+Distant metastasis drives the vast majority of solid-tumor mortality, yet computational predictors of metastatic risk and organ-specific colonization remain fragmented across single-cohort models, heterogeneous clinical endpoints, and uncalibrated risk scores~\cite{nguyen2022mskmet,wissel2025survboard,kapoor2023}. Published multi-omic survival and organotropism studies routinely combine primary and metastatic biopsies, evaluate target-cohort normalization pipelines that leak test distributions, omit competing non-cancer mortality, or report pooled pan-cancer discrimination inflated by primary cancer-type prevalence~\cite{liu2018tcga,kapoor2023,blanche2013,wolbers2014}. Systematic empirical benchmarks comparing modern deep multimodal Transformers directly against penalized regression, gradient-boosted trees, pathway-sparse networks, and tabular foundation models under identical zero-leakage protocols remain scarce~\cite{wissel2025survboard,hollmann2025tabpfn,elmarakeby2021pnet}.
+
+To test whether a single modality-flexible biological Transformer can overcome these limits, we designed \texttt{CaMP-1} (Cancer Metastasis Predictor~1), a $25.64$-million-parameter masked biomarker Transformer built to ingest arbitrary subsets of primary-tumor transcriptomics, targeted or exome somatic DNA alterations, mass-spectrometry proteomics and phosphoproteomics, and clinical staging covariates. The unified public \texttt{CaMP-1} architecture outputs three distinct clinical and mechanistic quantities from separate query heads: horizon-calibrated competing-risk cumulative incidence probabilities for distant metastasis and composite recurrence, a four-organ colonization probability vector covering brain, bone, liver, and lung (with kidney tracked as an exploratory head), and deep-ensemble uncertainty paired with counterfactual pathway attributions.
+
+Prior to executing model training, we locked nine falsifiable hypotheses organized under three research questions (\textbf{Q1}--\textbf{Q3}) with explicit three-tier verdict boundaries (\texttt{CONFIRMED}, \texttt{PARTIAL-INCONCLUSIVE}, and \texttt{FALSIFIED}). Under \textbf{Q1}, we evaluated whether \texttt{CaMP-1} improves longitudinal distant-metastasis and composite progression prediction over clinical staging, classical survival models, tree ensembles, neural survival models, and canonical breast signatures across treatment eras (\textbf{E1.1}), whether native missing-modality inference achieves monotonic multi-omic gains on proteogenomic tumors (\textbf{E1.2}), and whether single-sample normalization preserves zero-shot cross-platform calibration, epistemic error detection, and resistance to random-signature and proliferation controls (\textbf{E1.3})~\cite{foroutan2018singscore,venet2011,austin2022}. Under \textbf{Q2}, we tested whether \texttt{CaMP-1} predicts within-lineage organotropism over primary cancer-type priors and tabular genomic comparators (\textbf{E2.1}), whether organotropism transfers inductively to completely held-out cancer lineages under strict leave-one-cancer-out isolation (\textbf{E2.2}), and whether organ probabilities achieve clinical calibration and positive surveillance net benefit (\textbf{E2.3})~\cite{nguyen2022mskmet,vickers2016dca}. Under \textbf{Q3}, we tested zero-shot transfer from human tumor training to \textit{in-vivo} barcoded cell-line colonization in \texttt{MetMap 500} (\textbf{E3.1})~\cite{jin2020metmap}, dual proliferation-controlled pathway attribution stability (\textbf{E3.2}), and nomination of non-essential, proliferation- and copy-number-adjusted CRISPR dependencies in \texttt{DepMap 24Q4} (\textbf{E3.3})~\cite{dempster2021chronos,depmap24q4}.
+
+We report the complete outcome of this pre-registered study without post-hoc reframing or selective reporting: eight of nine pre-registered superiority hypotheses for \texttt{CaMP-1} (\textbf{E1.1}, \textbf{E1.2}, \textbf{E1.3}, \textbf{E2.1}, \textbf{E2.2}, \textbf{E3.1}, \textbf{E3.2}, and \textbf{E3.3}) were \texttt{FALSIFIED}, and one (\textbf{E2.3}) evaluated to \texttt{PARTIAL-INCONCLUSIVE}. Forensic analysis across all $164$ hash-verified result artifacts isolates four concrete mechanistic causes behind these failures---clinical-anchor dependency with $10\text{--}200\times$ cross-platform variance collapse, an early-stopping race condition with gradient-conflict adapters compounded by multimodal interference, frozen-trunk organ-residual collinearity across Head~3, and lineage-locked somatic organotropism---while documenting where classical and tabular foundation models (\texttt{LightGBM}, \texttt{P-NET}, \texttt{NeuralFineGray}, and \texttt{TabPFN v2}) succeed cleanly. All code and results are released strictly for Research Use Only.
+
+\section{Methods and Verification}\label{sec:methods}
+
+\subsection{Primary-Only Multi-Cohort Corpus and Zero-Leakage Splits}\label{sec:cohorts}
+
+The benchmark integrates $34{,}618$ tokenized primary tumor and preclinical cell-line profiles spanning $18$ public cohorts partitioned into four strict leakage tiers (Table~\ref{tab:cohorts}). All metastatic biopsies were excluded prior to tokenization, including $10{,}143$ metastatic samples in \texttt{MSK-MET}, $368$ metastatic samples in \texttt{TCGA-SKCM}, and four public melanoma microarray series composed of $92\%\text{--}100\%$ metastatic tissue. Hematologic and non-epithelial lineages (\texttt{TCGA-LAML} and \texttt{TCGA-PCPG}) and retrospective \texttt{CPTAC-TCGA} Proteomic Data Commons studies were hard-excluded; four-step \texttt{CPTAC}--\texttt{TCGA} deduplication verified zero shared barcodes and quarantined \texttt{CPTAC-2 BRCA} case \texttt{604} (\texttt{CPT000814}, matched to \texttt{TCGA-A2-A0CM}). Moffitt colorectal duplicates between \texttt{GSE14333} and \texttt{GSE17536} ($r > 0.98$) and $58$ \texttt{GSE5327} records bundled in \texttt{breastCancerVDX} were removed prior to evaluation.
+
+\begin{table}[t]
+\centering
+\caption{Summary of the $18$-cohort primary-only benchmark corpus ($34{,}618$ tokenized profiles), assay modalities, clinical endpoints, and leakage-isolation roles.}
+\label{tab:cohorts}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{@{}p{2.05cm} >{\raggedright\arraybackslash}p{1.65cm} >{\raggedright\arraybackslash}p{2.05cm} r >{\raggedright\arraybackslash}X@{}}
+\toprule
+Cohort / Tier & Source & Modalities & Eval $n$ & Endpoint, Events \& Isolation Role \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Internal Permissive Survival \& SSL (Transductive-SSL 5-Fold OOF, $n = 15{,}448$ survival)}} \\
+\texttt{SCANB.9206} & \cite{staaf2022,scanb_mendeley2023} & RNA-seq, Clin & $5{,}034$ & Head~1 pure DRFi ($379$ DM, $574$ comp.\ death); $6{,}660$ tokenized ($524$ DRFi untr.\ \texttt{None}) \\
+\texttt{TCGA PanCan} & \cite{liu2018tcga} & RNA, WES, CNA, Clin & $8{,}351$ & Head~2 M0 PFI ($31$ solid tumors; $2{,}465$ PFI, $661$ comp.\ death) \\
+\texttt{METABRIC} & \cite{curtis2012,pereira2016} & Array, DNA, CNA, Clin & $2{,}063$ & Head~2 RFS ($819$ RFS, $432$ comp.\ death) \\
+\texttt{CPTAC-2} ($3$) & \cite{li2023cptac_ccell,li2023cptac_cell} & RNA, DNA, Prot, Phos & $248$ & SSL bridge only (\texttt{BRCA}/\texttt{COAD}/\texttt{OV}; \texttt{604\_T} excluded) \\
+\addlinespace[2pt]
+\multicolumn{5}{@{}l}{\textit{Internal Pan-Cancer Organotropism (5-Fold Patient-Grouped OOF; Zero Survival-Trunk Gradients)}} \\
+\texttt{MSK-MET} & \cite{nguyen2022mskmet,mskmet_zenodo2022} & IMPACT DNA, CNA & $13{,}085$ & Head~3 marginal ($9{,}580$ mapped met cond.; $10{,}793$ Top-10 LOCO) \\
+\addlinespace[2pt]
+\multicolumn{5}{@{}l}{\textit{100\% Inductive External Holdouts (Zero SSL Exposure, Zero Supervised Exposure)}} \\
+\texttt{CPTAC-3} ($7$) & \cite{li2023cptac_ccell,li2023cptac_cell} & RNA, DNA, Prot, Phos, Clin & $673$ & \texttt{E1.2} ModDrop PFS ($199$ PFS, $115$ comp.\ death; $1\text{--}2\text{ yr}$, $5\text{ yr}$ NA) \\
+Breast GEO ($3$) & \cite{wang2005,desmedt2007,hatzis2011} & Affy \texttt{GPL96} & $991$ & \texttt{GSE2034} ($286$ DMFS), \texttt{GSE7390} ($198$ DMFS), \texttt{GSE25066} ($507$ DRFS) \\
+Other GEO ($8$) & \cite{jain2018,marisa2013,okayama2012,rousseaux2013,der2014,wichmann2015,jorissen2009,smith2010} & Affy, Illum., Almac & $1{,}994$ & \texttt{GSE116918} ($248$ MFS), CRC ($850$), Lung ($649$), \texttt{GSE65858} ($247$ 2y PFS) \\
+\texttt{MetMap}/\texttt{DepMap} & \cite{jin2020metmap,dempster2021chronos,depmap24q4,nusinow2020} & CCLE RNA, DNA, Prot, CRISPR & $488$ & \texttt{E3.1} zero-shot ($250$ primary, $159$ met); \texttt{E3.3} ($409 \times 17{,}548$ genes) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Endpoint definitions were isolated across dedicated heads without label conflation. Head~1 models pure distant recurrence-free interval (\texttt{DRFi}) and distant metastasis-free survival (\texttt{DMFS}) with non-cancer mortality as a competing risk on \texttt{SCANB.9206} ($n = 5{,}034$, $379$ distant metastases, $574$ competing deaths) and evaluates zero-shot on untreated \texttt{GSE2034} ($n = 286$, $107$ events), untreated \texttt{GSE7390} ($n = 198$, $51$ distant metastases, $11$ competing deaths), prostate \texttt{GSE116918} ($n = 248$, $22$ events), and neoadjuvant-treated \texttt{GSE25066} ($n = 507$, $110$ events; composite distant recurrence-free survival scored strictly via total cumulative incidence $1 - S(\tau) = F_1(\tau) + F_2(\tau)$). Head~2 models composite progression- and recurrence-free intervals on primary M0/non-Stage-IV \texttt{TCGA PanCanAtlas} ($n = 8{,}351$, $2{,}465$ events, $661$ competing deaths) and \texttt{METABRIC} ($n = 2{,}063$, $819$ events, $432$ competing deaths), evaluating externally on \texttt{CPTAC-3} ($7$ solid tumor types, $n = 673$ with valid $\text{PFS\_days} > 0$, $199$ progression events, $115$ canonical competing deaths after reconciling $16$ records with missing progression times) and $7$ non-breast GEO series. Head~3 models multi-label organotropism across four core organs (brain, bone, liver, lung), overall metastatic propensity ($p_{\text{met}}$), and exploratory kidney metastasis on primary-only \texttt{MSK-MET} obtained under the \texttt{CC BY 4.0} Zenodo release~\cite{mskmet_zenodo2022} ($n = 13{,}085$ marginal primaries after excluding $2{,}161$ unspecified-site-only primaries and $386$ anomalous records with metastasis timestamps despite unmapped status; $n = 9{,}580$ mapped metastatic primaries for conditional site-preference decomposition).
+
+Five-fold patient-grouped cross-validation on \texttt{SCANB.9206}, \texttt{TCGA}, and \texttt{METABRIC} constitutes transductive-SSL internal out-of-fold validation because unlabeled permissive multi-omics from those four cohorts (including \texttt{CPTAC-2}) entered self-supervised pretraining. Every external GEO cohort ($11$ active series, $n = 2{,}985$ unique patients; Affymetrix Exon~1.0~ST \texttt{GSE46691} lacked an expression matrix in its GEO series file and was deferred), all $7$ \texttt{CPTAC-3} cohorts, \texttt{MetMap 500}, \texttt{DepMap 24Q4}, and all $10$ Strict-LOCO lineages maintained $100\%$ inductive isolation with zero self-supervised and zero supervised exposure.
+
+\subsection{Single-Sample Tokenization and Unified \texttt{CaMP-1} Architecture}\label{sec:arch}
+
+To eliminate target-cohort distribution leakage~\cite{kapoor2023}, every omic profile was tokenized strictly at $N = 1$ without cohort $z$-scoring, \texttt{GSVA}, normalized \texttt{ssGSEA}, or \texttt{ComBat}. Microarray probes (\texttt{GPL96}, \texttt{GPL570}, \texttt{GPL10558}, \texttt{GPL25318}) were collapsed to protein-coding HGNC symbols via deterministic per-sample medians; transcriptomic profiles emitted within-sample Rank-Gauss gene scores and single-sample \texttt{singscore} pathway statistics~\cite{foroutan2018singscore}. Mass-spectrometry TMT proteomics and phosphoproteomics used dedicated modality embeddings with within-sample relative ranks and signed-magnitude gene-level phosphosite summaries. Targeted DNA panels (\texttt{IMPACT341}, \texttt{IMPACT410}, \texttt{IMPACT468}, \texttt{METABRIC-173}) and exomes emitted six-channel state vectors (truncating loss-of-function, nonsynonymous missense, OncoKB proxy, normalized copy number, homozygous deletion, high-level amplification) with strict binary assay-coverage masks so unassayed genes were physically omitted rather than zero-filled.
+
+The shared biological entity vocabulary comprises $877$ canonical entities (padded to $896$): $350$ biological pathways ($50$ MSigDB Hallmarks, $26$ curated metastasis-mechanism sets, and $274$ deterministic non-redundant Reactome/KEGG pathways with pairwise Jaccard $< 0.50$), $505$ oncogenic driver genes, $12$ global genomic-instability scalars, and $10$ clinical staging covariates. Cohort identifiers, assay platform tags, sequencing panel versions, and treatment-era labels were excluded from encoder inputs. Observed modalities for each entity fuse through gated entity-slot pooling with periodic numerical embeddings~\cite{gorishniy2022plr}, packing out unobserved entities without sentinel missing tokens ($3{,}753{,}216$ parameters). Packed tokens pass through an $8$-layer pre-RMSNorm SwiGLU Transformer ($d = 384$, $6$ heads, QK-Norm; $14{,}163{,}328$ parameters) and a Perceiver~IO latent pooler ($M = 64$ latents; $5{,}336{,}832$ parameters)~\cite{jaegle2022perceiver}.
+
+The unified public \texttt{CaMP1} model ($25{,}639{,}986$ total parameters; single-patient CPU median latency $151.06\text{ ms}$, range $121.4\text{--}175.9\text{ ms}$ across $8$ threads) pairs the $24{,}750{,}124$-parameter permissive survival backbone (trunk plus Head~1 [$748{,}374$] and Head~2 [$748{,}374$] piecewise-constant cause-specific hazard decoders) with the $889{,}862$-parameter Head~3 organotropism decoder trained on primary \texttt{MSK-MET} with the trunk frozen $100\%$. All $33$ trained checkpoints passed \texttt{strict=True} loading with exact zero parameter drift ($\max |\Delta\theta| = 0.0$) and zero unified-versus-component output difference ($\max |\Delta\hat{y}| = 0.0$ across all $5$ seed pairs). To evaluate joint fine-tuning without tainting permissive weights, a separate fork denoted in plain prose as \texttt{CaMP-1 (unfrozen-trunk ablation)} co-regularized Head~3 updates with paired \texttt{TCGA} and \texttt{CPTAC-2} cross-modal SSL batches.
+
+\subsection{Competing-Risk Objectives, Training, and Scope}\label{sec:losses}
+
+Heads~1 and~2 optimize exact continuous-time piecewise-constant cause-specific hazard (\texttt{PC-CSH}) negative log-likelihood in \texttt{fp32}~\cite{kvamme2021pccsh} across $J = 10$ fixed time knots at $0.5$, $1.0$, $1.5$, $2.0$, $3.0$, $4.0$, $5.0$, $7.5$, $10.0$, and $15.0\text{ yr}$. For cause $k \in \{1, \dots, K\}$ and interval $j$,
+\begin{equation}\label{eq:pccsh}
+\lambda_{j,k}(z) = \softplus(\eta_{j,k}(z)) + 10^{-7}, \qquad
+\Lambda_j(z) = \sum_{k=1}^{K}\lambda_{j,k}(z),
+\end{equation}
+producing exact closed-form cumulative incidence $F_k(\tau \mid z) = \sum_{j=1}^J S(t_{j-1}\mid z)\lambda_{j,k}(z)\Lambda_j(z)^{-1}(1 - e^{-\Lambda_j(z)\Delta_{\tau,j}})$ with $\sum_{k=1}^K F_k(\tau \mid z) \le 1$. Head~3 optimizes strictly proper unweighted binary cross-entropy over a factorized lineage-prior residual,
+\begin{equation}\label{eq:head3}
+\logit \hat{p}_k(x) = \logit \pi_k(\text{lineage}) + \Delta_k(Z_{\text{bio}}),
+\end{equation}
+where $\logit \pi_k(\text{lineage})$ is zeroed during Strict-LOCO and preclinical \texttt{MetMap 500} evaluation. Self-supervised pretraining combined $30\%$ masked MultiMAE reconstruction~\cite{bachmann2022multimae}, symmetric cross-modal InfoNCE, asymmetric stop-gradient distillation from multi-omic to DNA views, and a paired-view gradient-reversal discriminator for $100$ epochs ($2 \times 50$-epoch shards; $B = 64$). Five ensemble seeds (\texttt{s0}--\texttt{s4}) trained Heads~1 and~2 for $30$ epochs monitoring trunk gradient cosine $\cos(g_{\text{H1}}, g_{\text{H2}})$ with an automatic head-adapter circuit breaker triggered below $-0.10$, followed by out-of-fold temperature scaling ($T$) and a leak-free untreated-stratum baseline-hazard intercept fitted strictly on training-fold \texttt{SCAN-B} \texttt{None} patients ($n_{\text{train}} = 418\text{--}420$ per seed).
+
+Comparator scope is strictly partitioned by evaluation setting. In internal $5$-fold head-to-head benchmarks on \texttt{SCANB.9206}, \texttt{TCGA}, \texttt{METABRIC} ($n = 15{,}448$), and \texttt{MSK-MET} ($n = 13{,}085$), \texttt{CaMP-1} was compared directly against $7$ distinct model families: penalized cause-specific Cox~\cite{cox1972}, penalized Fine--Gray~\cite{fine1999}, ElasticNet, \texttt{LightGBM}~\cite{ke2017lightgbm}, \texttt{TabPFN v2}~\cite{hollmann2025tabpfn} (fitted per lineage on \texttt{MSK-MET}), \texttt{P-NET}~\cite{elmarakeby2021pnet}, and \texttt{NeuralFineGray}~\cite{jeanselme2023nfg}, alongside \texttt{DeepHit} ($\alpha \in \{0, 0.5\}$)~\cite{lee2018deephit} and exact \texttt{LineagePrior}. On \texttt{MSK-MET}, \texttt{ElasticNet} and \texttt{LightGBM} ingested genomic features without explicit lineage indicators, whereas \texttt{LineagePrior}, \texttt{TabPFN v2}, and \texttt{CaMP-1} included lineage identity. In zero-shot external evaluations (\texttt{Strict-LOCO}, \texttt{CPTAC-3}, $11$ GEO cohorts, \texttt{MetMap 500}, and \texttt{DepMap 24Q4}), \texttt{CaMP-1} was evaluated alongside domain-specific negative controls and canonical breast proxies (\texttt{PAM50}~\cite{parker2009pam50}, \texttt{MammaPrint-70}~\cite{vantveer2002}, and \texttt{Oncotype-21}~\cite{paik2004} matching Bioconductor \texttt{genefu}~\cite{gendoo2016genefu} at $r = 1.0000$ on reference fixtures, with \texttt{PAM50} quantiles fitted on training \texttt{SCAN-B} expression); \texttt{BulkRNABert}, \texttt{GSE46691}, external GEO/\texttt{CPTAC-3} tree baselines, and \texttt{GSE2034} bone-relapse organ scoring remain deferred to future work.
+
+\subsection{Statistical Metrics and Verification Guardrails}\label{sec:metrics}
+
+Competing-risk discrimination and calibration were computed with custom NumPy estimators verified to $\le 10^{-14}$ absolute error against R \texttt{riskRegression::Score} and \texttt{timeROC}: Blanche Definition~(i) time-dependent $\AUROC(\tau)$~\cite{blanche2013}, Wolbers truncated concordance~\cite{wolbers2014}, Graf inverse-probability-of-censoring weighted (\texttt{IPCW}) Brier score and Brier Skill Score ($\BSS$)~\cite{graf1999}, and Austin jackknife pseudo-observation complementary log-log calibration slope, calibration-in-the-large (\texttt{CITL}), and $10$-bin Aalen--Johansen expected calibration error ($\ECE$)~\cite{austin2022}. Horizons failing the IPCW stability gate ($\hat{G}(\tau) < 0.05$ or $n_{\text{at-risk}}(\tau) < 20$) were masked as unstable (\texttt{NA}), specifically $\tau = 5.0\text{ yr}$ on \texttt{CPTAC-3} ($n_{\text{at-risk}} = 8$, $\hat{G} = 0.0284$) and \texttt{GSE65858} ($n_{\text{at-risk}} = 11$, $\hat{G} = 0.1136$, evaluated at stable $\tau = 2.0\text{ yr}$ with $n_{\text{at-risk}} = 132$, $\hat{G} = 0.8272$). External GEO $\AUROC$ values were pooled via DerSimonian--Laird random-effects meta-analysis~\cite{dersimonian1986}. Epistemic uncertainty error detection ($\AUROC_{\text{error}}$) used Graf IPCW weights with strictly zero weight for unresolved patients right-censored before $\tau$. Surveillance utility was quantified by Decision Curve Analysis ($\NB$)~\cite{vickers2016dca} over pre-registered probability thresholds ($[0.05, 0.20]$ brain; $[0.10, 0.35]$ bone, liver, lung).
+
+Five explicit verification guardrails governed all downstream analyses. First, all out-of-fold survival and organotropism metrics strictly filtered held-out folds ($\sim\texttt{is\_train}$ across $n = 15{,}448$; $\texttt{fold} == k$ via patient split manifests across $n = 13{,}085$), eliminating training-row contamination that otherwise inflated \texttt{MSK-MET} \texttt{brain} $\AUROC$ by up to $+0.0384$ (Figure~\ref{fig:s2}A). Second, within-lineage organotropism $\AUROC$ was computed within each validation fold across lineages with $\ge 15$ positive and $\ge 15$ negative patients before averaging across folds, guaranteeing exact $\texttt{LineagePrior} = 0.5000$ and removing a pooled-fold leave-one-out prevalence artifact that pulled \texttt{LineagePrior} down to $0.398\text{--}0.454$ (Figure~\ref{fig:s2}B). Third, external GEO summary aggregations filtered on unique $(\text{cohort}, \text{endpoint})$ pairs, selecting \texttt{PFS\_2yr} for \texttt{GSE65858} ($n = 2{,}985$ unique patients). Fourth, canonical \texttt{genefu} breast proxies output uncalibrated $[0, 1]$ prognostic indices rather than $5$-year competing-risk CIFs, and \texttt{Oncotype-21} applies RT-PCR shift thresholds directly to harmonized $\log_2$ microarray intensities, clipping $45/286$ ($15.7\%$) samples in \texttt{GSE2034} and $37/198$ ($18.7\%$) in \texttt{GSE7390} at $1.0$ (\texttt{PAM50} clipped $5/286$ [$1.7\%$] and $6/198$ [$3.0\%$]); all \texttt{genefu} comparisons were therefore restricted strictly to rank discrimination ($\AUROC$ and concordance), excluding raw Brier comparisons. Fifth, \texttt{CPTAC-3} missing-modality evaluations report raw uncalibrated Head~2 CIFs ($T = 1.0$, compared to checkpoint temperatures $T = 1.0047\text{--}1.0960$, mean $1.044$), leaving rank discrimination invariant while transparently tagging Brier/BSS scale.
+
+\section{Results}\label{sec:results}
+
+Table~\ref{tab:scorecard} summarizes the locked outcomes across all nine pre-registered experiments (\textbf{E1.1}--\textbf{E3.3}). Self-supervised pretraining converged smoothly by epoch~$50$ (\texttt{ssl\_loss} $4.1453 \to 0.7621$, DNA/RNA effective-rank ratio $0.9795$, plateauing at $0.7712$ and $0.9683$ at epoch~$99$) with zero collapse tripwires and chance-level modality-mask shortcut probes ($\AUROC = 0.5072 \le 0.60$; $0.5061\text{--}0.5140$ across all $10$ Strict-LOCO SSL shards; Figure~\ref{fig:s1}). Despite stable representation pretraining, supervised generalization failed eight of nine pre-registered gates and reached partial-inconclusive on one.
+
+\begin{table}[t]
+\centering
+\caption{Locked outcomes across all nine pre-registered benchmark experiments (\textbf{E1.1}--\textbf{E3.3}). Every verdict follows pre-registered three-tier thresholds without post-hoc modification.}
+\label{tab:scorecard}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}X l@{}}
+\toprule
+Exp. & Q & Disk-Verified Quantitative Result (Exact Denominators) & Verdict \\
+\midrule
+\textbf{E1.1} & Q1a & Internal 5-fold OOF ($n = 15{,}448$): \texttt{CaMP-1} $\AUROC_{5\text{y}}$ $0.7202$ (\texttt{SCAN-B}), $0.6656$ (\texttt{TCGA}), $0.6517$ (\texttt{METABRIC}) trails \texttt{LightGBM}/\texttt{P-NET}/\texttt{NFG}. External $11$ GEO ($n = 2{,}985$): pooled $\AUROC = 0.4824$ ($95\%$ CI $[0.444, 0.521]$); \texttt{GSE2034}/\texttt{GSE7390} $0.4526$/$0.4250$ vs.\ \texttt{genefu} $0.618\text{--}0.716$. & \texttt{FALSIFIED} \\
+\textbf{E1.2} & Q1b & \texttt{CPTAC-3} ModDrop ($n = 673$, 5 seeds, raw $T = 1.0$): \texttt{Full Multi-Omic} ($1\text{y}$ $0.5800$, $\BSS -0.0459$; $2\text{y}$ $0.6012$, $-0.1007$) degrades below \texttt{Clin+RNA} ($0.6522$/$0.6406$, $+0.0457$/$+0.0729$) and \texttt{Clin-only} ($0.6394$/$0.6129$); $5\text{y}$ masked \texttt{NA}. & \texttt{FALSIFIED} \\
+\textbf{E1.3} & Q1c & Internal \texttt{SCAN-B} passes cal ($\ECE = 0.0116$), Venet ($p = 0.0099$), and \texttt{meta-PCNA}+clin Cox ($n = 4{,}664$, $\mathrm{HR} = 1.110$, $p = 0.0307$). External GEO fails cal ($\ECE$ $0.084\text{--}0.248$, slope $-38.4\text{ to }+29.3$), UQ artifact, Venet ($p = 0.703/0.832$), and \texttt{meta-PCNA}-only Cox ($p = 0.160/0.994$). & \texttt{FALSIFIED} \\
+\textbf{E2.1} & Q2a & \texttt{MSK-MET} within-fold within-lineage ($n = 13{,}085$, \texttt{LineagePrior} $= 0.5000$): \texttt{CaMP-1} ($0.5345\text{--}0.5520$) beats prior ($4/4$, $p \le 0.014$) but loses $4/4$ to \texttt{LightGBM} ($0.5529\text{--}0.5903$) and $3/4$ to \texttt{TabPFN v2} ($0.5425\text{--}0.5851$). \texttt{GENE\_PANEL} probe passes ($\le 0.5964$). & \texttt{FALSIFIED} \\
+\textbf{E2.2} & Q2b & Strict-LOCO ($10$ held-out lineages, exact $n = 10{,}793$): median core-$4$ $\AUROC = 0.5245 < 0.55$ (Ovarian $0.5761$ to Breast inversion $0.3475$); $40$-cell organ median $0.5189$. & \texttt{FALSIFIED} \\
+\textbf{E2.3} & Q2c & \texttt{MSK-MET} ($n = 13{,}085$): $4/4$ core organs pass calibration (slope $0.881\text{--}0.972$, $\ECE$ $0.0060\text{--}0.0127$); positive incremental DCA $\Delta\NB$ on $2/4$ organs (liver $+0.00132$, lung $+0.00117$; brain $-0.00075$, bone $-0.00037$). & \texttt{PARTIAL-INCONC.} \\
+\textbf{E3.1} & Q3a & \texttt{MetMap 500} primary \texttt{RNA+DNA}, \texttt{jin\_primary} ($n = 250$), \texttt{mean}: \texttt{All 5} vs.\ $p_{\text{met}}$ $\rho = +0.1521$ ($p = 0.0166$, $q = 0.0553$); $0/4$ matched core organs ($\rho = -0.1453\text{ to }-0.0327$); \texttt{Kidney} divergence control $-0.0223$. & \texttt{FALSIFIED} \\
+\textbf{E3.2} & Q3b & Dual proliferation block ($71$ non-prolif.\ pathways, \texttt{s0}, $n \le 48/42$): $0/71$ surviving programs; stability $\rho = 0.2975$ base, $0.2904$ masked, $0.1271$ \texttt{meta-PCNA}-resid.\ ($48.6\%$ retention); \texttt{CPTAC-3} protein $\rho = -0.035$, phospho $-0.150$. & \texttt{FALSIFIED} \\
+\textbf{E3.3} & Q3c & \texttt{DepMap 24Q4} Chronos ($n = 409 \times 17{,}548$ genes, $70{,}192$ secondary tests): $0$ single-gene hits at $\text{FDR } q < 0.05$ ($\min q = 0.1617$); set-level 4D-matched null enrichment $\mathrm{NES} = 1.1450$ ($p_{\text{matched}} = 0.0060$, $\lambda_{\text{GC}} = 1.1424$). & \texttt{FALSIFIED} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Longitudinal Survival, Missing-Modality Interference, and Cross-Platform Collapse (Q1)}\label{sec:q1}
+
+In the internal $5$-fold strict out-of-fold survival benchmark across $n = 15{,}448$ patients (Table~\ref{tab:q1_internal}, Figure~\ref{fig:fig1}A), \texttt{CaMP-1} produced well-calibrated competing-risk cumulative incidence estimates via \eqref{eq:pccsh} across all three cohorts (\texttt{SCANB.9206} $\ECE = 0.0116$, slope $0.7723$; \texttt{TCGA} $\ECE = 0.0256$, slope $0.8380$; \texttt{METABRIC} $\ECE = 0.0274$, slope $0.8278$), outperforming \texttt{NeuralFineGray} ($\ECE = 0.0318\text{--}0.0864$) and \texttt{DeepHit} ($\alpha = 0$: $\ECE = 0.0371\text{--}0.1427$, negative $\BSS$ on \texttt{SCAN-B} and \texttt{METABRIC}) in probability calibration. Discrimination, however, consistently favored tabular and pathway-structured baselines. On \texttt{TCGA} ($n = 8{,}351$), \texttt{CaMP-1} ($\AUROC_{5\text{y}} = 0.6656$) trailed \texttt{LightGBM} ($0.7412$; paired bootstrap $\Delta = -0.0756$, $95\%$ CI $[-0.0919, -0.0578]$), \texttt{P-NET} ($0.7308$; $\Delta = -0.0652$), \texttt{NeuralFineGray} ($0.7256$; $\Delta = -0.0600$), and \texttt{PenalizedFineGray} ($0.7246$). On \texttt{SCANB.9206} ($n = 5{,}034$), \texttt{CaMP-1} ($0.7202$) trailed \texttt{NeuralFineGray} ($0.7543$; $\Delta = -0.0340$, $95\%$ CI $[-0.0684, -0.0007]$), \texttt{P-NET} ($0.7392$), and \texttt{LightGBM} ($0.7300$), while leading point estimates within the exploratory endocrine-only (\texttt{Endo}, $n = 2{,}339$, $123$ events) stratum ($0.7639$ vs.\ \texttt{P-NET} $0.7414$, \texttt{LightGBM} $0.7206$, \texttt{NeuralFineGray} $0.7147$; nominal $p = 0.052\text{--}0.480$, all CIs spanning zero; Figure~\ref{fig:fig2}C) and trailing on \texttt{ChemoEndo} ($0.6397$ vs.\ \texttt{NeuralFineGray} $0.7313$, $p = 0.024$) and \texttt{ImmuChemo} ($0.5111$). On \texttt{METABRIC} ($n = 2{,}063$), \texttt{CaMP-1} ($0.6517$) matched \texttt{P-NET} ($0.6508$) and trailed \texttt{NeuralFineGray} ($0.6633$) and \texttt{LightGBM} ($0.6563$).
+
+\begin{table}[t]
+\centering
+\caption{Internal $5$-fold strict out-of-fold competing-risk survival benchmark ($\tau = 5.0\text{ yr}$, $n = 15{,}448$) across $8$ model families ($9$ configurations including \texttt{DeepHit} $\alpha$ contrast).}
+\label{tab:q1_internal}
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}l rrr rrr rrr@{}}
+\toprule
+ & \multicolumn{3}{c}{\texttt{SCANB.9206} ($n = 5{,}034$)} & \multicolumn{3}{c}{\texttt{TCGA} ($n = 8{,}351$)} & \multicolumn{3}{c}{\texttt{METABRIC} ($n = 2{,}063$)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}
+Model & $\AUROC$ & $\BSS$ & $\ECE$ & $\AUROC$ & $\BSS$ & $\ECE$ & $\AUROC$ & $\BSS$ & $\ECE$ \\
+\midrule
+\texttt{CaMP-1} & $0.7202$ & $+0.0341$ & $0.0116$ & $0.6656$ & $+0.0818$ & $0.0256$ & $0.6517$ & $+0.0476$ & $0.0274$ \\
+\texttt{PenalizedCS-Cox} & $0.7021$ & $+0.0050$ & $0.0466$ & $0.7011$ & $+0.1007$ & $0.0534$ & $0.6398$ & $+0.0368$ & $0.0378$ \\
+\texttt{PenalizedFineGray} & $0.7106$ & $+0.0348$ & $0.0265$ & $0.7246$ & $+0.1388$ & $0.0394$ & $0.6436$ & $+0.0425$ & $0.0305$ \\
+\texttt{ElasticNet} & $0.6901$ & $+0.0308$ & $0.0187$ & $0.6504$ & $+0.0416$ & $0.0727$ & $0.6091$ & $+0.0214$ & $0.0296$ \\
+\texttt{LightGBM} & $0.7300$ & $+0.0407$ & $0.0212$ & $\mathbf{0.7412}$ & $\mathbf{+0.1577}$ & $0.0482$ & $0.6563$ & $+0.0465$ & $0.0287$ \\
+\texttt{P-NET} & $0.7392$ & $\mathbf{+0.0591}$ & $\mathbf{0.0076}$ & $0.7308$ & $+0.1501$ & $0.0373$ & $0.6508$ & $\mathbf{+0.0500}$ & $\mathbf{0.0265}$ \\
+\texttt{NeuralFineGray} & $\mathbf{0.7543}$ & $+0.0041$ & $0.0318$ & $0.7256$ & $+0.1119$ & $0.0864$ & $\mathbf{0.6633}$ & $+0.0328$ & $0.0516$ \\
+\texttt{DeepHit} ($\alpha = 0$) & $0.7321$ & $-0.0140$ & $0.0371$ & $0.7041$ & $+0.0192$ & $0.1427$ & $0.6471$ & $-0.0037$ & $0.0614$ \\
+\texttt{DeepHit} ($\alpha = 0.5$) & $0.7371$ & $+0.0125$ & $0.0240$ & $0.7200$ & $+0.0902$ & $0.1063$ & $0.6199$ & $+0.0200$ & $0.0369$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Zero-shot external generalization across all $11$ deduplicated microarray GEO cohorts ($n = 2{,}985$) collapsed to chance (Figure~\ref{fig:fig1}B). DerSimonian--Laird random-effects pooling yielded $\AUROC = 0.4824$ ($95\%$ CI $[0.4441, 0.5207]$, $I^2 = 44.0\%$, Cochran $Q$ $p = 0.057$), with untreated cohorts pooling at $0.4588$ ($[0.4076, 0.5100]$) and treated/mixed cohorts at $0.4957$ ($[0.4454, 0.5460]$). On the two untreated breast cohorts where biological prognostic signal was verified directly on the identical expression matrices, \texttt{CaMP-1} reached $0.4526$ on \texttt{GSE2034} ($C$-index $0.4722$) and $0.4250$ on \texttt{GSE7390} ($C$-index $0.4356$), whereas rank-only \texttt{genefu} proxies achieved $0.6435$ (\texttt{PAM50}), $0.6306$ (\texttt{Oncotype-21}), and $0.6181$ (\texttt{MammaPrint-70}) on \texttt{GSE2034} and $0.6966$, $0.7163$, and $0.6612$ on \texttt{GSE7390}, with \texttt{meta-PCNA} alone reaching $0.6273$ and $0.6801$. Across the remaining $9$ external cohorts, \texttt{CaMP-1} ranged from $0.3765$ (\texttt{GSE17536}) to $0.5596$ (\texttt{GSE39582}), with \texttt{GSE25066} total cumulative incidence ($F_1 + F_2$) at $0.5332$ and \texttt{GSE65858} $2$-year progression at $0.5067$ ($5$-year masked \texttt{NA}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig1_cross_platform_collapse.pdf}
+\caption{Internal competing-risk competitiveness and calibration versus external microarray collapse (\textbf{E1.1}/\textbf{E1.3}). \textbf{(A)} Strict $5$-fold out-of-fold ($n = 15{,}448$) $5$-year Blanche $\AUROC$ versus Aalen--Johansen $\ECE$ across all $8$ internal survival model families ($9$ rows). \textbf{(B)} Zero-shot external GEO forest plot ($11$ deduplicated cohorts, $n = 2{,}985$; \texttt{GSE65858} $2$-year plotted with $5$-year masked \texttt{NA}; DerSimonian--Laird pooled $\AUROC = 0.4824$) overlaid with rank-only \texttt{genefu} and \texttt{meta-PCNA} controls on \texttt{GSE2034} and \texttt{GSE7390} (rank discrimination only; \texttt{Oncotype-21} clipped at $1.0$ on $15.7\%$ and $18.7\%$ of samples). \textbf{(C)} $10\text{--}200\times$ prediction-spread compression on clinical-free microarrays and monotonic coupling between ensemble uncertainty and raw risk generating a spurious $\AUROC_{\text{error}}$ artifact.}
+\label{fig:fig1}
+\end{figure}
+
+Forensic inspection of output distributions isolates the cause of external failure as severe clinical-anchor dependency coupled with cross-platform dynamic-range compression (Figure~\ref{fig:fig1}C). When internal clinical staging tokens were present, \texttt{CaMP-1} predicted probabilities spanned wide dynamic ranges ($\mathrm{SD} = 0.0527$ on \texttt{SCANB.9206}, $0.1147$ on \texttt{METABRIC}, $0.1613$ on \texttt{TCGA}). On external microarrays supplying only cancer-type identity without staging covariates, predicted standard deviations shrank $10\text{--}200\times$ to $0.00081\text{--}0.00649$, driving calibration slopes to $-38.40\text{ through }+29.33$ and $\ECE$ to $0.0845\text{--}0.2443$ (except low-event \texttt{GSE116918} at $0.0234$). This collapse also exposed a methodological artifact in competing-risk epistemic uncertainty benchmarks: although \texttt{GSE31210} ($\AUROC_{\text{error}} = 0.8831$) and \texttt{GSE116918} ($0.8179$) appeared to exceed the $0.65$ error-detection gate, ensemble Jensen--Shannon divergence tracked raw predicted probability monotonically ($|\rho| = 0.75\text{--}0.99$ across $7/11$ cohorts), so scoring raw predicted probability alone yielded higher $\AUROC_{\text{error}}$ ($0.9532$ on \texttt{GSE31210}, $0.9418$ on \texttt{GSE116918}, and $0.2846$ vs.\ $0.3186$ on \texttt{GSE2034}).
+
+Negative controls confirmed internal biological signal alongside external collapse (Figure~\ref{fig:fig2}C). On \texttt{SCANB.9206}, \texttt{CaMP-1} beat all $100$ Venet random signatures ($0.7202$ vs.\ $95$th-percentile null $0.6070$, $p_{\text{emp}} = 0.0099$) and remained independently prognostic in multivariable Cox regression adjusted for \texttt{meta-PCNA} and clinical covariates (age, tumor size, nodal status, grade; $n = 4{,}664$, $338$ events; $\mathrm{HR} = 1.110$, $95\%$ CI $[1.010, 1.219]$, $p = 0.0307$; full-cohort \texttt{meta-PCNA}-only $n = 5{,}034$, $\mathrm{HR} = 1.308$, $p = 1.47 \times 10^{-22}$). Complete-case filtering in \texttt{SCAN-B} excluded $370/5{,}034$ ($7.35\%$) patients whose event rate exceeded retained patients ($41/370 = 11.08\%$ vs.\ $338/4{,}664 = 7.25\%$). On \texttt{GSE2034} and \texttt{GSE7390}, \texttt{CaMP-1} failed both Venet random signatures ($p_{\text{emp}} = 0.7030$ and $0.8317$) and \texttt{meta-PCNA}-only Cox adjustment (fitted without external clinical covariates: \texttt{GSE2034} $\mathrm{HR} = 0.873$, $p = 0.1596$; \texttt{GSE7390} $\mathrm{HR} = 0.999$, $p = 0.9938$).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig2_moddrop_optimization_controls.pdf}
+\caption{Missing-modality interference on \texttt{CPTAC-3}, gradient-conflict optimization forensics, and \texttt{SCAN-B} controls (\textbf{E1.2}/\textbf{E1.3}). \textbf{(A)} Zero-shot \texttt{CaMP-1} performance across $8$ modality subsets on \texttt{CPTAC-3} ($n = 673$, $5$ seeds, $\tau \in \{1.0, 2.0\}\text{ yr}$; $5.0\text{ yr}$ masked \texttt{NA}; raw uncalibrated $T = 1.0$ Brier/BSS). \textbf{(B)} Seed-level collision between early stopping and gradient-conflict adapter activation on \texttt{s3} and \texttt{s4} driving \texttt{TCGA} fold-$4$ degradation and \texttt{CPTAC-3} \texttt{s4} inversion. \textbf{(C)} Venet $100$-signature null distributions paired with exploratory \texttt{SCAN-B} treatment-stratum discrimination.}
+\label{fig:fig2}
+\end{figure}
+
+On the $100\%$ inductive \texttt{CPTAC-3} proteogenomic holdout ($n = 673$, $7$ cancer types; Figure~\ref{fig:fig2}A), \texttt{CaMP-1} failed \textbf{E1.2} multi-omic monotonicity at both $\tau = 1.0\text{ yr}$ ($n_{\text{at-risk}} = 461$, $\hat{G} = 0.9112$) and $\tau = 2.0\text{ yr}$ ($n_{\text{at-risk}} = 240$, $\hat{G} = 0.6442$), with $\tau = 5.0\text{ yr}$ masked \texttt{NA}. Across $5$ seeds (raw $T = 1.0$ CIFs), \texttt{Clin+RNA} achieved the highest performance ($1\text{y}$ $\AUROC = 0.6522 \pm 0.1571$, $\BSS = +0.0457$; $2\text{y}$ $0.6406 \pm 0.1647$, $\BSS = +0.0729$), followed by \texttt{Clin-only} ($0.6394$ / $0.6129$, $\BSS +0.0364$ / $+0.0429$) and \texttt{Clin+DNA} ($0.6203$ / $0.6254$), whereas \texttt{Full Multi-Omic} degraded sharply ($1\text{y}$ $0.5800 \pm 0.1322$, $\BSS = -0.0459$; $2\text{y}$ $0.6012 \pm 0.1190$, $\BSS = -0.1007$) and every omics-only view hovered near chance ($0.5053\text{--}0.5679$). Supervised training telemetry exposed two distinct mechanisms behind this drop (Figure~\ref{fig:fig2}B). First, Head~1 and Head~2 exhibited persistent negative trunk gradient cosine ($\min \cos = -0.246\text{ to }-0.351$) that triggered head adapters on $5/5$ seeds, but pooled validation early stopping froze seeds \texttt{s3} (best step $679 < 884$) and \texttt{s4} (best step $776 < 795$) before adapters activated, depressing \texttt{TCGA} fold-$4$ $\AUROC$ to $0.5675$ and inverting \texttt{CPTAC-3} \texttt{s4} \texttt{Clin+RNA} to $0.3713$ ($1\text{y}$) and $0.3460$ ($2\text{y}$), whereas \texttt{s0}--\texttt{s3} achieved tight \texttt{Clin+RNA} accuracy ($0.7224 \pm 0.0071$ at $1\text{y}$; $0.7143 \pm 0.0035$ at $2\text{y}$). Second, even excluding \texttt{s4}, \texttt{Full Multi-Omic} on \texttt{s0}--\texttt{s3} averaged $0.5723$ ($1\text{y}$) and $0.6009$ ($2\text{y}$), confirming genuine destructive interference when mass-spectrometry proteomics, phosphoproteomics, and DNA tokens were appended to \texttt{Clin+RNA}.
+
+\FloatBarrier
+
+\subsection{Pan-Cancer Organotropism, Strict-LOCO, and Surveillance Net Benefit (Q2)}\label{sec:q2}
+
+Across primary-only \texttt{MSK-MET} ($n = 13{,}085$ marginal; $n = 9{,}580$ conditional), unbiased within-fold within-lineage evaluation (\texttt{LineagePrior} $= 0.5000$ exact) established both a real genomic signal above histology priors and a decisive gap favoring tabular comparators over \texttt{CaMP-1} (Table~\ref{tab:q2_msk}, Figure~\ref{fig:fig3}A). \texttt{CaMP-1} outperformed \texttt{LineagePrior} on $4/4$ core organs by $+0.0345\text{ to }+0.0520$ (paired lineage Wilcoxon $p = 0.0012\text{--}0.0141$) and passed all six \texttt{GENE\_PANEL} era-leakage probes ($\le 0.60$; maximum core-$4$ pooled $\AUROC = 0.5964$ on \texttt{brain} with $3/5$ individual folds at $0.605\text{--}0.613$; latent-to-\texttt{IMPACT468} probe $0.5929$). However, \texttt{CaMP-1} lost on $4/4$ core organs to \texttt{LightGBM} ($0.5529\text{--}0.5903$) and $3/4$ to \texttt{TabPFN v2} ($0.5425\text{--}0.5851$), falsifying \textbf{E2.1}. On Fold~0 ($n = 2{,}617$), co-regularized \texttt{CaMP-1 (unfrozen-trunk ablation)} preserved cross-modal cosine alignment ($0.9852$ vs.\ $0.9612$) yet trailed frozen \texttt{CaMP-1} on $4/4$ core organs within-lineage (\texttt{brain} $0.5300$ vs.\ $0.5384$, \texttt{bone} $0.5549$ vs.\ $0.6053$, \texttt{liver} $0.5644$ vs.\ $0.5824$, \texttt{lung} $0.5726$ vs.\ $0.5833$; Figure~\ref{fig:s2}C).
+
+\begin{table}[t]
+\centering
+\caption{Primary-only \texttt{MSK-MET} organotropism benchmark ($5$-fold strict OOF, $n = 13{,}085$ marginal / $n = 9{,}580$ conditional) reporting pooled $\AUROC$, unbiased within-fold within-lineage macro $\AUROC$ (\texttt{WL}), conditional \texttt{WL}, calibration slope/$\ECE$, and mean incremental surveillance DCA net benefit ($\Delta\NB$) over $\max(\texttt{LineagePrior}, \text{All}, \text{None})$.}
+\label{tab:q2_msk}
+\scriptsize
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}l l rrrrrrr@{}}
+\toprule
+Organ ($L$ lin.) & Model & Pooled & WL (Marg.) & WL (Cond.) & $\BSS$ & Slope & $\ECE$ & Mean $\Delta\NB$ (Pos.\ Pts) \\
+\midrule
+\texttt{brain} ($L = 13$) & \texttt{LineagePrior} & $0.7458$ & $0.5000$ & $0.5000$ & $+0.0711$ & $0.9217$ & $0.0074$ & $0$ (ref) \\
+ & \texttt{CaMP-1} & $0.7423$ & $0.5520$ & $0.5397$ & $+0.0672$ & $0.8809$ & $\mathbf{0.0060}$ & $-0.00075$ ($3/16$) \\
+ & \texttt{ElasticNet}$^\dagger$ & $0.6577$ & $0.5423$ & $0.5271$ & $+0.0160$ & $0.6132$ & $0.0127$ & $-0.00894$ ($0/16$) \\
+ & \texttt{LightGBM}$^\dagger$ & $0.7021$ & $\mathbf{0.5859}$ & $\mathbf{0.5599}$ & $+0.0510$ & $1.0141$ & $0.0063$ & $-0.00523$ ($2/16$) \\
+ & \texttt{TabPFN v2} & $\mathbf{0.7579}$ & $0.5731$ & $0.5545$ & $\mathbf{+0.0779}$ & $0.8206$ & $0.0088$ & $\mathbf{+0.00189}$ ($15/16$) \\
+\midrule
+\texttt{bone} ($L = 19$) & \texttt{LineagePrior} & $0.6848$ & $0.5000$ & $0.5000$ & $+0.0793$ & $0.9718$ & $0.0126$ & $0$ (ref) \\
+ & \texttt{CaMP-1} & $0.6875$ & $0.5345$ & $0.5231$ & $+0.0792$ & $0.9047$ & $\mathbf{0.0108}$ & $-0.00037$ ($9/26$) \\
+ & \texttt{ElasticNet}$^\dagger$ & $0.6104$ & $0.5441$ & $0.5300$ & $+0.0196$ & $0.5763$ & $0.0243$ & $-0.02176$ ($0/26$) \\
+ & \texttt{LightGBM}$^\dagger$ & $0.6361$ & $0.5629$ & $0.5332$ & $+0.0485$ & $1.0489$ & $0.0115$ & $-0.01551$ ($0/26$) \\
+ & \texttt{TabPFN v2} & $\mathbf{0.7055}$ & $\mathbf{0.5776}$ & $\mathbf{0.5509}$ & $\mathbf{+0.1059}$ & $0.8623$ & $0.0149$ & $\mathbf{+0.00450}$ ($17/26$) \\
+\midrule
+\texttt{liver} ($L = 23$) & \texttt{LineagePrior} & $0.7587$ & $0.5000$ & $0.5000$ & $+0.1923$ & $0.9920$ & $0.0067$ & $0$ (ref) \\
+ & \texttt{CaMP-1} & $0.7656$ & $0.5504$ & $\mathbf{0.5498}$ & $+0.1970$ & $0.9724$ & $0.0127$ & $+0.00132$ ($24/26$) \\
+ & \texttt{ElasticNet}$^\dagger$ & $0.6902$ & $0.5312$ & $0.5168$ & $+0.0962$ & $0.7688$ & $0.0235$ & $-0.02982$ ($0/26$) \\
+ & \texttt{LightGBM}$^\dagger$ & $0.7117$ & $\mathbf{0.5529}$ & $0.5308$ & $+0.1291$ & $1.0949$ & $0.0171$ & $-0.02346$ ($0/26$) \\
+ & \texttt{TabPFN v2} & $\mathbf{0.7796}$ & $0.5425$ & $0.5229$ & $\mathbf{+0.2108}$ & $0.8817$ & $0.0176$ & $\mathbf{+0.00411}$ ($26/26$) \\
+\midrule
+\texttt{lung} ($L = 21$) & \texttt{LineagePrior} & $0.6954$ & $0.5000$ & $0.5000$ & $+0.1015$ & $0.9842$ & $0.0083$ & $0$ (ref) \\
+ & \texttt{CaMP-1} & $0.7030$ & $0.5375$ & $0.5273$ & $+0.1042$ & $0.9676$ & $\mathbf{0.0067}$ & $+0.00117$ ($22/26$) \\
+ & \texttt{ElasticNet}$^\dagger$ & $0.6410$ & $0.5775$ & $0.5606$ & $+0.0463$ & $0.6909$ & $0.0226$ & $-0.02178$ ($0/26$) \\
+ & \texttt{LightGBM}$^\dagger$ & $0.6657$ & $\mathbf{0.5903}$ & $0.5570$ & $+0.0723$ & $1.1438$ & $0.0144$ & $-0.01522$ ($0/26$) \\
+ & \texttt{TabPFN v2} & $\mathbf{0.7179}$ & $0.5851$ & $\mathbf{0.5720}$ & $\mathbf{+0.1191}$ & $0.8780$ & $0.0137$ & $\mathbf{+0.00322}$ ($26/26$) \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\begin{minipage}{0.96\textwidth}
+\scriptsize $^\dagger$\texttt{ElasticNet} and \texttt{LightGBM} omitted explicit lineage indicators; exploratory \texttt{p\_met} within-lineage $\AUROC$: \texttt{CaMP-1} $0.5161$, \texttt{LightGBM} $0.6194$, \texttt{TabPFN v2} $0.5952$.
+\end{minipage}
+\end{table}
+
+Residual correlation mining isolates why \texttt{CaMP-1}'s frozen-trunk Head~3 residual \eqref{eq:head3} lagged tabular models despite strong somatic signal in the DNA panel (Figure~\ref{fig:fig3}B). \texttt{CaMP-1}'s four core organ residuals ($\Delta_{\text{brain}}$, $\Delta_{\text{bone}}$, $\Delta_{\text{liver}}$, $\Delta_{\text{lung}}$) collapsed onto a single collinear pan-organ axis (pairwise Spearman $r = +0.7505\text{ to }+0.8403$) with $3\text{--}4\times$ smaller log-odds amplitude ($\mathrm{SD} = 0.259\text{--}0.473$ vs.\ \texttt{LightGBM} $0.734\text{--}1.306$) and near-zero correlation with \texttt{LightGBM}'s genomic residuals ($r = -0.0505\text{ to }+0.0687$). In contrast, \texttt{LightGBM} and \texttt{TabPFN v2} uncovered substantial lineage-specific somatic organotropism peaks within the $469$-gene panel: endometrial liver ($\AUROC = 0.7496$ \texttt{LightGBM}, $0.7375$ \texttt{TabPFN v2}, $0.6926$ \texttt{CaMP-1}), renal cell carcinoma brain and lung ($0.7243$ and $0.7301$ \texttt{TabPFN v2}), breast bone and lung ($0.7150$ \texttt{TabPFN v2}, $0.6844$ \texttt{LightGBM} vs.\ $0.5230\text{--}0.5790$ \texttt{CaMP-1}), and colorectal liver ($0.6495$ \texttt{LightGBM} vs.\ $0.5187$ \texttt{CaMP-1}). Restricting evaluation to mapped metastatic primaries ($y_{p_{\text{met}}} = 1$, $n = 9{,}580$) preserved $60\%\text{--}70\%$ of within-lineage excess $\AUROC$ (\texttt{LightGBM} brain $0.5859 \to 0.5599$, lung $0.5903 \to 0.5570$; \texttt{CaMP-1} liver $0.5504 \to 0.5498$), decomposing marginal organotropism into approximately $30\%\text{--}40\%$ general metastatic propensity and $60\%\text{--}70\%$ site-specific tropism.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig3_organotropism_loco_dca.pdf}
+\caption{Pan-cancer organotropism collinearity, lineage-specific somatic peaks, Strict-LOCO transfer, and surveillance DCA (\textbf{E2.1}--\textbf{E2.3}). \textbf{(A)} Unbiased within-fold within-lineage macro $\AUROC$ (\texttt{LineagePrior} $= 0.5000$) for marginal ($n = 13{,}085$, bars) and metastatic-conditional ($n = 9{,}580$, diamonds) cohorts. \textbf{(B)} Top-$14$ lineages $\times$ $4$ core organs heatmap contrasting tabular ceilings against \texttt{CaMP-1}, alongside the $6\times 6$ Spearman residual correlation block ($r = 0.75\text{--}0.84$). \textbf{(C)} Strict-LOCO waterfall across $10$ held-out lineages (exact disk $n = 10{,}793$, median $0.5245 < 0.55$). \textbf{(D)} Surveillance Decision Curve Analysis showing \texttt{TabPFN v2} positive on $4/4$ organs versus \texttt{CaMP-1} on $2/4$ and \texttt{LightGBM} on $0/4$.}
+\label{fig:fig3}
+\end{figure}
+
+Under $100\%$ inductive Strict-LOCO across the $10$ largest primary cancer lineages (exact disk denominator $n = 10{,}793$; Figure~\ref{fig:fig3}C), \texttt{CaMP-1}'s median core-$4$ $\AUROC$ fell to $0.5245$ (strictly below the $0.55$ falsification threshold; $40$-cell organ median $0.5189$; organ medians \texttt{brain} $0.5154$, \texttt{bone} $0.5151$, \texttt{liver} $0.5189$, \texttt{lung} $0.5164$, $p_{\text{met}}$ $0.5106$). Only held-out ovarian ($0.5761$, lung $0.6327$, brain $0.6219$) and endometrial ($0.5691$, liver $0.6065$) carcinomas cleared $0.55$, whereas held-out breast cancer ($n = 1{,}288$) exhibited systematic polarity inversion across all five targets (\texttt{bone} $0.2959$, \texttt{liver} $0.3315$, $p_{\text{met}}$ $0.3396$, \texttt{brain} $0.3636$, \texttt{lung} $0.3751$; Figure~\ref{fig:s3}B--C), coinciding with a $56\%$ reduction in SSL pretraining volume when breast cohorts were excised ($n_{\text{SSL}} = 7{,}489$ vs.\ $16{,}422\text{--}17{,}214$) and reversed hormone-receptor versus \texttt{TP53} metastasis polarity relative to non-breast tumors.
+
+In surveillance Decision Curve Analysis (\textbf{E2.3}, $n = 13{,}085$; Figure~\ref{fig:fig3}D and Figure~\ref{fig:s3}A), \texttt{CaMP-1} passed binary calibration on $4/4$ core organs (slopes $0.8809\text{--}0.9724$, $\ECE = 0.0060\text{--}0.0127$) and delivered positive incremental net benefit over $\max(\texttt{LineagePrior}, \text{Screen-All}, \text{Screen-None})$ on $2/4$ organs (\texttt{liver} $+0.00132$, positive at $24/26$ thresholds; \texttt{lung} $+0.00117$, $22/26$), while trailing on \texttt{brain} ($-0.00075$, $3/16$) and \texttt{bone} ($-0.00037$, $9/26$), locking \textbf{E2.3} as \texttt{PARTIAL-INCONCLUSIVE}. Because \texttt{ElasticNet} and \texttt{LightGBM} lacked explicit lineage offsets, both yielded negative pooled DCA on $4/4$ organs despite strong within-lineage ranking. By combining per-lineage fitting with tabular genomic inference, \texttt{TabPFN v2} achieved the highest pooled $\AUROC$ ($0.7055\text{--}0.7796$), highest $\BSS$ ($+0.0779\text{ to }+0.2108$), and strictly positive incremental surveillance DCA on $4/4$ core organs (\texttt{brain} $+0.00189$ [$15/16$], \texttt{bone} $+0.00450$ [$17/26$], \texttt{liver} $+0.00411$ [$26/26$], \texttt{lung} $+0.00322$ [$26/26$]).
+
+\FloatBarrier
+
+\subsection{Preclinical \texttt{MetMap 500} Bridge, Program Attributions, and \texttt{DepMap 24Q4} (Q3)}\label{sec:q3}
+
+On the pre-registered \textbf{E3.1} primary slice (\texttt{RNA+DNA} view, Jin primary-derived cell lines $n = 250$, \texttt{mean} $\log_{10}$ metastatic potential adjusted for growth rate, lineage, and origin; Table~\ref{tab:q3_preclin}, Figure~\ref{fig:fig4}A), zero-shot \texttt{CaMP-1} $p_{\text{met}}$ correlated weakly with \texttt{All 5} potential ($\rho = +0.1521$, nominal $p = 0.0166$, BH-FDR $q = 0.0553 \ge 0.05$) and matched $0/4$ clinical core organs (\texttt{brain} $-0.0327$, \texttt{lung} $-0.1453$, \texttt{bone} $-0.0966$, \texttt{liver} $-0.1352$; all $q \ge 0.055$), falsifying \textbf{E3.1}. The pre-registered \texttt{MetMap Kidney} arterial-perfusion divergence control behaved as expected ($\rho = -0.0223$ for organ head, $+0.0204$ for $p_{\text{met}}$).
+
+Exploratory inspection across all $280$ \texttt{MetMap 500} evaluation rows uncovered a structured, DNA-driven transfer paradox. Switching the endpoint from continuous \texttt{mean} potential to binary colonization \texttt{penetrance} produced FDR-significant positive correlation between \texttt{CaMP-1} $p_{\text{met}}$ and \texttt{All 5} penetrance across both \texttt{DNA\_IMPACT468} (\texttt{pure\_primary} $n = 220$: $\rho = +0.2235$, $p = 0.0009$, $q = 0.0019$; \texttt{jin\_primary} $n = 250$: $+0.2097$, $q = 0.0029$) and \texttt{RNA+DNA} (\texttt{pure\_primary} $+0.2168$, $q = 0.0018$; \texttt{jin\_primary} $+0.1985$, $q = 0.0035$), whereas \texttt{RNA\_only} failed ($\rho = -0.1182$ mean, $-0.1587$ penetrance). Simultaneously, all four collinear Head~3 organ residuals $\Delta_k$ correlated significantly \textit{negatively} with organ penetrance ($\rho = -0.1651\text{ to }-0.2441$, $q = 0.0013\text{--}0.0092$), and metastasis-derived cell lines ($n = 159$) inverted the entire pattern, yielding a positive \texttt{liver} \texttt{mean} correlation on \texttt{RNA+DNA} ($\rho = +0.2474$, $p = 0.0018$, $q = 0.0092$) and \texttt{DNA\_IMPACT468} ($+0.2363$, $q = 0.0149$).
+
+\begin{table}[t]
+\centering
+\caption{Preclinical \texttt{MetMap 500} zero-shot transfer (\textbf{E3.1}, growth-rate-, lineage-, and origin-adjusted partial Spearman $\rho$ with within-family BH-FDR $q$), \texttt{E3.2} attribution stability, and \texttt{DepMap 24Q4} Chronos summary (\textbf{E3.3}).}
+\label{tab:q3_preclin}
+\scriptsize
+\setlength{\tabcolsep}{1.4pt}
+\begin{tabular}{@{}l rrrrr@{}}
+\toprule
+\texttt{MetMap 500} Slice (view, stratum, endp., $n$) & \texttt{All 5} ($p_{\text{met}}$) & \texttt{brain} ($\Delta$) & \texttt{lung} ($\Delta$) & \texttt{bone} ($\Delta$) & \texttt{liver} ($\Delta$) \\
+\midrule
+\textbf{Prim.: \texttt{RNA+DNA}, \texttt{jin\_p}, \texttt{mean} ($250$)} & $+0.152$ ($0.055$) & $-0.033$ ($0.609$) & $-0.145$ ($0.055$) & $-0.097$ ($0.162$) & $-0.135$ ($0.055$) \\
+\texttt{DNA\_468}, \texttt{jin\_p}, \texttt{mean} ($250$) & $+0.163$ ($0.051$) & $-0.043$ ($0.498$) & $-0.128$ ($0.072$) & $-0.092$ ($0.186$) & $-0.133$ ($0.072$) \\
+\texttt{RNA\_only}, \texttt{jin\_p}, \texttt{mean} ($250$) & $-0.118$ ($0.158$) & $-0.049$ ($0.699$) & $-0.136$ ($0.158$) & $-0.022$ ($0.733$) & $+0.037$ ($0.699$) \\
+\textit{Expl.: \texttt{RNA+DNA}, \texttt{jin\_p}, \texttt{penetr.} ($250$)} & $\mathbf{+0.199}$ ($0.004$) & $-0.165$ ($0.009$) & $-0.230$ ($0.001$) & $-0.186$ ($0.004$) & $-0.195$ ($0.004$) \\
+\textit{Expl.: \texttt{DNA\_468}, \texttt{pure\_p}, \texttt{penetr.} ($220$)} & $\mathbf{+0.224}$ ($0.002$) & $-0.223$ ($0.002$) & $-0.210$ ($0.002$) & $-0.213$ ($0.002$) & $-0.217$ ($0.002$) \\
+\textit{Expl.: \texttt{RNA+DNA}, \texttt{met\_d}, \texttt{mean} ($159$)} & $-0.108$ & $+0.152$ & $+0.028$ & $+0.120$ & $\mathbf{+0.247}$ ($0.009$) \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\begin{minipage}{0.97\textwidth}
+\scriptsize Parentheses report BH-FDR $q$ (exact 4-decimal values in text). \textbf{E3.2} ($71$ pathways, \texttt{s0}, $n \le 48/42$): $0/71$ surviving; $\rho_{\text{base}} = 0.2975$, $\rho_{\text{masked}} = 0.2904$, $\rho_{\text{resid}} = 0.1271$; retention $0.4859$; \texttt{CPTAC-3} prot $\rho = -0.035$, phos $-0.150$. \textbf{E3.3} ($409 \times 17{,}548$ genes): $0$ single-gene hits at $q < 0.05$ ($\min q = 0.1617$; \texttt{SDHC} $t = -3.81, q = 0.509$); 4D-matched null $\mathrm{NES} = 1.1450$, $p_{\text{matched}} = 0.0060$, $\lambda_{\text{GC}} = 1.1424$.
+\end{minipage}
+\end{table}
+
+Counterfactual pathway attribution auditing (\textbf{E3.2}; $71$ non-proliferation pathways evaluated on seed \texttt{s0} across $n \le 48$ stratified samples per RNA cohort and $n = 42$ \texttt{CPTAC-3} tumors; Figure~\ref{fig:fig4}B) yielded zero surviving programs. Base counterfactual risk shifts averaged $+2.86 \times 10^{-6}$ ($98.6\%$ positive) with cross-cohort rank stability $\rho = 0.2975$ (below the $0.30$ falsification floor) and pathway-masked stability $\rho = 0.2904$. Under \texttt{meta-PCNA}-residualized gene inputs (fitted via \texttt{SCAN-B} $\log_2(\text{FPKM}+1)$ OLS slopes transferred onto Affymetrix over shared genes and freshly re-tokenized), mean attribution fell to $-2.02 \times 10^{-7}$ (signal retention $0.4859$, stability $\rho = 0.1271$). Multi-omic replication on \texttt{CPTAC-3} failed for both protein (concordance $0.3099$, Spearman $\rho = -0.0352$) and phosphoprotein ($\rho = -0.1502$ despite $0.7042$ sign match). Biphasic polarity diagnostics for \texttt{cGAS-STING} (evaluated using a composite six-channel SNV+CNA alteration-burden proxy; $\Delta = -1.94 \times 10^{-5}$, $p = 0.0038$) and \texttt{TGF-$\beta$} (breast vs.\ colorectal/pancreatic; $\Delta = -5.97 \times 10^{-5}$, $p = 3.96 \times 10^{-5}$) remained unresolved.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig4_metmap_e32_depmap.pdf}
+\caption{Preclinical \texttt{MetMap 500} zero-shot transfer, \texttt{E3.2} attribution collapse, and \texttt{DepMap 24Q4} polygenic paradox (\textbf{E3.1}--\textbf{E3.3}). \textbf{(A)} Growth-rate-, lineage-, and origin-adjusted partial Spearman $\rho$ across $4$ CCLE modality views and $3$ cell-line origin strata, separating pre-registered \texttt{mean} (\texttt{FALSIFIED}) from exploratory \texttt{penetrance} and \texttt{metastasis\_derived} sign reversal. \textbf{(B)} Base versus \texttt{meta-PCNA}-residualized counterfactual pathway attributions ($\times 10^{-6}$ scale, $0/71$ surviving programs). \textbf{(C)} \texttt{DepMap 24Q4} Chronos volcano ($n = 409 \times 17{,}548$ genes) showing $0$ single-gene hits at $5\%$ FDR alongside mild overdispersion ($\lambda_{\text{GC}} = 1.1424$) and modest set-level enrichment ($\mathrm{NES} = 1.1450$, $p_{\text{matched}} = 0.0060$).}
+\label{fig:fig4}
+\end{figure}
+
+In the \texttt{DepMap 24Q4} Chronos CRISPR vulnerability scan (\textbf{E3.3}; $n = 409$ lines overlapping \texttt{MetMap 500} $\times$ $17{,}548$ expressed non-essential HGNC genes, adjusted for \texttt{GrowthRate}, lineage, origin, and local copy number; $70{,}192$ joint secondary organ tests; Figure~\ref{fig:fig4}C), zero single genes cleared $\text{FDR } q < 0.05$ ($\min q = 0.1617$ on positive-$\beta$ \texttt{ZNF407}; top nominal dependency \texttt{SDHC} $\beta = -0.9350$, $t = -3.8136$, $p = 0.00016$, $q = 0.5094$; canonical drivers \texttt{KRAS} $t = -2.50$, $p = 0.0128$, $q = 0.6621$ and \texttt{PIP4K2C}~\cite{rogava2024} $t = -2.04$, $p = 0.0417$, $q = 0.6910$; lipid synthesis drivers \texttt{SREBF1}/\texttt{SCD}~\cite{jin2020metmap,ferraro2021} $t = +1.44/+1.55$, $q > 0.79$), triggering the pre-registered $< 3$-hit falsification gate. Modest genome-wide statistic overdispersion ($\lambda_{\text{GC}} = 1.1424$, $7.07\%$ nominal $p < 0.05$) accompanied a weak but statistically significant set-level enrichment across the $1{,}430$ net \texttt{CMGene}~\cite{liu2017cmgene} metastasis drivers (stripped of \texttt{TSGene 2.0}~\cite{zhao2016tsgene}, canonical metastasis suppressors~\cite{welch2019}, and proliferation genes) against $1{,}000$ four-dimensional proliferation-matched nulls ($\mathrm{NES} = 1.1450$, $p_{\text{matched}} = 0.005994$).
+
+\FloatBarrier
+
+\section{Discussion and Limitations}\label{sec:discussion}
+
+Evaluating a $25.64$-million-parameter masked multi-omic Transformer under pre-registered falsification criteria across $34{,}618$ profiles clarifies where representation learning succeeds and where simpler tabular models retain decisive advantages in computational oncology~\cite{wissel2025survboard,hollmann2025tabpfn}. Four mechanistic conclusions follow directly from the verified artifacts.
+
+First, strictly $N = 1$ rank-based tokenization prevents test-cohort leakage~\cite{foroutan2018singscore,kapoor2023} yet does not by itself resolve RNA-seq-to-microarray domain shift when a multi-omic model relies heavily on clinical staging anchors during training. When staging tokens were present internally, \texttt{CaMP-1} matched clinical calibration requirements ($\ECE \le 0.0274$) and beat \texttt{NeuralFineGray} and \texttt{DeepHit} on probability accuracy, corroborating that strictly proper \texttt{PC-CSH} likelihoods prevent ranking-loss miscalibration~\cite{kvamme2021pccsh,lee2018deephit}. When clinical covariates disappeared on Affymetrix microarrays, however, \texttt{CaMP-1} compressed predictions by up to two orders of magnitude and lost to fixed-weight breast gene signatures (\texttt{PAM50}, \texttt{Oncotype-21}, \texttt{MammaPrint-70}) evaluated on the identical arrays. Future multimodal survival architectures require aggressive clinical-token dropout during supervised fine-tuning (not only during self-supervised pretraining) paired with platform-invariant gene-pair or biological-rank training across both RNA-seq and microarray domains.
+
+Second, multi-task survival and proteogenomic fusion require decoupled optimization schedules. On \texttt{SCAN-B} versus \texttt{TCGA}/\texttt{METABRIC}, negative trunk gradient cosine between pure distant-metastasis and composite progression heads triggered adapter decoupling on every seed, yet pooled validation early stopping froze seeds \texttt{s3} and \texttt{s4} before decoupling occurred, causing severe fold-$4$ degradation and \texttt{CPTAC-3} seed-\texttt{s4} polarity inversion. Even across converged seeds (\texttt{s0}--\texttt{s3}), appending TMT proteomics, phosphoproteomics, and DNA to \texttt{Clin+RNA} reduced \texttt{CPTAC-3} discrimination and Brier skill, demonstrating that naive entity-slot fusion suffers from destructive interference across modalities with discordant noise scales (relative TMT ratios versus absolute transcript ranks).
+
+Third, targeted clinical DNA panels encode genuine within-lineage organotropism, yet its structure is predominantly lineage-locked and better captured by tabular tree and prior-fitted models than by a frozen survival Transformer trunk. \texttt{LightGBM} and \texttt{TabPFN v2} established reproducible genomic organotropism peaks in endometrial, renal, breast, and colorectal primaries, with $60\%\text{--}70\%$ persisting conditionally among metastatic primaries. Conversely, freezing \texttt{CaMP-1}'s survival trunk forced Head~3's four organ residuals onto a single collinear axis ($r = 0.75\text{--}0.84$), while Strict-LOCO across $10$ held-out lineages ($n = 10{,}793$) confirmed median $\AUROC = 0.5245$. For clinical surveillance utility, \texttt{TabPFN v2} combined per-lineage calibration with tabular inference to achieve positive surveillance net benefit on $4/4$ core organs, whereas \texttt{LightGBM} without explicit lineage offsets failed DCA on $4/4$ organs despite leading within-lineage ranking.
+
+Fourth, translational bridging from human clinical DNA/RNA panels to preclinical cell-line assays remains bounded by biological and assay structure. Most canonical organ-colonization effectors (lipid synthesis \texttt{SREBF1}/\texttt{SCD}, bone osteolytic secretome \texttt{PTHLH}/\texttt{IL11}, liver adhesion/metabolic genes \texttt{CLDN2}/\texttt{ALDOB}, lung ECM factors \texttt{TNC}/\texttt{POSTN}) are absent from targeted $469$-gene DNA panels, and two-dimensional adherent \texttt{DepMap} CRISPR screens cannot measure immune evasion, intravasation, or host-organ niche remodeling~\cite{bakhoum2018,jin2020metmap}. Accordingly, \texttt{DepMap 24Q4} yielded zero single-gene hits at $5\%$ FDR alongside only a diffuse polygenic set-level signal ($\mathrm{NES} = 1.1450$, $p_{\text{matched}} = 0.0060$), and \texttt{MetMap 500} exhibited DNA-driven transfer on exploratory colonization \texttt{penetrance} ($q = 0.0018$) that inverted across collinear organ residuals and flipped sign in metastasis-derived cell lines.
+
+\subsection{Limitations and Operational Scope}\label{sec:limitations}
+
+Eight concrete limitations bound interpretation of these results. (1)~\textbf{Clinical scope:} \texttt{CaMP-1} and all benchmarked models are strictly for Research Use Only; in primary \texttt{MSK-MET}, $87.1\%$ ($8{,}631/9{,}910$) of dated metastatic patients already harbored distant disease at or prior to clinical sequencing, limiting retrospective organotropism predictions relative to prospective surveillance cohorts. (2)~\textbf{Deferred comparators:} \texttt{BulkRNABert}, \texttt{GSE46691} (CEL-only without a GEO expression matrix), external GEO and \texttt{CPTAC-3} tree/classical baselines, and \texttt{GSE2034} bone-relapse organ evaluation were deferred; \texttt{genefu} proxies were compared strictly on rank discrimination with \texttt{Oncotype-21} $1.0$-clipping ($15.7\%\text{--}18.7\%$) disclosed. (3)~\textbf{Follow-up horizon censoring:} Five-year competing-risk metrics on \texttt{CPTAC-3} ($n_{\text{at-risk}} = 8$) and \texttt{GSE65858} ($n_{\text{at-risk}} = 11$) are IPCW-unstable and masked \texttt{NA}, restricting inference to $1\text{--}2\text{ yr}$. (4)~\textbf{Temperature scale on ModDrop:} \texttt{CPTAC-3} missing-modality Brier/BSS scores reflect raw Head~2 CIFs ($T = 1.0$) rather than checkpoint temperatures ($T = 1.005\text{--}1.096$). (5)~\textbf{Cox covariate availability and attrition:} External \texttt{GSE2034} and \texttt{GSE7390} \texttt{meta-PCNA} Cox checks omitted available clinical covariates, and complete-case clinical adjustment on \texttt{SCANB.9206} dropped $7.35\%$ ($370/5{,}034$) of patients with higher event incidence ($11.08\%$ vs.\ $7.25\%$). (6)~\textbf{Attribution audit approximations:} \textbf{E3.2} evaluated a single seed (\texttt{s0}), stratified subsamples ($n \le 48$ RNA, $n = 42$ \texttt{CPTAC-3}), cross-platform \texttt{SCAN-B} OLS residualization transferred onto Affymetrix over shared genes with re-tokenization, and a composite six-channel SNV+CNA burden proxy rather than CNA-only channels for \texttt{cGAS-STING}. (7)~\textbf{Near-boundary panel-era probe:} Although all six \texttt{MSK-MET} \texttt{GENE\_PANEL} pooled probes passed $\le 0.60$, \texttt{brain} ($0.5964$, with $3/5$ folds at $0.605\text{--}0.613$) and latent-to-\texttt{IMPACT468} ($0.5929$) sit near the threshold, reflecting mild panel-era prevalence drift. (8)~\textbf{Mixed compute provenance:} Self-supervised pretraining, supervised ensembles, Strict-LOCO, and final \texttt{6D-controls-e32} runs executed on CUDA GPUs (\texttt{A100}/\texttt{L4}, \texttt{torch 2.16.0+cu132}), whereas post-fix \texttt{6C-moddrop} and \texttt{6D-external-ensemble} reruns executed on CPU (verified cross-device FP32 rounding $\le 5.4 \times 10^{-7}$).
+
+\section{Reproducibility and Data Availability}\label{sec:repro}
+
+All source code, ingestion scripts, deterministic pathway vocabularies, patient-grouped split manifests, unit tests, and audited summary outputs are released under the \textbf{GNU Affero General Public License v3.0 (AGPLv3)} at \url{https://github.com/ifeigen/camp-1} (code commit \nolinkurl{979d9a1c64136d26228ec536e36ee729642dac47}; audited results commit \nolinkurl{8af1c6e0d74247134086af00542f9a12c7206957}). Raw and derived patient-level consortium matrices are not redistributed; every upstream cohort is fetched reproducibly from its primary public archive (\texttt{SCANB.9206} Mendeley~v4~\cite{scanb_mendeley2023}, NCI GDC \texttt{TCGA}, cBioPortal \texttt{METABRIC}, PayneLab Zenodo and LinkedOmicsKB S3 \texttt{CPTAC}, Zenodo \texttt{CC BY 4.0} \texttt{MSK-MET}~\cite{mskmet_zenodo2022}, NCBI GEO, Broad \texttt{MetMap 500}, and Figshare+ \texttt{DepMap 24Q4}~\cite{depmap24q4}) with cryptographic verification across all $158/158$ raw data files in \nolinkurl{data/dataset_manifest.json}.
+
+Archival release links are reserved for final minting:
+\begin{itemize}
+  \item \textbf{Zenodo Preprint Concept DOI:} \nolinkurl{10.5281/zenodo.PENDING} (reserved; ORCID \texttt{0009-0007-9210-6599}).
+  \item \textbf{Hugging Face Model Weights:} \url{https://huggingface.co/ifeigen/camp-1} (reserved; cleanly separable checkpoint files under one unified \texttt{CaMP1} interface: the $24{,}750{,}124$-parameter permissive survival backbone trained exclusively on \texttt{SCAN-B}/\texttt{TCGA}/\texttt{METABRIC}/\texttt{CPTAC-2}, and the $889{,}862$-parameter \texttt{CC BY 4.0} \texttt{MSK-MET} organotropism head).
+\end{itemize}
+
+All $164/164$ tracked compute result artifacts pass SHA-256 verification against the reproducibility manifest (\texttt{repro.json} under \texttt{results/}), and all $33/33$ trained \texttt{.pt} checkpoints passed \texttt{strict=True} parity verification (recorded in \texttt{camp1\_parity\_latency\_report.json}). Table~\ref{tab:sha256} lists the exact SHA-256 cryptographic digests of \texttt{repro.json} and all seven embedded vector PDF figures.
+
+\begin{table}[htbp]
+\centering
+\caption{Cryptographic SHA-256 digests of the reproducibility manifest (\texttt{results/repro.json}) and all seven embedded vector PDF figures (under \texttt{paper/figures/}).}
+\label{tab:sha256}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}l l@{}}
+\toprule
+Artifact Filename & SHA-256 Digest \\
+\midrule
+\texttt{repro.json} & \texttt{fb377a062c0a69c2b764b195b84b00c5fbd4b219e5f1b39668ccc27f5813f978} \\
+\texttt{fig1\_cross\_platform\_collapse.pdf} & \texttt{1269d290b86f3061772240079e8c0f21315dc464ff1fc2593f12bdaf8ec6b7ce} \\
+\texttt{fig2\_moddrop\_optimization\_controls.pdf} & \texttt{5f1d33fe5ffa2839e0a4b46ea29a65f9fe936bf8093e7665063665ce5dc04da4} \\
+\texttt{fig3\_organotropism\_loco\_dca.pdf} & \texttt{ca01f6208629951120dbd44c679d4aa4a4e7d430e8fc73f3b3b30bdc479013ce} \\
+\texttt{fig4\_metmap\_e32\_depmap.pdf} & \texttt{106c7e2a4bae9267307492d6dea7ce2df73e8fcbce71e0abe603f72d69d12061} \\
+\texttt{figS1\_ssl\_telemetry\_erank.pdf} & \texttt{a24bfafaad9d94212c4a563bb1f5e95ed39b353bfc937a59a2ab2c9bddcdf16e} \\
+\texttt{figS2\_msk\_guardrails\_ablation.pdf} & \texttt{6f896f9465f6082df5f7e5a7f18a9799cb72f2739adecdce34aa9eba5782635c} \\
+\texttt{figS3\_calibration\_breast\_loco.pdf} & \texttt{6814e3a66c8df4005dfafbef0d271ec686d198c105b7f8bd48ea4a76d83ace78} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Acknowledgments}\label{sec:ack}
+
+The author thanks the patients, clinicians, and investigators who contributed primary tumor profiles, molecular assays, and open clinical follow-up to the SCAN-B, TCGA PanCanAtlas, METABRIC, CPTAC Pan-Cancer, MSK-MET, Broad MetMap 500, Broad DepMap, and NCBI GEO consortia.
+
+\appendix
+\setcounter{figure}{0}
+\renewcommand{\thefigure}{S\arabic{figure}}
+
+\section{Supplementary Diagnostic Figures}\label{app:supp}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/figS1_ssl_telemetry_erank.pdf}
+\caption{Self-supervised pretraining loss convergence, DNA/RNA effective rank stability, and Modality-Mask shortcut probes across permissive SSL pretraining ($100$ epochs) and all $10$ Strict-LOCO SSL shards ($50$ epochs; all shortcut probes $\le 0.5140 \le 0.60$).}
+\label{fig:s1}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/figS2_msk_guardrails_ablation.pdf}
+\caption{\texttt{MSK-MET} methodological guardrails and Fold-$0$ ablation ($n = 2{,}617$). \textbf{(A)} Training-row versus held-out fold $\AUROC$ inflation prevented by strict $\texttt{fold} == k$ slicing. \textbf{(B)} Pooled-fold leave-one-out artifact (\texttt{LineagePrior} $0.398\text{--}0.454$) eliminated by within-fold within-lineage averaging ($0.5000$ exact). \textbf{(C)} Fold-$0$ within-lineage $\AUROC$ showing frozen \texttt{CaMP-1} outperforms \texttt{CaMP-1 (unfrozen-trunk ablation)} on $4/4$ core organs.}
+\label{fig:s2}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/figS3_calibration_breast_loco.pdf}
+\caption{\texttt{MSK-MET} $10$-bin calibration reliability curves across $4$ core organs ($n = 13{,}085$, \textbf{A}) and Strict-LOCO held-out Breast Cancer inversion forensics ($n = 1{,}288$, \textbf{B}--\textbf{C}) isolating the $56\%$ SSL pretraining volume drop ($n_{\text{SSL}} = 7{,}489$ vs.\ $16{,}422\text{--}17{,}214$).}
+\label{fig:s3}
+\end{figure}
+
+\FloatBarrier
+
+\bibliographystyle{amsplain}
+\bibliography{references}
+
+\end{document}

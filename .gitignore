@@ -19,6 +19,11 @@ results/**/*.pt
 .env
 .env.*
 
+# LaTeX build intermediates (keep main.tex, references.bib, main.bbl, main.pdf, figures/)
+paper/*.aux
+paper/*.blg
+paper/*.out
+
 # OS / WSL noise
 *:Zone.Identifier
 .DS_Store

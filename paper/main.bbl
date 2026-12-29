@@ -1,0 +1,378 @@
+\providecommand{\bysame}{\leavevmode\hbox to3em{\hrulefill}\thinspace}
+\providecommand{\MR}{\relax\ifhmode\unskip\space\fi MR }
+% \MRhref is called by the amsart/book/proc definition of \MR.
+\providecommand{\MRhref}[2]{%
+  \href{http://www.ams.org/mathscinet-getitem?mr=#1}{#2}
+}
+\providecommand{\href}[2]{#2}
+\begin{thebibliography}{10}
+
+\bibitem{austin2022}
+Peter~C. Austin, Hein Putter, Daniele Giardiello, and David van Klaveren,
+  \emph{Graphical calibration curves and the integrated calibration index
+  ({ICI}) for competing risk models}, Diagnostic and Prognostic Research
+  \textbf{6} (2022), no.~1, 2,
+  \href{https://doi.org/10.1186/s41512-021-00114-6}{\nolinkurl{doi:10.1186/s41512-021-00114-6}}.
+
+\bibitem{bachmann2022multimae}
+Roman Bachmann, David Mizrahi, Andrei Atanov, and Amir Zamir, \emph{{MultiMAE}:
+  multi-modal multi-task masked autoencoders}, Computer Vision -- {ECCV} 2022,
+  Lecture Notes in Computer Science, 2022,
+  \href{https://doi.org/10.1007/978-3-031-19836-6_20}{\nolinkurl{doi:10.1007/978-3-031-19836-6_20}},
+  pp.~348--367.
+
+\bibitem{bakhoum2018}
+Samuel~F. Bakhoum, Bryan Ngo, Ashley~M. Laughney, Julie-Ann Cavallo, Charles~J.
+  Murphy, Peter Ly, et~al., \emph{Chromosomal instability drives metastasis
+  through a cytosolic {DNA} response}, Nature \textbf{553} (2018), no.~7689,
+  467--472,
+  \href{https://doi.org/10.1038/nature25432}{\nolinkurl{doi:10.1038/nature25432}}.
+
+\bibitem{blanche2013}
+Paul Blanche, Jean-Fran{\c{c}}ois Dartigues, and H{\'e}l{\`e}ne Jacqmin-Gadda,
+  \emph{Estimating and comparing time-dependent areas under receiver operating
+  characteristic curves for censored event times with competing risks},
+  Statistics in Medicine \textbf{32} (2013), no.~30, 5381--5397,
+  \href{https://doi.org/10.1002/sim.5958}{\nolinkurl{doi:10.1002/sim.5958}}.
+
+\bibitem{cox1972}
+David~R. Cox, \emph{Regression models and life-tables}, Journal of the Royal
+  Statistical Society: Series B (Methodological) \textbf{34} (1972), no.~2,
+  187--202,
+  \href{https://doi.org/10.1111/j.2517-6161.1972.tb00899.x}{\nolinkurl{doi:10.1111/j.2517-6161.1972.tb00899.x}}.
+
+\bibitem{curtis2012}
+Christina Curtis, Sohrab~P. Shah, Suet-Feung Chin, Gulisa Turashvili, Oscar~M.
+  Rueda, Mark~J. Dunning, et~al., \emph{The genomic and transcriptomic
+  architecture of 2,000 breast tumours reveals novel subgroups}, Nature
+  \textbf{486} (2012), no.~7403, 346--352,
+  \href{https://doi.org/10.1038/nature10983}{\nolinkurl{doi:10.1038/nature10983}}.
+
+\bibitem{dempster2021chronos}
+Joshua~M. Dempster, Isabella Boyle, Francisca V{\'a}zquez, David~E. Root,
+  Jesse~S. Boehm, William~C. Hahn, et~al., \emph{Chronos: a cell population
+  dynamics model of {CRISPR} experiments that improves inference of gene
+  fitness effects}, Genome Biology \textbf{22} (2021), no.~1, 343,
+  \href{https://doi.org/10.1186/s13059-021-02540-7}{\nolinkurl{doi:10.1186/s13059-021-02540-7}}.
+
+\bibitem{depmap24q4}
+{DepMap, Broad}, \emph{{DepMap} {24Q4} {Public}}, Figshare+ dataset, 2024,
+  \href{https://doi.org/10.25452/figshare.plus.27993248.v1}{\nolinkurl{doi:10.25452/figshare.plus.27993248.v1}}.
+
+\bibitem{der2014}
+Sandy~D. Der, Jenna~R. Sykes, Melania Pintilie, Chang-Qi Zhu, Dan Strumpf,
+  Geoffrey Liu, et~al., \emph{Validation of a histology-independent prognostic
+  gene signature for early-stage, non-small-cell lung cancer including stage
+  {IA} patients}, Journal of Thoracic Oncology \textbf{9} (2014), no.~1,
+  59--64,
+  \href{https://doi.org/10.1097/JTO.0000000000000042}{\nolinkurl{doi:10.1097/JTO.0000000000000042}}.
+
+\bibitem{dersimonian1986}
+Rebecca DerSimonian and Nan Laird, \emph{Meta-analysis in clinical trials},
+  Controlled Clinical Trials \textbf{7} (1986), no.~3, 177--188,
+  \href{https://doi.org/10.1016/0197-2456(86)90046-2}{\nolinkurl{doi:10.1016/0197-2456(86)90046-2}}.
+
+\bibitem{desmedt2007}
+Christine Desmedt, Fanny Piette, Sherene Loi, Yixin Wang, Fran{\c{c}}oise
+  Lallemand, Benjamin Haibe-Kains, et~al., \emph{Strong time dependence of the
+  76-gene prognostic signature for node-negative breast cancer patients in the
+  {TRANSBIG} multicenter independent validation series}, Clinical Cancer
+  Research \textbf{13} (2007), no.~11, 3207--3214,
+  \href{https://doi.org/10.1158/1078-0432.CCR-06-2765}{\nolinkurl{doi:10.1158/1078-0432.CCR-06-2765}}.
+
+\bibitem{elmarakeby2021pnet}
+Haitham~A. Elmarakeby, Justin Hwang, Rand Arafeh, Jett Crowdis, Sydney Gang,
+  David Liu, et~al., \emph{Biologically informed deep neural network for
+  prostate cancer discovery}, Nature \textbf{598} (2021), no.~7880, 348--352,
+  \href{https://doi.org/10.1038/s41586-021-03922-4}{\nolinkurl{doi:10.1038/s41586-021-03922-4}}.
+
+\bibitem{ferraro2021}
+Gino~B. Ferraro, Ahmed Ali, Alba Luengo, David~P. Kodack, Amy Deik, Keene~L.
+  Abbott, et~al., \emph{Fatty acid synthesis is required for breast cancer
+  brain metastasis}, Nature Cancer \textbf{2} (2021), no.~4, 414--428,
+  \href{https://doi.org/10.1038/s43018-021-00183-y}{\nolinkurl{doi:10.1038/s43018-021-00183-y}}.
+
+\bibitem{fine1999}
+Jason~P. Fine and Robert~J. Gray, \emph{A proportional hazards model for the
+  subdistribution of a competing risk}, Journal of the American Statistical
+  Association \textbf{94} (1999), no.~446, 496--509,
+  \href{https://doi.org/10.1080/01621459.1999.10474144}{\nolinkurl{doi:10.1080/01621459.1999.10474144}}.
+
+\bibitem{foroutan2018singscore}
+Momeneh Foroutan, Dharmesh~D. Bhuva, Ruqian Lyu, Kristy Horan, Joseph Cursons,
+  and Melissa~J. Davis, \emph{Single sample scoring of molecular phenotypes},
+  BMC Bioinformatics \textbf{19} (2018), no.~1, 404,
+  \href{https://doi.org/10.1186/s12859-018-2435-4}{\nolinkurl{doi:10.1186/s12859-018-2435-4}}.
+
+\bibitem{gendoo2016genefu}
+Deena M.~A. Gendoo, Natchar Ratanasirigulchai, Markus~S. Schr{\"o}der, Laia
+  Par{\'e}, Joel~S. Parker, Aleix Prat, and Benjamin Haibe-Kains, \emph{Genefu:
+  an {R}/{Bioconductor} package for computation of gene expression-based
+  signatures in breast cancer}, Bioinformatics \textbf{32} (2016), no.~7,
+  1097--1099,
+  \href{https://doi.org/10.1093/bioinformatics/btv693}{\nolinkurl{doi:10.1093/bioinformatics/btv693}}.
+
+\bibitem{gorishniy2022plr}
+Yury Gorishniy, Ivan Rubachev, and Artem Babenko, \emph{On embeddings for
+  numerical features in tabular deep learning}, arXiv:2203.05556, 2022,
+  \href{https://doi.org/10.48550/arXiv.2203.05556}{\nolinkurl{doi:10.48550/arXiv.2203.05556}}.
+
+\bibitem{graf1999}
+Erika Graf, Claudia Schmoor, Willi Sauerbrei, and Martin Schumacher,
+  \emph{Assessment and comparison of prognostic classification schemes for
+  survival data}, Statistics in Medicine \textbf{18} (1999), no.~17--18,
+  2529--2545,
+  \href{https://doi.org/10.1002/(SICI)1097-0258(19990915/30)18:17/18%3C2529::AID-SIM274%3E3.0.CO;2-5}{\nolinkurl{doi:10.1002/(SICI)1097-0258(19990915/30)18:17/18<2529::AID-SIM274>3.0.CO;2-5}}.
+
+\bibitem{hatzis2011}
+Christos Hatzis, Lajos Pusztai, Vicente Valero, Daniel~J. Booser, Laura~J.
+  Esserman, Ana~M. Lluch, et~al., \emph{A genomic predictor of response and
+  survival following taxane-anthracycline chemotherapy for invasive breast
+  cancer}, JAMA \textbf{305} (2011), no.~18, 1873--1881,
+  \href{https://doi.org/10.1001/jama.2011.593}{\nolinkurl{doi:10.1001/jama.2011.593}}.
+
+\bibitem{hollmann2025tabpfn}
+Noah Hollmann, Samuel M{\"u}ller, Lennart Purucker, Arjun Krishnakumar, Max
+  K{\"o}rfer, Shi~Bin Hoo, et~al., \emph{Accurate predictions on small data
+  with a tabular foundation model}, Nature \textbf{637} (2025), no.~8045,
+  319--326,
+  \href{https://doi.org/10.1038/s41586-024-08328-6}{\nolinkurl{doi:10.1038/s41586-024-08328-6}}.
+
+\bibitem{jaegle2022perceiver}
+Andrew Jaegle, Sebastian Borgeaud, Jean-Baptiste Alayrac, Carl Doersch, Catalin
+  Ionescu, David Ding, et~al., \emph{Perceiver {IO}: a general architecture for
+  structured inputs \& outputs}, arXiv:2107.14795, 2021,
+  \href{https://doi.org/10.48550/arXiv.2107.14795}{\nolinkurl{doi:10.48550/arXiv.2107.14795}}.
+
+\bibitem{jain2018}
+Suneil Jain, Ciara~A. Lyons, Steven~M. Walker, Stephen McQuaid, Se{\'a}n~O.
+  Hynes, Darren~M. Mitchell, et~al., \emph{Validation of a metastatic assay
+  using biopsies to improve risk stratification in patients with prostate
+  cancer treated with radical radiation therapy}, Annals of Oncology
+  \textbf{29} (2018), no.~1, 215--222,
+  \href{https://doi.org/10.1093/annonc/mdx637}{\nolinkurl{doi:10.1093/annonc/mdx637}}.
+
+\bibitem{jeanselme2023nfg}
+Vincent Jeanselme, Chang~Ho Yoon, Brian Tom, and Jessica Barrett, \emph{Neural
+  {Fine-Gray}: monotonic neural networks for competing risks},
+  arXiv:2305.06703, 2023,
+  \href{https://doi.org/10.48550/arXiv.2305.06703}{\nolinkurl{doi:10.48550/arXiv.2305.06703}}.
+
+\bibitem{jin2020metmap}
+Xin Jin, Zelalem Demere, Karthik Nair, Ahmed Ali, Gino~B. Ferraro, Ted~E.
+  Natoli, et~al., \emph{A metastasis map of human cancer cell lines}, Nature
+  \textbf{588} (2020), no.~7837, 331--336,
+  \href{https://doi.org/10.1038/s41586-020-2969-2}{\nolinkurl{doi:10.1038/s41586-020-2969-2}}.
+
+\bibitem{jorissen2009}
+Robert~N. Jorissen, Peter Gibbs, Michael Christie, Saurabh Prakash, Lara
+  Lipton, Jayesh Desai, et~al., \emph{Metastasis-associated gene expression
+  changes predict poor outcomes in patients with {Dukes} stage {B} and {C}
+  colorectal cancer}, Clinical Cancer Research \textbf{15} (2009), no.~24,
+  7642--7651,
+  \href{https://doi.org/10.1158/1078-0432.CCR-09-1431}{\nolinkurl{doi:10.1158/1078-0432.CCR-09-1431}}.
+
+\bibitem{kapoor2023}
+Sayash Kapoor and Arvind Narayanan, \emph{Leakage and the reproducibility
+  crisis in machine-learning-based science}, Patterns \textbf{4} (2023), no.~9,
+  100804,
+  \href{https://doi.org/10.1016/j.patter.2023.100804}{\nolinkurl{doi:10.1016/j.patter.2023.100804}}.
+
+\bibitem{ke2017lightgbm}
+Guolin Ke, Qi~Meng, Thomas Finley, Taifeng Wang, Wei Chen, Weidong Ma, Qiwei
+  Ye, and Tie-Yan Liu, \emph{{LightGBM}: a highly efficient gradient boosting
+  decision tree}, Advances in Neural Information Processing Systems, vol.~30,
+  2017.
+
+\bibitem{kvamme2021pccsh}
+H{\aa}vard Kvamme and {\O}rnulf Borgan, \emph{Continuous and discrete-time
+  survival prediction with neural networks}, Lifetime Data Analysis \textbf{27}
+  (2021), no.~4, 710--736,
+  \href{https://doi.org/10.1007/s10985-021-09532-6}{\nolinkurl{doi:10.1007/s10985-021-09532-6}}.
+
+\bibitem{lee2018deephit}
+Changhee Lee, William Zame, Jinsung Yoon, and Mihaela van~der Schaar,
+  \emph{{DeepHit}: a deep learning approach to survival analysis with competing
+  risks}, Proceedings of the {AAAI} Conference on Artificial Intelligence,
+  vol.~32, 2018,
+  \href{https://doi.org/10.1609/aaai.v32i1.11842}{\nolinkurl{doi:10.1609/aaai.v32i1.11842}}.
+
+\bibitem{li2023cptac_ccell}
+Yize Li, Yongchao Dou, Felipe Da~Veiga~Leprevost, Yifat Geffen, Anna~P.
+  Calinawan, Fran{\c{c}}ois Aguet, et~al., \emph{Proteogenomic data and
+  resources for pan-cancer analysis}, Cancer Cell \textbf{41} (2023), no.~8,
+  1397--1406,
+  \href{https://doi.org/10.1016/j.ccell.2023.06.009}{\nolinkurl{doi:10.1016/j.ccell.2023.06.009}}.
+
+\bibitem{li2023cptac_cell}
+Yize Li, Eduard Porta-Pardo, Collin~J. Tokheim, Matthew~Hawkins Bailey,
+  Tomer~M. Yaron, Vasileios Stathias, et~al., \emph{Pan-cancer proteogenomics
+  connects oncogenic drivers to functional states}, Cell \textbf{186} (2023),
+  no.~18, 3921--3944.e25,
+  \href{https://doi.org/10.1016/j.cell.2023.07.014}{\nolinkurl{doi:10.1016/j.cell.2023.07.014}}.
+
+\bibitem{liu2018tcga}
+Jianfang Liu, Tara~M. Lichtenberg, Katherine~A. Hoadley, Laila Poisson,
+  Alexander~J. Lazar, Andrew~D. Cherniack, et~al., \emph{An integrated {TCGA}
+  pan-cancer clinical data resource to drive high-quality survival outcome
+  analytics}, Cell \textbf{173} (2018), no.~2, 400--416.e11,
+  \href{https://doi.org/10.1016/j.cell.2018.02.052}{\nolinkurl{doi:10.1016/j.cell.2018.02.052}}.
+
+\bibitem{liu2017cmgene}
+Yining Liu, Zhe Li, Jiachun L{\"u}, Min Zhao, and Hong Qu, \emph{{CMGene}: a
+  literature-based database and knowledge resource for cancer metastasis
+  genes}, Journal of Genetics and Genomics \textbf{44} (2017), no.~5, 277--279,
+  \href{https://doi.org/10.1016/j.jgg.2017.04.006}{\nolinkurl{doi:10.1016/j.jgg.2017.04.006}}.
+
+\bibitem{marisa2013}
+Laetitia Marisa, Aur{\'e}lien de~Reyni{\`e}s, Alex Duval, Janick Selves,
+  Marie~Pierre Gaub, Laure Vescovo, et~al., \emph{Gene expression
+  classification of colon cancer into molecular subtypes: characterization,
+  validation, and prognostic value}, PLoS Medicine \textbf{10} (2013), no.~5,
+  e1001453,
+  \href{https://doi.org/10.1371/journal.pmed.1001453}{\nolinkurl{doi:10.1371/journal.pmed.1001453}}.
+
+\bibitem{nguyen2022mskmet}
+Bastien Nguyen, Christopher Fong, Anisha Luthra, Shaleigh~A. Smith, Renzo~G.
+  DiNatale, Subhiksha Nandakumar, et~al., \emph{Genomic characterization of
+  metastatic patterns from prospective clinical sequencing of 25,000 patients},
+  Cell \textbf{185} (2022), no.~3, 563--575.e11,
+  \href{https://doi.org/10.1016/j.cell.2022.01.003}{\nolinkurl{doi:10.1016/j.cell.2022.01.003}}.
+
+\bibitem{mskmet_zenodo2022}
+Bastien Nguyen and Nikolaus Schultz, \emph{Genomic characterization of
+  metastatic patterns from prospective clinical sequencing of 25,000 patients},
+  Zenodo dataset, 2022,
+  \href{https://doi.org/10.5281/zenodo.5801902}{\nolinkurl{doi:10.5281/zenodo.5801902}}.
+
+\bibitem{nusinow2020}
+David~P. Nusinow, John Szpyt, Mahmoud Ghandi, Christopher~M. Rose, E.~Robert
+  McDonald, Marian Kalocsay, et~al., \emph{Quantitative proteomics of the
+  {Cancer Cell Line Encyclopedia}}, Cell \textbf{180} (2020), no.~2,
+  387--402.e16,
+  \href{https://doi.org/10.1016/j.cell.2019.12.023}{\nolinkurl{doi:10.1016/j.cell.2019.12.023}}.
+
+\bibitem{okayama2012}
+Hirokazu Okayama, Takashi Kohno, Yuko Ishii, Yoko Shimada, Kouya Shiraishi,
+  Reika Iwakawa, et~al., \emph{Identification of genes upregulated in
+  {ALK}-positive and {EGFR}/{KRAS}/{ALK}-negative lung adenocarcinomas}, Cancer
+  Research \textbf{72} (2012), no.~1, 100--111,
+  \href{https://doi.org/10.1158/0008-5472.CAN-11-1403}{\nolinkurl{doi:10.1158/0008-5472.CAN-11-1403}}.
+
+\bibitem{paik2004}
+Soonmyung Paik, Steven Shak, Gong Tang, Chungyeul Kim, Joffre Baker, Maureen
+  Cronin, et~al., \emph{A multigene assay to predict recurrence of
+  tamoxifen-treated, node-negative breast cancer}, New England Journal of
+  Medicine \textbf{351} (2004), no.~27, 2817--2826,
+  \href{https://doi.org/10.1056/NEJMoa041588}{\nolinkurl{doi:10.1056/NEJMoa041588}}.
+
+\bibitem{parker2009pam50}
+Joel~S. Parker, Michael Mullins, Maggie C.~U. Cheang, Samuel Leung, David
+  Voduc, Tammi Vickery, et~al., \emph{Supervised risk predictor of breast
+  cancer based on intrinsic subtypes}, Journal of Clinical Oncology \textbf{27}
+  (2009), no.~8, 1160--1167,
+  \href{https://doi.org/10.1200/JCO.2008.18.1370}{\nolinkurl{doi:10.1200/JCO.2008.18.1370}}.
+
+\bibitem{pereira2016}
+Bernard Pereira, Suet-Feung Chin, Oscar~M. Rueda, Hans Kristian~Moen Vollan,
+  Elena Provenzano, Helen~A. Bardwell, et~al., \emph{The somatic mutation
+  profiles of 2,433 breast cancers refine their genomic and transcriptomic
+  landscapes}, Nature Communications \textbf{7} (2016), no.~1, 11479,
+  \href{https://doi.org/10.1038/ncomms11479}{\nolinkurl{doi:10.1038/ncomms11479}}.
+
+\bibitem{rogava2024}
+Meri Rogava, Tyler~J. Aprati, Wei-Yu Chi, Johannes~C. Melms, Clemens Hug,
+  Stephanie~H. Davis, et~al., \emph{Loss of {Pip4k2c} confers liver-metastatic
+  organotropism through insulin-dependent {PI3K}-{AKT} pathway activation},
+  Nature Cancer \textbf{5} (2024), no.~3, 433--447,
+  \href{https://doi.org/10.1038/s43018-023-00704-x}{\nolinkurl{doi:10.1038/s43018-023-00704-x}}.
+
+\bibitem{rousseaux2013}
+Sophie Rousseaux, Alexandra Debernardi, Baptiste Jacquiau, Anne-Laure Vitte,
+  Aur{\'e}lien Vesin, H{\'e}l{\`e}ne Nagy-Mignotte, et~al., \emph{Ectopic
+  activation of germline and placental genes identifies aggressive
+  metastasis-prone lung cancers}, Science Translational Medicine \textbf{5}
+  (2013), no.~186, 186ra66,
+  \href{https://doi.org/10.1126/scitranslmed.3005723}{\nolinkurl{doi:10.1126/scitranslmed.3005723}}.
+
+\bibitem{smith2010}
+Jesse~Joshua Smith, Natasha~G. Deane, Fei Wu, Nipun~B. Merchant, Bing Zhang,
+  Aixiang Jiang, et~al., \emph{Experimentally derived metastasis gene
+  expression profile predicts recurrence and death in patients with colon
+  cancer}, Gastroenterology \textbf{138} (2010), no.~3, 958--968,
+  \href{https://doi.org/10.1053/j.gastro.2009.11.005}{\nolinkurl{doi:10.1053/j.gastro.2009.11.005}}.
+
+\bibitem{staaf2022}
+Johan Staaf, Jari H{\"a}kkinen, Cecilia Hegardt, Lao~H. Saal, Siker Kimbung,
+  Ingrid~A. Hedenfalk, et~al., \emph{{RNA} sequencing-based single sample
+  predictors of molecular subtype and risk of recurrence for clinical
+  assessment of early-stage breast cancer}, npj Breast Cancer \textbf{8}
+  (2022), no.~1, 94,
+  \href{https://doi.org/10.1038/s41523-022-00465-3}{\nolinkurl{doi:10.1038/s41523-022-00465-3}}.
+
+\bibitem{scanb_mendeley2023}
+Johan Vallon-Christersson and Johan Staaf, \emph{{RNA} sequencing-based single
+  sample predictors of molecular subtype and risk of recurrence for clinical
+  assessment of early-stage breast cancer}, Mendeley Data, v4, 2023,
+  \href{https://doi.org/10.17632/yzxtxn4nmd.4}{\nolinkurl{doi:10.17632/yzxtxn4nmd.4}}.
+
+\bibitem{vantveer2002}
+Laura~J. van~'t Veer, Hongyue Dai, Marc~J. van~de Vijver, Yudong~D. He,
+  Augustinus A.~M. Hart, Mao Mao, et~al., \emph{Gene expression profiling
+  predicts clinical outcome of breast cancer}, Nature \textbf{415} (2002),
+  no.~6871, 530--536,
+  \href{https://doi.org/10.1038/415530a}{\nolinkurl{doi:10.1038/415530a}}.
+
+\bibitem{venet2011}
+David Venet, Jacques~E. Dumont, and Vincent Detours, \emph{Most random gene
+  expression signatures are significantly associated with breast cancer
+  outcome}, PLoS Computational Biology \textbf{7} (2011), no.~10, e1002240,
+  \href{https://doi.org/10.1371/journal.pcbi.1002240}{\nolinkurl{doi:10.1371/journal.pcbi.1002240}}.
+
+\bibitem{vickers2016dca}
+Andrew~J. Vickers, Ben Van~Calster, and Ewout~W. Steyerberg, \emph{Net benefit
+  approaches to the evaluation of prediction models, molecular markers, and
+  diagnostic tests}, BMJ \textbf{352} (2016), i6,
+  \href{https://doi.org/10.1136/bmj.i6}{\nolinkurl{doi:10.1136/bmj.i6}}.
+
+\bibitem{wang2005}
+Yixin Wang, Jan G.~M. Klijn, Yi~Zhang, Anieta~M. Sieuwerts, Maxime~P. Look, Fei
+  Yang, et~al., \emph{Gene-expression profiles to predict distant metastasis of
+  lymph-node-negative primary breast cancer}, The Lancet \textbf{365} (2005),
+  no.~9460, 671--679,
+  \href{https://doi.org/10.1016/S0140-6736(05)17947-1}{\nolinkurl{doi:10.1016/S0140-6736(05)17947-1}}.
+
+\bibitem{welch2019}
+Danny~R. Welch and Douglas~R. Hurst, \emph{Defining the hallmarks of
+  metastasis}, Cancer Research \textbf{79} (2019), no.~12, 3011--3027,
+  \href{https://doi.org/10.1158/0008-5472.CAN-19-0458}{\nolinkurl{doi:10.1158/0008-5472.CAN-19-0458}}.
+
+\bibitem{wichmann2015}
+Gunnar Wichmann, Maciej Roso{\l}owski, Knut Krohn, Markus Kreuz, Andreas Boehm,
+  Anett Reiche, et~al., \emph{The role of {HPV} {RNA} transcription, immune
+  response-related gene expression and disruptive {TP53} mutations in
+  diagnostic and prognostic profiling of head and neck cancer}, International
+  Journal of Cancer \textbf{137} (2015), no.~12, 2846--2857,
+  \href{https://doi.org/10.1002/ijc.29649}{\nolinkurl{doi:10.1002/ijc.29649}}.
+
+\bibitem{wissel2025survboard}
+David Wissel, Nikita Janakarajan, Aayush Grover, Enrico Toniato, Mar{\'i}a
+  Rodr{\'i}guez~Mart{\'i}nez, and Valentina Boeva, \emph{{SurvBoard}:
+  standardized benchmarking for multi-omics cancer survival models}, Briefings
+  in Bioinformatics \textbf{26} (2025), no.~5, bbaf521,
+  \href{https://doi.org/10.1093/bib/bbaf521}{\nolinkurl{doi:10.1093/bib/bbaf521}}.
+
+\bibitem{wolbers2014}
+Marcel Wolbers, Paul Blanche, Michael~T. Koller, Jacqueline C.~M. Witteman, and
+  Thomas~A. Gerds, \emph{Concordance for prognostic models with competing
+  risks}, Biostatistics \textbf{15} (2014), no.~3, 526--539,
+  \href{https://doi.org/10.1093/biostatistics/kxt059}{\nolinkurl{doi:10.1093/biostatistics/kxt059}}.
+
+\bibitem{zhao2016tsgene}
+Min Zhao, Pora Kim, Ramkrishna Mitra, Junfei Zhao, and Zhongming Zhao,
+  \emph{{TSGene} 2.0: an updated literature-based knowledgebase for tumor
+  suppressor genes}, Nucleic Acids Research \textbf{44} (2016), no.~D1,
+  D1023--D1031,
+  \href{https://doi.org/10.1093/nar/gkv1268}{\nolinkurl{doi:10.1093/nar/gkv1268}}.
+
+\end{thebibliography}
