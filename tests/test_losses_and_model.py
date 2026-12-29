@@ -1,4 +1,4 @@
-"""Unit tests for CaMP-1 Stage 5 slices S5.3 (losses) and S5.4 (BioBridge model)."""
+"""Unit tests for CaMP-1 Stage 5 slices S5.3 (losses) and S5.4 (CaMP-1 unified model & wrappers)."""
 
 from __future__ import annotations
 
@@ -39,6 +39,7 @@ from src.losses.competing_risk import (
     log_hazards_to_hazards,
 )
 from src.models.camp1_transformer import (
+    CaMP1,
     CaMP1CoreModel,
     CaMP1TropismForkedModel,
     CaMP1TropismFrozenModel,
@@ -385,15 +386,15 @@ def test_effective_rank_and_gradient_cosine() -> None:
 
 
 # ---------------------------------------------------------------------------
-# S5.4 BioBridge Architecture & Track Isolation Tests
+# S5.4 CaMP-1 Architecture & Track Isolation Tests
 # ---------------------------------------------------------------------------
-def test_biobridge_parameter_count_and_full_forward_backward() -> None:
+def test_camp1_parameter_count_and_full_forward_backward() -> None:
     """Verify exact inference param count near 24.1M (within 20M-28M) and full forward/backward."""
     model = CaMP1CoreModel(include_ssl_heads=True)
     breakdown = model.parameter_breakdown()
     inf_params = breakdown["inference_total"]
     assert inf_params == model.count_parameters(include_ssl=False)
-    print(f"\n[BioBridge parameter breakdown] {breakdown}")
+    print(f"\n[CaMP-1 parameter breakdown] {breakdown}")
 
     assert 20_000_000 <= inf_params <= 28_000_000, (
         f"Expected inference params in [20M, 28M] near 24.1M, got {inf_params:,}"
@@ -714,3 +715,113 @@ def test_head3_factorized_lineage_prior_residual_and_prevalence_init() -> None:
     )
     assert torch.allclose(out_loco.head3_logits[1], out_loco.head3_delta[1], atol=1e-7)
     assert torch.allclose(out_loco.head3_logits[3], out_loco.head3_delta[3], atol=1e-7)
+
+
+def test_unified_camp1_strict_loading_bit_exact_parity_and_separated_export(tmp_path) -> None:
+    """Verify unified `CaMP1` loads separated Stage 6 checkpoints with `strict=True`,
+    achieves exact `max_abs_diff == 0.0` vs separate wrappers, detects trunk mismatch,
+    and round-trips `export_separated_state_dicts()` cleanly.
+    """
+    torch.manual_seed(707)
+    arch_dict = {
+        "d_model": 64,
+        "n_heads": 4,
+        "n_layers": 2,
+        "d_ff": 128,
+        "n_latents": 8,
+        "n_perceiver_self_layers": 1,
+        "dropout": 0.0,
+        "drop_path": 0.0,
+    }
+    core = CaMP1CoreModel(**arch_dict, include_ssl_heads=True)
+    frozen = CaMP1TropismFrozenModel(core, n_heads=4, dropout=0.0, adapter_hidden_dim=64)
+    core.eval()
+    frozen.eval()
+
+    base_ckpt = tmp_path / "6B-core-s0_core_model.pt"
+    trop_ckpt = tmp_path / "6B-tropism-s0_tropism_frozen.pt"
+    torch.save(
+        {
+            "track": ModelTrack.CAMP1_CORE.value,
+            "arch_config": arch_dict,
+            "model_state_dict": core.state_dict(),
+            "adapters_activated": False,
+            "temperature": 1.25,
+            "scanb_none_intercept": -0.35,
+            "seed": 0,
+        },
+        base_ckpt,
+    )
+    torch.save(
+        {
+            "track": ModelTrack.CAMP1_TROPISM_FROZEN.value,
+            "arch_config": arch_dict,
+            "model_state_dict": frozen.state_dict(),
+            "trunk_byte_identical": True,
+            "seed": 0,
+        },
+        trop_ckpt,
+    )
+
+    # 1) Load unified CaMP1 with strict=True and verify exact bit-identical outputs (max_abs_diff == 0.0)
+    unified = CaMP1.from_checkpoints(base_ckpt, trop_ckpt, map_location="cpu", verify_trunk_match=True)
+    batch = _make_synthetic_batch(batch_size=3, seq_len=14, mode="mixed", seed=88, with_lineage_prior=True)
+
+    with torch.no_grad():
+        out_core = core(batch, compute_ssl=False, compute_cif_values=True)
+        out_trop = frozen(batch)
+        out_uni = unified(batch, compute_cif_values=True, apply_calibration=False)
+
+    for name, a, b in [
+        ("latents", out_uni.latents, out_core.latents),
+        ("pooled_z", out_uni.pooled_z, out_core.pooled_z),
+        ("head1_log_hazards", out_uni.head1_log_hazards, out_core.head1_log_hazards),
+        ("head1_hazards", out_uni.head1_hazards, out_core.head1_hazards),
+        ("head1_cif", out_uni.head1_cif, out_core.head1_cif),
+        ("head2_log_hazards", out_uni.head2_log_hazards, out_core.head2_log_hazards),
+        ("head2_cif", out_uni.head2_cif, out_core.head2_cif),
+        ("head3_logits", out_uni.head3_logits, out_trop.head3_logits),
+        ("head3_probs", out_uni.head3_probs, out_trop.head3_probs),
+        ("head3_delta", out_uni.head3_delta, out_trop.head3_delta),
+    ]:
+        max_diff = float((a - b).abs().max().item())
+        assert max_diff == 0.0, f"Unified CaMP1 mismatch on {name}: max_abs_diff={max_diff}"
+
+    # 2) Verify calibrated forward path applies temperature and untreated intercept accurately
+    with torch.no_grad():
+        out_cal = unified(batch, compute_cif_values=True, apply_calibration=True, use_untreated_intercept=True)
+    expected_h1_eta = (out_core.head1_log_hazards.float() / 1.25) - 0.35
+    expected_h2_eta = out_core.head2_log_hazards.float() / 1.25
+    assert torch.allclose(out_cal.head1_log_hazards, expected_h1_eta, atol=1e-6)
+    assert torch.allclose(out_cal.head2_log_hazards, expected_h2_eta, atol=1e-6)
+
+    # 3) Verify separated state_dict export (permissive base + head3-only CC BY 4.0) round-trips bit-exact
+    sep = unified.export_separated_state_dicts()
+    assert all(k.startswith(("trunk.", "head1.", "head2.")) for k in sep["base_permissive"])
+    assert all(k.startswith("head3.") for k in sep["organotropism_cc_by_4"])
+    sep_base_path = tmp_path / "camp1_base_permissive.pt"
+    sep_org_path = tmp_path / "camp1_organotropism_cc_by_4.pt"
+    torch.save({"arch_config": arch_dict, "model_state_dict": sep["base_permissive"]}, sep_base_path)
+    torch.save({"model_state_dict": sep["organotropism_cc_by_4"]}, sep_org_path)
+
+    reloaded = CaMP1.from_checkpoints(sep_base_path, sep_org_path, map_location="cpu")
+    with torch.no_grad():
+        out_rel = reloaded(batch, compute_cif_values=True)
+    assert float((out_rel.head1_cif - out_uni.head1_cif).abs().max().item()) == 0.0
+    assert float((out_rel.head3_probs - out_uni.head3_probs).abs().max().item()) == 0.0
+
+    # 4) Base-only load (survival heads only, head3=None) works cleanly
+    base_only = CaMP1.from_checkpoints(base_ckpt, organotropism_checkpoint=None, map_location="cpu")
+    assert base_only.head3 is None
+    with torch.no_grad():
+        out_base = base_only(batch, compute_cif_values=True)
+    assert out_base.head3_probs is None
+    assert float((out_base.head1_cif - out_uni.head1_cif).abs().max().item()) == 0.0
+
+    # 5) Trunk mismatch detection raises RuntimeError when verify_trunk_match=True
+    bad_trop_sd = {k: v.clone() for k, v in frozen.state_dict().items()}
+    bad_trop_sd["trunk.encoder_norm.weight"] = bad_trop_sd["trunk.encoder_norm.weight"] + 0.01
+    bad_trop_ckpt = tmp_path / "bad_tropism.pt"
+    torch.save({"arch_config": arch_dict, "model_state_dict": bad_trop_sd}, bad_trop_ckpt)
+    with pytest.raises(RuntimeError, match="trunk mismatch"):
+        CaMP1.from_checkpoints(base_ckpt, bad_trop_ckpt, map_location="cpu", verify_trunk_match=True)

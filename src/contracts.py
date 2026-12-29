@@ -109,17 +109,17 @@ GLOBAL_SCALAR_DIM: int = 1
 CLINICAL_SCALAR_DIM: int = 1
 
 # ---------------------------------------------------------------------------
-# BioBridge Architecture Hyperparameters (~24.1M inference params)
+# CaMP-1 Architecture Hyperparameters (~24.1M survival inference params)
 # ---------------------------------------------------------------------------
-BIOBRIDGE_D_MODEL: int = 384
-BIOBRIDGE_N_HEADS: int = 6
-BIOBRIDGE_N_LAYERS: int = 8
-BIOBRIDGE_D_FF: int = 1024
-BIOBRIDGE_N_LATENTS: int = 64
-BIOBRIDGE_PERCEIVER_SELF_LAYERS: int = 2
-BIOBRIDGE_DROPOUT: float = 0.1
-BIOBRIDGE_DROP_PATH: float = 0.15
-BIOBRIDGE_MAX_CANCER_TYPES: int = 64
+CAMP1_D_MODEL: int = 384
+CAMP1_N_HEADS: int = 6
+CAMP1_N_LAYERS: int = 8
+CAMP1_D_FF: int = 1024
+CAMP1_N_LATENTS: int = 64
+CAMP1_PERCEIVER_SELF_LAYERS: int = 2
+CAMP1_DROPOUT: float = 0.1
+CAMP1_DROP_PATH: float = 0.15
+CAMP1_MAX_CANCER_TYPES: int = 64
 
 # ---------------------------------------------------------------------------
 # Enums: Modalities, Tracks, Heads, Endpoints, Treatment Eras, Verdicts
@@ -137,7 +137,7 @@ N_MODALITIES: int = len(Modality)
 
 
 class ModelTrack(str, Enum):
-    """Strict two-track checkpoint architecture (HB-V1-1)."""
+    """Internal two-track training checkpoint roles for the single public CaMP-1 model (HB-V1-1)."""
 
     CAMP1_CORE = "camp1_core"
     CAMP1_TROPISM_FROZEN = "camp1_tropism_frozen"

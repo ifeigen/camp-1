@@ -1,9 +1,9 @@
-"""BioBridge masked biological Transformer and decoupled CaMP-1 track wrappers (S5.4).
+"""CaMP-1 masked biological Transformer, unified public inference class, and internal training wrappers (S5.4).
 
 Grounded strictly on:
-- src/contracts.py (entity vocabulary, channel dims, BioBridge hyperparameters, ModelTrack, TokenBatch, ModelOutputs)
-- plan.md (§1 HB-V1-1 two-track isolation, §4 S5.4, §6 circuit breakers)
-- deep-research-result.md (§2.2 BioBridge ~24.1M-param architecture)
+- src/contracts.py (entity vocabulary, channel dims, CaMP-1 hyperparameters, ModelTrack, TokenBatch, ModelOutputs)
+- plan.md (§1 HB-V1-1 two-track training isolation, §4 S5.4, §6 circuit breakers)
+- deep-research-result.md (§2.2 CaMP-1 ~24.1M-param architecture)
 
 Design invariants:
 1. ZERO [MISSING] sentinel tokens: unobserved entities are packed out prior to
@@ -14,10 +14,13 @@ Design invariants:
    and NEVER accesses cohort_names, sample_ids, or observed_modality_flags.
 3. All PC-CSH hazard/CIF head projections and Head 3 organotropism logits execute
    strictly in torch.float32 (disabling AMP autocast internally).
-4. Strict HB-V1-1 two-track checkpoint isolation:
-   - CaMP1CoreModel (CAMP1_CORE): trunk + Head 1 + Head 2 (+ optional SSL); forbids Head 3.
-   - CaMP1TropismFrozenModel (CAMP1_TROPISM_FROZEN): 100% frozen eval-locked trunk + trainable Head 3.
-   - CaMP1TropismForkedModel (CAMP1_TROPISM_FORKED): deep-copied trunk + Head 3 + SSL ablation.
+4. Public unified model (`CaMP1`, Research Use Only) vs. internal training wrappers (HB-V1-1):
+   - `CaMP1`: single public inference interface loading the trained trunk + Head 1 + Head 2 + Head 3
+     while preserving clean internal separation between permissive base weights and the CC BY 4.0
+     MSK-MET organotropism head.
+   - `CaMP1CoreModel` (internal training wrapper): trunk + Head 1 + Head 2 (+ optional SSL); forbids Head 3.
+   - `CaMP1TropismFrozenModel` (internal training wrapper): 100% frozen eval-locked trunk + trainable Head 3.
+   - `CaMP1TropismForkedModel` (internal training wrapper): CaMP-1 (unfrozen-trunk ablation) with deep-copied trunk.
 """
 
 from __future__ import annotations
@@ -25,22 +28,23 @@ from __future__ import annotations
 import copy
 import math
 from contextlib import nullcontext
-from typing import Optional, Sequence, Union
+from pathlib import Path
+from typing import Any, Optional, Sequence, Union
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 from src.contracts import (
-    BIOBRIDGE_D_FF,
-    BIOBRIDGE_D_MODEL,
-    BIOBRIDGE_DROP_PATH,
-    BIOBRIDGE_DROPOUT,
-    BIOBRIDGE_MAX_CANCER_TYPES,
-    BIOBRIDGE_N_HEADS,
-    BIOBRIDGE_N_LATENTS,
-    BIOBRIDGE_N_LAYERS,
-    BIOBRIDGE_PERCEIVER_SELF_LAYERS,
+    CAMP1_D_FF,
+    CAMP1_D_MODEL,
+    CAMP1_DROP_PATH,
+    CAMP1_DROPOUT,
+    CAMP1_MAX_CANCER_TYPES,
+    CAMP1_N_HEADS,
+    CAMP1_N_LATENTS,
+    CAMP1_N_LAYERS,
+    CAMP1_PERCEIVER_SELF_LAYERS,
     CLINICAL_SCALAR_DIM,
     DNA_CHANNEL_DIM,
     GLOBAL_SCALAR_DIM,
@@ -74,16 +78,17 @@ __all__ = [
     "PeriodicLinearReLU",
     "SparsePathwayBottleneck",
     "EntitySlotGatedPooling",
-    "BioBridgeEncoderLayer",
-    "PerceiverIOBridge",
+    "CaMP1EncoderLayer",
+    "PerceiverIOLatentPooler",
     "ResidualBottleneckAdapter",
     "PCCSHQueryHead",
     "OrganotropismQueryHead",
     "SSLHeads",
-    "BioBridgeTrunk",
+    "CaMP1Trunk",
     "CaMP1CoreModel",
     "CaMP1TropismFrozenModel",
     "CaMP1TropismForkedModel",
+    "CaMP1",
 ]
 
 
@@ -130,9 +135,9 @@ class SwiGLUFFN(nn.Module):
 
     def __init__(
         self,
-        d_model: int = BIOBRIDGE_D_MODEL,
-        d_ff: int = BIOBRIDGE_D_FF,
-        dropout: float = BIOBRIDGE_DROPOUT,
+        d_model: int = CAMP1_D_MODEL,
+        d_ff: int = CAMP1_D_FF,
+        dropout: float = CAMP1_DROPOUT,
     ) -> None:
         super().__init__()
         self.w_gate = nn.Linear(d_model, d_ff, bias=False)
@@ -155,7 +160,7 @@ class PeriodicLinearReLU(nn.Module):
     def __init__(
         self,
         in_features: int,
-        d_out: int = BIOBRIDGE_D_MODEL,
+        d_out: int = CAMP1_D_MODEL,
         n_frequencies: int = 16,
         sigma: float = 0.1,
     ) -> None:
@@ -193,7 +198,7 @@ class SparsePathwayBottleneck(nn.Module):
         self,
         n_pathways: int = N_PATHWAY_ENTITIES,
         subfactors_k: int = PATHWAY_BOTTLENECK_K,
-        d_model: int = BIOBRIDGE_D_MODEL,
+        d_model: int = CAMP1_D_MODEL,
     ) -> None:
         super().__init__()
         self.n_pathways = int(n_pathways)
@@ -248,12 +253,12 @@ class EntitySlotGatedPooling(nn.Module):
 
     def __init__(
         self,
-        d_model: int = BIOBRIDGE_D_MODEL,
+        d_model: int = CAMP1_D_MODEL,
         n_total_entities: int = N_TOTAL_ENTITIES,
         n_pathways: int = N_PATHWAY_ENTITIES,
         pathway_k: int = PATHWAY_BOTTLENECK_K,
-        max_clinical_cats: int = BIOBRIDGE_MAX_CANCER_TYPES,
-        dropout: float = BIOBRIDGE_DROPOUT,
+        max_clinical_cats: int = CAMP1_MAX_CANCER_TYPES,
+        dropout: float = CAMP1_DROPOUT,
     ) -> None:
         super().__init__()
         self.d_model = int(d_model)
@@ -444,9 +449,9 @@ class _QKNormAttention(nn.Module):
 
     def __init__(
         self,
-        d_model: int = BIOBRIDGE_D_MODEL,
-        n_heads: int = BIOBRIDGE_N_HEADS,
-        dropout: float = BIOBRIDGE_DROPOUT,
+        d_model: int = CAMP1_D_MODEL,
+        n_heads: int = CAMP1_N_HEADS,
+        dropout: float = CAMP1_DROPOUT,
     ) -> None:
         super().__init__()
         if d_model % n_heads != 0:
@@ -512,15 +517,15 @@ class _QKNormAttention(nn.Module):
         return out
 
 
-class BioBridgeEncoderLayer(nn.Module):
+class CaMP1EncoderLayer(nn.Module):
     """Pre-RMSNorm, QK-Norm, SwiGLU Transformer layer with SDPA and DropPath."""
 
     def __init__(
         self,
-        d_model: int = BIOBRIDGE_D_MODEL,
-        n_heads: int = BIOBRIDGE_N_HEADS,
-        d_ff: int = BIOBRIDGE_D_FF,
-        dropout: float = BIOBRIDGE_DROPOUT,
+        d_model: int = CAMP1_D_MODEL,
+        n_heads: int = CAMP1_N_HEADS,
+        d_ff: int = CAMP1_D_FF,
+        dropout: float = CAMP1_DROPOUT,
         drop_path: float = 0.0,
     ) -> None:
         super().__init__()
@@ -550,10 +555,10 @@ class _CrossAttentionBlock(nn.Module):
 
     def __init__(
         self,
-        d_model: int = BIOBRIDGE_D_MODEL,
-        n_heads: int = BIOBRIDGE_N_HEADS,
-        d_ff: int = BIOBRIDGE_D_FF,
-        dropout: float = BIOBRIDGE_DROPOUT,
+        d_model: int = CAMP1_D_MODEL,
+        n_heads: int = CAMP1_N_HEADS,
+        d_ff: int = CAMP1_D_FF,
+        dropout: float = CAMP1_DROPOUT,
         drop_path: float = 0.0,
         include_ffn: bool = True,
     ) -> None:
@@ -581,18 +586,18 @@ class _CrossAttentionBlock(nn.Module):
         return q
 
 
-class PerceiverIOBridge(nn.Module):
+class PerceiverIOLatentPooler(nn.Module):
     """Perceiver IO latent bottleneck (M=64 latents, 1 Cross-Attn + 2 Self-Attn)."""
 
     def __init__(
         self,
-        d_model: int = BIOBRIDGE_D_MODEL,
-        n_heads: int = BIOBRIDGE_N_HEADS,
-        d_ff: int = BIOBRIDGE_D_FF,
-        n_latents: int = BIOBRIDGE_N_LATENTS,
-        n_self_layers: int = BIOBRIDGE_PERCEIVER_SELF_LAYERS,
-        dropout: float = BIOBRIDGE_DROPOUT,
-        drop_path: float = BIOBRIDGE_DROP_PATH,
+        d_model: int = CAMP1_D_MODEL,
+        n_heads: int = CAMP1_N_HEADS,
+        d_ff: int = CAMP1_D_FF,
+        n_latents: int = CAMP1_N_LATENTS,
+        n_self_layers: int = CAMP1_PERCEIVER_SELF_LAYERS,
+        dropout: float = CAMP1_DROPOUT,
+        drop_path: float = CAMP1_DROP_PATH,
     ) -> None:
         super().__init__()
         self.n_latents = int(n_latents)
@@ -609,7 +614,7 @@ class PerceiverIOBridge(nn.Module):
         )
         self.self_blocks = nn.ModuleList(
             [
-                BioBridgeEncoderLayer(
+                CaMP1EncoderLayer(
                     d_model=d_model,
                     n_heads=n_heads,
                     d_ff=d_ff,
@@ -646,9 +651,9 @@ class ResidualBottleneckAdapter(nn.Module):
 
     def __init__(
         self,
-        d_model: int = BIOBRIDGE_D_MODEL,
+        d_model: int = CAMP1_D_MODEL,
         hidden_dim: int = 192,
-        dropout: float = BIOBRIDGE_DROPOUT,
+        dropout: float = CAMP1_DROPOUT,
     ) -> None:
         super().__init__()
         self.norm = RMSNorm(d_model)
@@ -667,13 +672,13 @@ class PCCSHQueryHead(nn.Module):
 
     def __init__(
         self,
-        d_model: int = BIOBRIDGE_D_MODEL,
-        n_heads: int = BIOBRIDGE_N_HEADS,
+        d_model: int = CAMP1_D_MODEL,
+        n_heads: int = CAMP1_N_HEADS,
         num_causes: int = 2,
         num_bins: int = PC_CSH_NUM_BINS,
         knots: Sequence[float] = PC_CSH_KNOTS_YEARS,
         eps: float = PC_CSH_EPS,
-        dropout: float = BIOBRIDGE_DROPOUT,
+        dropout: float = CAMP1_DROPOUT,
         adapter_hidden_dim: int = 192,
         adapter_active: bool = False,
     ) -> None:
@@ -745,10 +750,10 @@ class OrganotropismQueryHead(nn.Module):
 
     def __init__(
         self,
-        d_model: int = BIOBRIDGE_D_MODEL,
-        n_heads: int = BIOBRIDGE_N_HEADS,
+        d_model: int = CAMP1_D_MODEL,
+        n_heads: int = CAMP1_N_HEADS,
         n_targets: int = N_TROPISM_TARGETS,
-        dropout: float = BIOBRIDGE_DROPOUT,
+        dropout: float = CAMP1_DROPOUT,
         adapter_hidden_dim: int = 384,
         init_prevalences: Optional[Sequence[float]] = None,
     ) -> None:
@@ -826,12 +831,12 @@ class SSLHeads(nn.Module):
 
     def __init__(
         self,
-        d_model: int = BIOBRIDGE_D_MODEL,
-        n_heads: int = BIOBRIDGE_N_HEADS,
+        d_model: int = CAMP1_D_MODEL,
+        n_heads: int = CAMP1_N_HEADS,
         proj_dim: int = 128,
         n_total_entities: int = N_TOTAL_ENTITIES,
         lambda_adv: float = 0.05,
-        dropout: float = BIOBRIDGE_DROPOUT,
+        dropout: float = CAMP1_DROPOUT,
     ) -> None:
         super().__init__()
         self.n_total_entities = int(n_total_entities)
@@ -898,19 +903,19 @@ class SSLHeads(nn.Module):
         }
 
 
-class BioBridgeTrunk(nn.Module):
-    """Shared BioBridge biological encoder trunk: EntitySlotGatedPooling -> 8L Transformer -> PerceiverIO."""
+class CaMP1Trunk(nn.Module):
+    """Shared CaMP-1 biological encoder trunk: EntitySlotGatedPooling -> 8L Transformer -> Perceiver IO pooler."""
 
     def __init__(
         self,
-        d_model: int = BIOBRIDGE_D_MODEL,
-        n_heads: int = BIOBRIDGE_N_HEADS,
-        n_layers: int = BIOBRIDGE_N_LAYERS,
-        d_ff: int = BIOBRIDGE_D_FF,
-        n_latents: int = BIOBRIDGE_N_LATENTS,
-        n_perceiver_self_layers: int = BIOBRIDGE_PERCEIVER_SELF_LAYERS,
-        dropout: float = BIOBRIDGE_DROPOUT,
-        drop_path: float = BIOBRIDGE_DROP_PATH,
+        d_model: int = CAMP1_D_MODEL,
+        n_heads: int = CAMP1_N_HEADS,
+        n_layers: int = CAMP1_N_LAYERS,
+        d_ff: int = CAMP1_D_FF,
+        n_latents: int = CAMP1_N_LATENTS,
+        n_perceiver_self_layers: int = CAMP1_PERCEIVER_SELF_LAYERS,
+        dropout: float = CAMP1_DROPOUT,
+        drop_path: float = CAMP1_DROP_PATH,
     ) -> None:
         super().__init__()
         self.d_model = int(d_model)
@@ -923,7 +928,7 @@ class BioBridgeTrunk(nn.Module):
         )
         self.encoder_layers = nn.ModuleList(
             [
-                BioBridgeEncoderLayer(
+                CaMP1EncoderLayer(
                     d_model=d_model,
                     n_heads=n_heads,
                     d_ff=d_ff,
@@ -934,7 +939,7 @@ class BioBridgeTrunk(nn.Module):
             ]
         )
         self.encoder_norm = RMSNorm(d_model)
-        self.perceiver = PerceiverIOBridge(
+        self.perceiver = PerceiverIOLatentPooler(
             d_model=d_model,
             n_heads=n_heads,
             d_ff=d_ff,
@@ -955,7 +960,7 @@ class BioBridgeTrunk(nn.Module):
 
 
 class CaMP1CoreModel(nn.Module):
-    """Track 1 permissive backbone (`CAMP1_CORE`): BioBridge trunk + Head 1 + Head 2 (+ SSL).
+    """Internal Track 1 permissive survival backbone (`CAMP1_CORE`): CaMP-1 trunk + Head 1 + Head 2 (+ SSL).
 
     Strictly isolated from Head 3 / MSK-MET gradients per HB-V1-1.
     Inference parameter count (trunk + Head 1 + Head 2, excluding SSL decoders): ~24.1M.
@@ -965,21 +970,21 @@ class CaMP1CoreModel(nn.Module):
 
     def __init__(
         self,
-        d_model: int = BIOBRIDGE_D_MODEL,
-        n_heads: int = BIOBRIDGE_N_HEADS,
-        n_layers: int = BIOBRIDGE_N_LAYERS,
-        d_ff: int = BIOBRIDGE_D_FF,
-        n_latents: int = BIOBRIDGE_N_LATENTS,
-        n_perceiver_self_layers: int = BIOBRIDGE_PERCEIVER_SELF_LAYERS,
-        dropout: float = BIOBRIDGE_DROPOUT,
-        drop_path: float = BIOBRIDGE_DROP_PATH,
+        d_model: int = CAMP1_D_MODEL,
+        n_heads: int = CAMP1_N_HEADS,
+        n_layers: int = CAMP1_N_LAYERS,
+        d_ff: int = CAMP1_D_FF,
+        n_latents: int = CAMP1_N_LATENTS,
+        n_perceiver_self_layers: int = CAMP1_PERCEIVER_SELF_LAYERS,
+        dropout: float = CAMP1_DROPOUT,
+        drop_path: float = CAMP1_DROP_PATH,
         include_ssl_heads: bool = True,
         lambda_adv: float = 0.05,
         head_adapters_active: bool = False,
     ) -> None:
         super().__init__()
         self.track = ModelTrack.CAMP1_CORE
-        self.trunk = BioBridgeTrunk(
+        self.trunk = CaMP1Trunk(
             d_model=d_model,
             n_heads=n_heads,
             n_layers=n_layers,
@@ -1036,7 +1041,7 @@ class CaMP1CoreModel(nn.Module):
             "input_pooling": sum(p.numel() for p in self.trunk.input_pooling.parameters()),
             "encoder_8l": sum(p.numel() for p in self.trunk.encoder_layers.parameters())
             + sum(p.numel() for p in self.trunk.encoder_norm.parameters()),
-            "perceiver_bridge": sum(p.numel() for p in self.trunk.perceiver.parameters()),
+            "perceiver_pooler": sum(p.numel() for p in self.trunk.perceiver.parameters()),
             "head1_dmfs": sum(p.numel() for p in self.head1.parameters()),
             "head2_rfs_pfi": sum(p.numel() for p in self.head2.parameters()),
         }
@@ -1114,8 +1119,8 @@ class CaMP1TropismFrozenModel(nn.Module):
     def __init__(
         self,
         core_model: CaMP1CoreModel,
-        n_heads: int = BIOBRIDGE_N_HEADS,
-        dropout: float = BIOBRIDGE_DROPOUT,
+        n_heads: int = CAMP1_N_HEADS,
+        dropout: float = CAMP1_DROPOUT,
         adapter_hidden_dim: int = 384,
         init_prevalences: Optional[Sequence[float]] = None,
     ) -> None:
@@ -1192,7 +1197,7 @@ class CaMP1TropismFrozenModel(nn.Module):
 
 
 class CaMP1TropismForkedModel(nn.Module):
-    """Track 2 secondary ablation (`CAMP1_TROPISM_FORKED`) per HB-V1-1.
+    """Internal Track 2 CaMP-1 (unfrozen-trunk ablation) (`CAMP1_TROPISM_FORKED`) per HB-V1-1.
 
     Deep-copies a CaMP1CoreModel trunk (never mutating the source checkpoint)
     for co-regularized Head 3 + paired cross-modal SSL fine-tuning.
@@ -1203,8 +1208,8 @@ class CaMP1TropismForkedModel(nn.Module):
     def __init__(
         self,
         core_model: CaMP1CoreModel,
-        n_heads: int = BIOBRIDGE_N_HEADS,
-        dropout: float = BIOBRIDGE_DROPOUT,
+        n_heads: int = CAMP1_N_HEADS,
+        dropout: float = CAMP1_DROPOUT,
         adapter_hidden_dim: int = 384,
         init_prevalences: Optional[Sequence[float]] = None,
         lambda_adv: float = 0.05,
@@ -1276,4 +1281,275 @@ class CaMP1TropismForkedModel(nn.Module):
             ssl_recon_dna=ssl_out["ssl_recon_dna"],
             ssl_recon_prot=ssl_out["ssl_recon_prot"],
             mod_adv_logits=ssl_out["mod_adv_logits"],
+        )
+
+
+class CaMP1(nn.Module):
+    """CaMP-1: Unified Pan-Cancer Metastasis & Organotropism Predictor (Research Use Only).
+
+    Public inference interface combining the shared biological Transformer trunk (`self.trunk`),
+    Head 1 pure distant-metastasis competing-risk survival (`self.head1`), Head 2 composite
+    recurrence/progression competing-risk survival (`self.head2`), and optional Head 3
+    pan-cancer organotropism (`self.head3`) as ONE single model (`CaMP-1`).
+
+    Internal checkpoint separation is preserved without splitting the public model name:
+    - Permissive base weights (`base_checkpoint`: SCAN-B, TCGA, METABRIC, CPTAC-2) load
+      `trunk`, `head1`, and `head2` with `strict=True`.
+    - Organotropism head weights (`organotropism_checkpoint`: Zenodo CC BY 4.0 primary-only
+      MSK-MET, trained with a 100% frozen base trunk) load `head3` with `strict=True` and
+      verify byte-exact trunk identity when a full Stage 6 checkpoint is supplied.
+    """
+
+    def __init__(
+        self,
+        d_model: int = CAMP1_D_MODEL,
+        n_heads: int = CAMP1_N_HEADS,
+        n_layers: int = CAMP1_N_LAYERS,
+        d_ff: int = CAMP1_D_FF,
+        n_latents: int = CAMP1_N_LATENTS,
+        n_perceiver_self_layers: int = CAMP1_PERCEIVER_SELF_LAYERS,
+        dropout: float = CAMP1_DROPOUT,
+        drop_path: float = CAMP1_DROP_PATH,
+        head_adapters_active: bool = False,
+        include_organotropism_head: bool = True,
+        organotropism_adapter_hidden_dim: Optional[int] = None,
+        temperature: float = 1.0,
+        scanb_none_intercept: float = 0.0,
+    ) -> None:
+        super().__init__()
+        self.trunk = CaMP1Trunk(
+            d_model=d_model,
+            n_heads=n_heads,
+            n_layers=n_layers,
+            d_ff=d_ff,
+            n_latents=n_latents,
+            n_perceiver_self_layers=n_perceiver_self_layers,
+            dropout=dropout,
+            drop_path=drop_path,
+        )
+        self.head1 = PCCSHQueryHead(
+            d_model=d_model,
+            n_heads=n_heads,
+            num_causes=2,
+            num_bins=PC_CSH_NUM_BINS,
+            dropout=dropout,
+            adapter_active=head_adapters_active,
+        )
+        self.head2 = PCCSHQueryHead(
+            d_model=d_model,
+            n_heads=n_heads,
+            num_causes=2,
+            num_bins=PC_CSH_NUM_BINS,
+            dropout=dropout,
+            adapter_active=head_adapters_active,
+        )
+        self.head3: Optional[OrganotropismQueryHead] = (
+            OrganotropismQueryHead(
+                d_model=d_model,
+                n_heads=n_heads,
+                n_targets=N_TROPISM_TARGETS,
+                dropout=dropout,
+                adapter_hidden_dim=(
+                    int(organotropism_adapter_hidden_dim)
+                    if organotropism_adapter_hidden_dim is not None
+                    else int(d_model)
+                ),
+            )
+            if include_organotropism_head
+            else None
+        )
+        self.temperature: float = float(temperature)
+        self.scanb_none_intercept: float = float(scanb_none_intercept)
+
+    @classmethod
+    def from_checkpoints(
+        cls,
+        base_checkpoint: Union[str, Path],
+        organotropism_checkpoint: Optional[Union[str, Path]] = None,
+        *,
+        map_location: Union[str, torch.device] = "cpu",
+        verify_trunk_match: bool = True,
+    ) -> "CaMP1":
+        """Load unified `CaMP1` from separated base survival + optional organotropism checkpoints (`strict=True`)."""
+        base_blob: dict[str, Any] = torch.load(
+            Path(base_checkpoint), map_location=map_location, weights_only=False
+        )
+        arch_cfg = dict(base_blob.get("arch_config", {}))
+        d_model = int(arch_cfg.get("d_model", CAMP1_D_MODEL))
+        n_heads = int(arch_cfg.get("n_heads", CAMP1_N_HEADS))
+        n_layers = int(arch_cfg.get("n_layers", CAMP1_N_LAYERS))
+        d_ff = int(arch_cfg.get("d_ff", CAMP1_D_FF))
+        n_latents = int(arch_cfg.get("n_latents", CAMP1_N_LATENTS))
+        n_perceiver_self_layers = int(
+            arch_cfg.get("n_perceiver_self_layers", CAMP1_PERCEIVER_SELF_LAYERS)
+        )
+        dropout = float(arch_cfg.get("dropout", CAMP1_DROPOUT))
+        drop_path = float(arch_cfg.get("drop_path", CAMP1_DROP_PATH))
+
+        base_sd: dict[str, torch.Tensor] = base_blob.get("model_state_dict", base_blob)
+        trunk_sd = {k[len("trunk.") :]: v for k, v in base_sd.items() if k.startswith("trunk.")}
+        head1_sd = {k[len("head1.") :]: v for k, v in base_sd.items() if k.startswith("head1.")}
+        head2_sd = {k[len("head2.") :]: v for k, v in base_sd.items() if k.startswith("head2.")}
+
+        head3_sd: Optional[dict[str, torch.Tensor]] = None
+        adapter_hidden_dim = d_model
+        if organotropism_checkpoint is not None:
+            trop_blob: dict[str, Any] = torch.load(
+                Path(organotropism_checkpoint), map_location=map_location, weights_only=False
+            )
+            trop_sd: dict[str, torch.Tensor] = trop_blob.get("model_state_dict", trop_blob)
+            trop_trunk_sd = {
+                k[len("trunk.") :]: v for k, v in trop_sd.items() if k.startswith("trunk.")
+            }
+            if verify_trunk_match and trop_trunk_sd:
+                if set(trop_trunk_sd.keys()) != set(trunk_sd.keys()):
+                    raise RuntimeError(
+                        "Organotropism checkpoint trunk keys do not match base checkpoint trunk keys."
+                    )
+                for k in sorted(trunk_sd.keys()):
+                    t_base = trunk_sd[k].detach().cpu()
+                    t_trop = trop_trunk_sd[k].detach().cpu()
+                    if not torch.equal(t_base, t_trop):
+                        max_diff = float((t_base.float() - t_trop.float()).abs().max().item())
+                        raise RuntimeError(
+                            f"Organotropism checkpoint trunk mismatch at {k!r} (max_abs_diff={max_diff:.3e}). "
+                            "Expected 100% frozen base trunk weights."
+                        )
+            head3_sd = {
+                k[len("head3.") :]: v for k, v in trop_sd.items() if k.startswith("head3.")
+            }
+            if not head3_sd:
+                raise RuntimeError(
+                    f"No `head3.*` parameters found in organotropism checkpoint {organotropism_checkpoint}."
+                )
+            fc1_w = head3_sd.get("adapter.fc1.weight")
+            if fc1_w is not None and fc1_w.ndim == 2:
+                adapter_hidden_dim = int(fc1_w.shape[0])
+
+        model = cls(
+            d_model=d_model,
+            n_heads=n_heads,
+            n_layers=n_layers,
+            d_ff=d_ff,
+            n_latents=n_latents,
+            n_perceiver_self_layers=n_perceiver_self_layers,
+            dropout=dropout,
+            drop_path=drop_path,
+            head_adapters_active=bool(base_blob.get("adapters_activated", False)),
+            include_organotropism_head=(head3_sd is not None),
+            organotropism_adapter_hidden_dim=adapter_hidden_dim,
+            temperature=float(base_blob.get("temperature", 1.0)),
+            scanb_none_intercept=float(base_blob.get("scanb_none_intercept", 0.0)),
+        )
+        model.trunk.load_state_dict(trunk_sd, strict=True)
+        model.head1.load_state_dict(head1_sd, strict=True)
+        model.head2.load_state_dict(head2_sd, strict=True)
+        if head3_sd is not None:
+            assert model.head3 is not None
+            model.head3.load_state_dict(head3_sd, strict=True)
+
+        model.eval()
+        return model
+
+    def export_separated_state_dicts(self) -> dict[str, dict[str, torch.Tensor]]:
+        """Export legally separable weight dicts under one unified CaMP-1 model.
+
+        - `base_permissive`: trunk + Head 1 + Head 2 (SCAN-B / TCGA / METABRIC / CPTAC-2).
+        - `organotropism_cc_by_4`: Head 3 only (Zenodo CC BY 4.0 primary-only MSK-MET).
+        """
+        base_sd: dict[str, torch.Tensor] = {}
+        for prefix, submod in (("trunk", self.trunk), ("head1", self.head1), ("head2", self.head2)):
+            for k, v in submod.state_dict().items():
+                base_sd[f"{prefix}.{k}"] = v.detach().cpu().clone()
+
+        org_sd: dict[str, torch.Tensor] = {}
+        if self.head3 is not None:
+            for k, v in self.head3.state_dict().items():
+                org_sd[f"head3.{k}"] = v.detach().cpu().clone()
+
+        return {
+            "base_permissive": base_sd,
+            "organotropism_cc_by_4": org_sd,
+        }
+
+    def count_parameters(self, include_head3: bool = True) -> int:
+        total = (
+            sum(p.numel() for p in self.trunk.parameters())
+            + sum(p.numel() for p in self.head1.parameters())
+            + sum(p.numel() for p in self.head2.parameters())
+        )
+        if include_head3 and self.head3 is not None:
+            total += sum(p.numel() for p in self.head3.parameters())
+        return total
+
+    def parameter_breakdown(self) -> dict[str, int]:
+        breakdown = {
+            "input_pooling": sum(p.numel() for p in self.trunk.input_pooling.parameters()),
+            "encoder_8l": sum(p.numel() for p in self.trunk.encoder_layers.parameters())
+            + sum(p.numel() for p in self.trunk.encoder_norm.parameters()),
+            "perceiver_pooler": sum(p.numel() for p in self.trunk.perceiver.parameters()),
+            "head1_dmfs": sum(p.numel() for p in self.head1.parameters()),
+            "head2_rfs_pfi": sum(p.numel() for p in self.head2.parameters()),
+        }
+        breakdown["base_survival_total"] = sum(breakdown.values())
+        breakdown["head3_organotropism"] = (
+            sum(p.numel() for p in self.head3.parameters()) if self.head3 is not None else 0
+        )
+        breakdown["unified_total"] = (
+            breakdown["base_survival_total"] + breakdown["head3_organotropism"]
+        )
+        return breakdown
+
+    def forward(
+        self,
+        batch: TokenBatch,
+        *,
+        compute_cif_values: bool = True,
+        eval_times: Optional[Union[Sequence[float], torch.Tensor]] = None,
+        apply_calibration: bool = False,
+        use_untreated_intercept: bool = False,
+    ) -> ModelOutputs:
+        """Unified single-trunk forward pass emitting survival (Head 1/2) and organotropism (Head 3)."""
+        latents, pooled_z = self.trunk(batch)
+        h1_eta, h1_haz, h1_cif = self.head1(
+            latents, compute_cif_values=compute_cif_values, eval_times=eval_times
+        )
+        h2_eta, h2_haz, h2_cif = self.head2(
+            latents, compute_cif_values=compute_cif_values, eval_times=eval_times
+        )
+
+        if apply_calibration:
+            t_scale = max(float(self.temperature), 1e-4)
+            shift = float(self.scanb_none_intercept) if use_untreated_intercept else 0.0
+            with _autocast_disabled(h1_eta):
+                h1_eta = (h1_eta.float() / t_scale) + shift
+                h2_eta = h2_eta.float() / t_scale
+                h1_haz = log_hazards_to_hazards(h1_eta, eps=self.head1.eps)
+                h2_haz = log_hazards_to_hazards(h2_eta, eps=self.head2.eps)
+                if compute_cif_values:
+                    t_grid1 = self.head1.knots if eval_times is None else eval_times
+                    t_grid2 = self.head2.knots if eval_times is None else eval_times
+                    h1_cif = compute_cif(h1_haz, eval_times=t_grid1, knots=self.head1.knots)
+                    h2_cif = compute_cif(h2_haz, eval_times=t_grid2, knots=self.head2.knots)
+
+        h3_logits = h3_probs = h3_delta = None
+        if self.head3 is not None:
+            h3_logits, h3_probs, h3_delta = self.head3(
+                latents,
+                lineage_prior_logits=batch.lineage_prior_logits,
+                lineage_ids=batch.lineage_ids,
+            )
+
+        return ModelOutputs(
+            latents=latents,
+            pooled_z=pooled_z,
+            head1_log_hazards=h1_eta,
+            head1_hazards=h1_haz,
+            head1_cif=h1_cif,
+            head2_log_hazards=h2_eta,
+            head2_hazards=h2_haz,
+            head2_cif=h2_cif,
+            head3_logits=h3_logits,
+            head3_probs=h3_probs,
+            head3_delta=h3_delta,
         )

@@ -32,7 +32,7 @@ from src.data.stage_cache_builder import (
 from src.features.single_sample_tokens import EntityVocabulary, SingleSampleTokenizer
 from src.train.qualia_runner import (
     TIER2_NONBREAST_GEO_SLUGS,
-    BioBridgeArchConfig,
+    CaMP1ArchConfig,
     _align_cross_modal_targets,
     _load_real_depmap_ref_sets,
     build_synthetic_smoke_suite,
@@ -244,7 +244,7 @@ def test_w_v2_r2_2b_stage6d_evaluates_gse7390_and_all8_tier2_geo_with_ensemble(t
     vocab = EntityVocabulary.from_files()
     tokenizer = SingleSampleTokenizer(vocab=vocab)
     suite = build_synthetic_smoke_suite(vocab, seed=29)
-    arch = BioBridgeArchConfig.compact_smoke()
+    arch = CaMP1ArchConfig.compact_smoke()
     tok_cache = {}
 
     out_dir = tmp_path / "results"
@@ -665,7 +665,7 @@ def test_run_stage_6c_loco_propagates_interrupted_resumable_without_keyerror(tmp
     vocab = EntityVocabulary.from_files()
     tokenizer = SingleSampleTokenizer(vocab=vocab)
     suite = build_synthetic_smoke_suite(vocab, seed=41)
-    arch = BioBridgeArchConfig.compact_smoke()
+    arch = CaMP1ArchConfig.compact_smoke()
 
     held_out = "Breast Cancer"
     loco_cfg = ShardConfig(
@@ -826,7 +826,7 @@ def test_stage6d_cli_cpu_execution_no_cuda_assumptions(tmp_path: Path):
     vocab = EntityVocabulary.from_files()
     tokenizer = SingleSampleTokenizer(vocab=vocab)
     suite = build_synthetic_smoke_suite(vocab, seed=53)
-    arch = BioBridgeArchConfig.compact_smoke()
+    arch = CaMP1ArchConfig.compact_smoke()
     out_dir = tmp_path / "results"
     ckpt_dir = tmp_path / "ckpts"
 

@@ -11,7 +11,7 @@ Core guarantees:
    from `stage_cache/<shard_id>/ckpt_latest.pt`, and idempotent skip when
    `<output_dir>/<shard_id>.done.json` exists with verified SHA-256 digests.
 2. Full Stage 6 shard orchestration:
-   - 6A: Permissive CaMP-1-Core SSL pretraining (`assert_ssl_boundary`, MultiMAE +
+   - 6A: Permissive CaMP-1 survival backbone SSL pretraining (`assert_ssl_boundary`, MultiMAE +
      symmetric InfoNCE + asymmetric stop-grad distillation + Paired-View GRL +
      `eRank` collapse telemetry + Modality-Mask shortcut probe).
    - 6B-core: Joint fp32 PC-CSH Head 1 + Head 2 (zero MSK-MET gradients), gradient-conflict
@@ -30,7 +30,7 @@ Core guarantees:
      `.parquet` + `.jsonl.gz` archival, and SHA-256 `repro.json` + `verify_repro_manifest`.
 3. End-to-end CPU synthetic smoke dry-run (`run_synthetic_smoke_pipeline`) executing the full
    `6A -> 6B-core -> 6B-tropism-frozen -> 6B-tropism-forked -> 6C-loco -> 6C-moddrop -> 6D`
-   chain plus a 1-batch full 24.75M BioBridge production forward sanity check in < 20s.
+   chain plus a 1-batch full 24.75M CaMP-1 production forward sanity check in < 20s.
 """
 
 from __future__ import annotations
@@ -66,14 +66,14 @@ from sklearn.metrics import roc_auc_score
 
 from src.contracts import (
     ALL_TROPISM_TARGETS,
-    BIOBRIDGE_D_FF,
-    BIOBRIDGE_D_MODEL,
-    BIOBRIDGE_DROP_PATH,
-    BIOBRIDGE_DROPOUT,
-    BIOBRIDGE_N_HEADS,
-    BIOBRIDGE_N_LATENTS,
-    BIOBRIDGE_N_LAYERS,
-    BIOBRIDGE_PERCEIVER_SELF_LAYERS,
+    CAMP1_D_FF,
+    CAMP1_D_MODEL,
+    CAMP1_DROP_PATH,
+    CAMP1_DROPOUT,
+    CAMP1_N_HEADS,
+    CAMP1_N_LATENTS,
+    CAMP1_N_LAYERS,
+    CAMP1_PERCEIVER_SELF_LAYERS,
     CAMP1_VERSION,
     CANCER_TYPE_ENTITY_ID,
     CORE_ORGANS,
@@ -161,25 +161,25 @@ MODDROP_SUBSETS: dict[str, frozenset[Modality]] = {
 
 
 @dataclass(frozen=True)
-class BioBridgeArchConfig:
-    """Architecture hyperparameters for BioBridge (production 24.75M vs compact smoke)."""
+class CaMP1ArchConfig:
+    """Architecture hyperparameters for CaMP-1 (production 24.75M vs compact smoke)."""
 
-    d_model: int = BIOBRIDGE_D_MODEL
-    n_heads: int = BIOBRIDGE_N_HEADS
-    n_layers: int = BIOBRIDGE_N_LAYERS
-    d_ff: int = BIOBRIDGE_D_FF
-    n_latents: int = BIOBRIDGE_N_LATENTS
-    n_perceiver_self_layers: int = BIOBRIDGE_PERCEIVER_SELF_LAYERS
-    dropout: float = BIOBRIDGE_DROPOUT
-    drop_path: float = BIOBRIDGE_DROP_PATH
+    d_model: int = CAMP1_D_MODEL
+    n_heads: int = CAMP1_N_HEADS
+    n_layers: int = CAMP1_N_LAYERS
+    d_ff: int = CAMP1_D_FF
+    n_latents: int = CAMP1_N_LATENTS
+    n_perceiver_self_layers: int = CAMP1_PERCEIVER_SELF_LAYERS
+    dropout: float = CAMP1_DROPOUT
+    drop_path: float = CAMP1_DROP_PATH
     lambda_adv: float = 0.05
 
     @classmethod
-    def production(cls) -> "BioBridgeArchConfig":
+    def production(cls) -> "CaMP1ArchConfig":
         return cls()
 
     @classmethod
-    def compact_smoke(cls) -> "BioBridgeArchConfig":
+    def compact_smoke(cls) -> "CaMP1ArchConfig":
         return cls(
             d_model=32,
             n_heads=4,
@@ -1308,7 +1308,7 @@ def _align_cross_modal_targets(
 
 
 # ---------------------------------------------------------------------------
-# Stage 6A: Permissive CaMP-1-Core SSL Pretraining
+# Stage 6A: Permissive CaMP-1 Backbone SSL Pretraining
 # ---------------------------------------------------------------------------
 def _make_paired_ssl_batches(
     base_tokens: Sequence[SingleSampleTokens],
@@ -1389,12 +1389,12 @@ def run_stage_6a_ssl(
     *,
     samples: Sequence[SampleInput | SingleSampleTokens],
     tokenizer: Optional[SingleSampleTokenizer] = None,
-    arch_config: Optional[BioBridgeArchConfig] = None,
+    arch_config: Optional[CaMP1ArchConfig] = None,
     sample_lineages: Optional[Sequence[str]] = None,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
     hook_after_epoch: Optional[Callable[[int, SigtermGuard], None]] = None,
 ) -> dict[str, Any]:
-    """Execute Stage 6A Permissive CaMP-1-Core SSL pretraining with SIGTERM checkpoint/resume."""
+    """Execute Stage 6A permissive CaMP-1 backbone SSL pretraining with SIGTERM checkpoint/resume."""
     # Idempotent skip if completed and verified
     done_existing = check_shard_done(config.output_dir, config.shard_id)
     if done_existing is not None:
@@ -1417,7 +1417,7 @@ def run_stage_6a_ssl(
     set_deterministic_seed(config.seed)
     device = resolve_device(config.device)
     arch = arch_config or (
-        BioBridgeArchConfig.compact_smoke() if config.synthetic_smoke else BioBridgeArchConfig.production()
+        CaMP1ArchConfig.compact_smoke() if config.synthetic_smoke else CaMP1ArchConfig.production()
     )
     model = arch.build_core_model(include_ssl_heads=True).to(device)
     base_tokens = _get_base_tokens(samples, tokenizer, cache=token_cache)
@@ -1723,7 +1723,7 @@ def run_stage_6b_core(
     is_train_mask: Sequence[bool] | np.ndarray,
     treat_groups: Sequence[str] | np.ndarray,
     sample_lineages: Optional[Sequence[str]] = None,
-    arch_config: Optional[BioBridgeArchConfig] = None,
+    arch_config: Optional[CaMP1ArchConfig] = None,
     grad_conflict_log_interval: int = 1,
     grad_conflict_patience: int = 2,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
@@ -1734,7 +1734,7 @@ def run_stage_6b_core(
     if done_existing is not None:
         return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
 
-    # Strictly forbid MSK-MET or locked external cohorts from entering CaMP-1-Core
+    # Strictly forbid MSK-MET or locked external cohorts from entering the permissive CaMP-1 survival trunk
     assert_ssl_boundary(
         [s.cohort_name for s in samples],
         held_out_loco_lineage=config.strict_loco_lineage,
@@ -1744,7 +1744,7 @@ def run_stage_6b_core(
     set_deterministic_seed(config.seed)
     device = resolve_device(config.device)
     arch = arch_config or (
-        BioBridgeArchConfig.compact_smoke() if config.synthetic_smoke else BioBridgeArchConfig.production()
+        CaMP1ArchConfig.compact_smoke() if config.synthetic_smoke else CaMP1ArchConfig.production()
     )
     model = arch.build_core_model(include_ssl_heads=True).to(device)
 
@@ -2090,7 +2090,7 @@ def run_stage_6b_tropism_frozen(
     targets: np.ndarray,
     target_mask: Optional[np.ndarray] = None,
     is_train_mask: Optional[Sequence[bool] | np.ndarray] = None,
-    arch_config: Optional[BioBridgeArchConfig] = None,
+    arch_config: Optional[CaMP1ArchConfig] = None,
     force_drop_cancer_type: bool = False,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
     hook_after_epoch: Optional[Callable[[int, SigtermGuard], None]] = None,
@@ -2101,13 +2101,13 @@ def run_stage_6b_tropism_frozen(
         return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
 
     if config.init_checkpoint is None:
-        raise ValueError("Stage 6B-tropism-frozen requires config.init_checkpoint pointing to CaMP-1-Core.")
+        raise ValueError("Stage 6B-tropism-frozen requires config.init_checkpoint pointing to the CaMP-1 survival checkpoint.")
 
     set_deterministic_seed(config.seed)
     device = resolve_device(config.device)
 
     core_blob = torch.load(Path(config.init_checkpoint), map_location=device, weights_only=False)
-    arch = arch_config or BioBridgeArchConfig(**core_blob["arch_config"])
+    arch = arch_config or CaMP1ArchConfig(**core_blob["arch_config"])
     core_model = arch.build_core_model(include_ssl_heads=True).to(device)
     core_model.load_state_dict(core_blob["model_state_dict"], strict=False)
 
@@ -2311,7 +2311,7 @@ def run_stage_6b_tropism_frozen(
     trunk_sha_after = sha256_state_dict(trunk_after)
     if trunk_sha_before != trunk_sha_after:
         raise RuntimeError(
-            f"HB-V1-1 VIOLATION: CaMP-1-Tropism-Frozen trunk SHA changed ({trunk_sha_before} != {trunk_sha_after})!"
+            f"HB-V1-1 VIOLATION: CaMP-1 frozen-trunk Head 3 mutated trunk SHA ({trunk_sha_before} != {trunk_sha_after})!"
         )
     for k, before_t in trunk_snapshot_before.items():
         if not torch.equal(before_t, trunk_after[k].detach().cpu()):
@@ -2426,7 +2426,7 @@ def run_stage_6b_tropism_forked(
     msk_targets: np.ndarray,
     ssl_paired_samples: Sequence[SampleInput | SingleSampleTokens],
     tokenizer: Optional[SingleSampleTokenizer] = None,
-    arch_config: Optional[BioBridgeArchConfig] = None,
+    arch_config: Optional[CaMP1ArchConfig] = None,
     ssl_reg_weight: float = 0.5,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
     hook_after_epoch: Optional[Callable[[int, SigtermGuard], None]] = None,
@@ -2437,7 +2437,7 @@ def run_stage_6b_tropism_forked(
         return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
 
     if config.init_checkpoint is None:
-        raise ValueError("Stage 6B-tropism-forked requires config.init_checkpoint pointing to CaMP-1-Core.")
+        raise ValueError("Stage 6B-tropism-forked requires config.init_checkpoint pointing to the CaMP-1 survival checkpoint.")
 
     # Verify paired SSL co-regularization pool strictly obeys permissive SSL boundary
     assert_ssl_boundary([s.cohort_name for s in ssl_paired_samples])
@@ -2448,7 +2448,7 @@ def run_stage_6b_tropism_forked(
     core_ckpt_path = Path(config.init_checkpoint)
     core_file_sha_before = sha256_file(core_ckpt_path)
     core_blob = torch.load(core_ckpt_path, map_location=device, weights_only=False)
-    arch = arch_config or BioBridgeArchConfig(**core_blob["arch_config"])
+    arch = arch_config or CaMP1ArchConfig(**core_blob["arch_config"])
     core_model = arch.build_core_model(include_ssl_heads=True).to(device)
     core_model.load_state_dict(core_blob["model_state_dict"], strict=False)
     core_trunk_sha_before = sha256_state_dict(core_model.trunk.state_dict())
@@ -2659,7 +2659,7 @@ def run_stage_6b_tropism_forked(
     core_file_sha_after = sha256_file(core_ckpt_path)
     core_trunk_sha_after = sha256_state_dict(core_model.trunk.state_dict())
     if core_file_sha_before != core_file_sha_after or core_trunk_sha_before != core_trunk_sha_after:
-        raise RuntimeError("HB-V1-1 VIOLATION: Forked ablation mutated source CaMP-1-Core checkpoint!")
+        raise RuntimeError("HB-V1-1 VIOLATION: CaMP-1 (unfrozen-trunk ablation) mutated source permissive checkpoint!")
 
     forked_alignment = _compute_paired_alignment_cosine(
         model.trunk,
@@ -2736,7 +2736,7 @@ def run_stage_6c_loco(
     msk_targets: np.ndarray,
     msk_lineages: Sequence[str],
     tokenizer: Optional[SingleSampleTokenizer] = None,
-    arch_config: Optional[BioBridgeArchConfig] = None,
+    arch_config: Optional[CaMP1ArchConfig] = None,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
 ) -> dict[str, Any]:
     """Execute Stage 6C Strict-LOCO shard excluding `strict_loco_lineage` from BOTH 6A & Head 3."""
@@ -2852,7 +2852,7 @@ def run_stage_6c_loco(
     # 3) Zero-shot evaluation on held-out lineage (CANCER_TYPE masked, lineage_prior_logits == 0)
     device = resolve_device(config.device)
     blob = torch.load(Path(h3_model_path), map_location=device, weights_only=False)
-    arch = arch_config or BioBridgeArchConfig(**blob["arch_config"])
+    arch = arch_config or CaMP1ArchConfig(**blob["arch_config"])
     core_dummy = arch.build_core_model(include_ssl_heads=False).to(device)
     loco_model = CaMP1TropismFrozenModel(
         core_model=core_dummy,
@@ -2953,7 +2953,7 @@ def run_stage_6c_moddrop(
     eval_events: Sequence[int] | np.ndarray,
     eval_tau: float,
     tokenizer: Optional[SingleSampleTokenizer] = None,
-    arch_config: Optional[BioBridgeArchConfig] = None,
+    arch_config: Optional[CaMP1ArchConfig] = None,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
 ) -> dict[str, Any]:
     """Zero-retraining inference across all 8 pre-registered missing-modality subsets (E1.2)."""
@@ -2963,7 +2963,7 @@ def run_stage_6c_moddrop(
 
     device = resolve_device(config.device)
     blob = torch.load(Path(core_checkpoint), map_location=device, weights_only=False)
-    arch = arch_config or BioBridgeArchConfig(**blob["arch_config"])
+    arch = arch_config or CaMP1ArchConfig(**blob["arch_config"])
     model = arch.build_core_model(include_ssl_heads=False).to(device)
     model.load_state_dict(blob["model_state_dict"], strict=False)
     model.eval()
@@ -3142,7 +3142,7 @@ def run_stage_6d_external_eval(
     core_checkpoints: Optional[Sequence[Path | str]] = None,
     scanb_none_intercept: float = 0.0,
     temperature: float = 1.0,
-    arch_config: Optional[BioBridgeArchConfig] = None,
+    arch_config: Optional[CaMP1ArchConfig] = None,
     n_depmap_nulls: int = 50,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
 ) -> dict[str, Any]:
@@ -3155,10 +3155,10 @@ def run_stage_6d_external_eval(
     ckpt_list = [Path(p) for p in core_checkpoints] if core_checkpoints else [Path(core_checkpoint)]
 
     member_specs: list[tuple[nn.Module, float, float]] = []
-    arch: Optional[BioBridgeArchConfig] = arch_config
+    arch: Optional[CaMP1ArchConfig] = arch_config
     for ck_idx, ck_path in enumerate(ckpt_list):
         blob = torch.load(ck_path, map_location=device, weights_only=False)
-        arch_m = arch_config or BioBridgeArchConfig(**blob["arch_config"])
+        arch_m = arch_config or CaMP1ArchConfig(**blob["arch_config"])
         if ck_idx == 0 and arch is None:
             arch = arch_m
         m_eval = arch_m.build_core_model(include_ssl_heads=False).to(device)
@@ -3601,18 +3601,18 @@ def run_stage_6d_external_eval(
 
 
 # ---------------------------------------------------------------------------
-# Full 24.75M BioBridge 1-Batch Forward Sanity Check + Synthetic Smoke Pipeline
+# Full 24.75M CaMP-1 1-Batch Forward Sanity Check + Synthetic Smoke Pipeline
 # ---------------------------------------------------------------------------
-def run_full_biobridge_sanity_check(
+def run_full_camp1_sanity_check(
     *,
     seed: int = 42,
     device: str = "cpu",
 ) -> dict[str, Any]:
-    """Run a fast 1-batch forward sanity check on the full 24.75M-param production BioBridge."""
+    """Run a fast 1-batch forward sanity check on the full 24.75M-param production CaMP-1 model."""
     t0 = time.perf_counter()
     set_deterministic_seed(seed)
     dev = resolve_device(device)
-    model = BioBridgeArchConfig.production().build_core_model(include_ssl_heads=False).to(dev)
+    model = CaMP1ArchConfig.production().build_core_model(include_ssl_heads=False).to(dev)
     model.eval()
     n_params = model.count_parameters(include_ssl=False)
 
@@ -3638,7 +3638,7 @@ def run_full_biobridge_sanity_check(
     with torch.no_grad():
         out = model(batch, compute_ssl=False, compute_cif_values=True)
 
-    assert out.latents.shape == (bsz, BIOBRIDGE_N_LATENTS, BIOBRIDGE_D_MODEL)
+    assert out.latents.shape == (bsz, CAMP1_N_LATENTS, CAMP1_D_MODEL)
     assert out.head1_cif.shape == (bsz, 2, len(PC_CSH_KNOTS_YEARS))
     assert out.head2_cif.shape == (bsz, 2, len(PC_CSH_KNOTS_YEARS))
     assert bool(torch.isfinite(out.head1_cif).all())
@@ -4013,7 +4013,7 @@ def run_synthetic_smoke_pipeline(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     full_24m_res = (
-        run_full_biobridge_sanity_check(seed=seed, device="cpu")
+        run_full_camp1_sanity_check(seed=seed, device="cpu")
         if run_full_24m_check
         else {"passed": True, "skipped": True}
     )
@@ -4021,11 +4021,11 @@ def run_synthetic_smoke_pipeline(
     vocab = EntityVocabulary.from_files()
     tokenizer = SingleSampleTokenizer(vocab=vocab)
     suite = build_synthetic_smoke_suite(vocab, seed=seed)
-    arch = BioBridgeArchConfig.compact_smoke()
+    arch = CaMP1ArchConfig.compact_smoke()
     token_cache: dict[str, SingleSampleTokens] = {}
     shard_configs: list[ShardConfig] = []
 
-    # 1) Stage 6A: Permissive CaMP-1-Core SSL Pretraining
+    # 1) Stage 6A: Permissive CaMP-1 Backbone SSL Pretraining
     cfg_6a = ShardConfig(
         shard_id="6A-smoke",
         stage="6A",
@@ -4573,7 +4573,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--tropism-checkpoint", type=str, default=None, help="Head 3 tropism checkpoint path for Stage 6D.")
     p.add_argument("--core-checkpoints", nargs="+", default=None, help="Optional list of 5-seed Core checkpoints for Stage 6D ensemble JS UQ.")
     p.add_argument("--strict-loco-lineage", type=str, default=None, help="Held-out lineage for Strict-LOCO isolation.")
-    p.add_argument("--use-compact-arch", action="store_true", help="Use compact smoke arch (default: production 24.75M BioBridge).")
+    p.add_argument("--use-compact-arch", action="store_true", help="Use compact smoke arch (default: production 24.75M CaMP-1).")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--fold", type=int, default=0)
     p.add_argument("--epochs", type=int, default=1)
@@ -4639,7 +4639,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.build_cache_if_missing and not (cache_dir / "cache_index.json").exists():
         build_stage_cache(cache_dir, max_per_cohort=args.max_per_cohort, seed=args.seed)
 
-    arch = BioBridgeArchConfig.compact_smoke() if args.use_compact_arch else BioBridgeArchConfig.production()
+    arch = CaMP1ArchConfig.compact_smoke() if args.use_compact_arch else CaMP1ArchConfig.production()
     cfg = ShardConfig(
         shard_id=args.shard_id,
         stage=args.stage,
@@ -4775,7 +4775,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
     elif args.stage == "6C-moddrop":
         if not args.init_checkpoint:
-            raise ValueError("Stage 6C-moddrop requires --init-checkpoint pointing to CaMP-1-Core.")
+            raise ValueError("Stage 6C-moddrop requires --init-checkpoint pointing to the CaMP-1 survival checkpoint.")
         c3 = load_stage_cache_shard(cache_dir, "cptac3_ext")
         v_idx = np.flatnonzero(c3["has_valid_pfs"])
         res = run_stage_6c_moddrop(
@@ -4865,7 +4865,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 
 __all__ = [
-    "BioBridgeArchConfig",
+    "CaMP1ArchConfig",
     "GradientConflictMonitor",
     "MODDROP_SUBSETS",
     "SigtermGuard",
@@ -4887,7 +4887,7 @@ __all__ = [
     "move_token_batch_to_device",
     "resolve_device",
     "restore_rng_state",
-    "run_full_biobridge_sanity_check",
+    "run_full_camp1_sanity_check",
     "run_stage_6a_ssl",
     "TIER2_NONBREAST_GEO_SLUGS",
     "run_stage_6b_comp_classical",

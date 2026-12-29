@@ -1708,7 +1708,7 @@ def run_phase_audit() -> Dict[str, Any]:
                     "CPTAC-3 (7 cohorts: CCRCC, GBM, HNSCC, LSCC, LUAD, PDAC, UCEC)",
                     "MetMap 500", "DepMap 24Q4",
                 ],
-                "track2_head3_isolated_cohort": "MSK-MET (Zenodo 10.5281/zenodo.5801902, CC BY 4.0; zero gradients into CaMP-1-Core trunk)",
+                "track2_head3_isolated_cohort": "MSK-MET (Zenodo 10.5281/zenodo.5801902, CC BY 4.0; zero gradients into CaMP-1 permissive survival trunk)",
                 "amendment_a4_disclosure": "Internal 5-fold CV on SCAN-B, TCGA, and METABRIC is Transductive-SSL Internal OOF CV; all 12 GEO series, 7 CPTAC-3 cohorts, MetMap 500, DepMap 24Q4, and 10 Strict-LOCO lineages are 100% Strict Inductive Holdouts.",
             },
         },

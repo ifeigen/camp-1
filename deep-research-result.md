@@ -35,7 +35,7 @@
 
 ---
 
-## 2. CaMP-1 A100 Architecture Blueprint (`BioBridge Masked Biomarker Transformer`)
+## 2. CaMP-1 A100 Architecture Blueprint (`CaMP-1 Masked Biomarker Transformer`)
 
 ### 2.1 Why a Bespoke Masked Biomarker-Token Transformer (Foundation Model Verdict)
 Our empirical benchmark audit (Track 7) confirms why CaMP-1 must **not** be built atop frozen single-cell or single-modality foundation models:

@@ -2,7 +2,7 @@
 
 Verifies:
 1. Full end-to-end synthetic smoke pipeline (`6A -> 6B-core -> 6B-tropism-frozen ->
-   6B-tropism-forked -> 6C-loco -> 6C-moddrop -> 6D`) + 1-batch 24.75M BioBridge check,
+   6B-tropism-forked -> 6C-loco -> 6C-moddrop -> 6D`) + 1-batch 24.75M CaMP-1 check,
    producing all `.done.json`, `.parquet`, `.jsonl.gz`, and `repro.json`, with
    100% SHA-256 `verify_repro_manifest` pass AND tamper detection on a 1-byte flip.
 2. Real POSIX `SIGTERM` checkpoint-resume test (both in-process `os.kill(pid, SIGTERM)`
@@ -40,7 +40,7 @@ import torch
 from src.contracts import ModelTrack, ShardConfig
 from src.features.single_sample_tokens import EntityVocabulary, SingleSampleTokenizer
 from src.train.qualia_runner import (
-    BioBridgeArchConfig,
+    CaMP1ArchConfig,
     GradientConflictMonitor,
     MODDROP_SUBSETS,
     SigtermGuard,
@@ -79,7 +79,7 @@ def test_e2e_synthetic_smoke_pipeline_and_repro_tamper_detection(tmp_path: Path)
 
     assert summary["status"] == "completed"
     assert summary["elapsed_seconds"] < 45.0, f"Smoke took {summary['elapsed_seconds']}s >= 45s"
-    # Verify full 24.75M production BioBridge 1-batch sanity check passed
+    # Verify full 24.75M production CaMP-1 1-batch sanity check passed
     full_24m = summary["full_24m_sanity_check"]
     assert full_24m["passed"] is True
     assert full_24m["inference_params"] >= 24_000_000
@@ -168,7 +168,7 @@ def test_real_sigterm_checkpoint_resume_and_idempotent_skip(tmp_path: Path, shar
     _, tokenizer, suite = shared_vocab_and_suite
     ckpt_dir = tmp_path / "stage_cache"
     out_dir = tmp_path / "results"
-    arch = BioBridgeArchConfig.compact_smoke()
+    arch = CaMP1ArchConfig.compact_smoke()
 
     cfg = ShardConfig(
         shard_id="6A-sigterm-test",
@@ -424,7 +424,7 @@ def test_gse25066_drfs_scorer_strictly_uses_f1_plus_f2():
 # 5. Gradient-Conflict Circuit Breaker Activates Per-Head Residual Adapters
 # ---------------------------------------------------------------------------
 def test_gradient_conflict_circuit_breaker_activates_adapters():
-    model = BioBridgeArchConfig.compact_smoke().build_core_model(include_ssl_heads=False)
+    model = CaMP1ArchConfig.compact_smoke().build_core_model(include_ssl_heads=False)
     assert model.head1.adapter_active is False
     assert model.head2.adapter_active is False
 
@@ -636,7 +636,7 @@ def test_hb_v2_1_real_data_mini_smoke_pipeline(tmp_path: Path):
         ssl_lineages=pool_loco["lineages"],
     )
 
-    arch = BioBridgeArchConfig.compact_smoke()
+    arch = CaMP1ArchConfig.compact_smoke()
     shard_cfgs: list[ShardConfig] = []
 
     # 1) Stage 6A SSL on real pre-tokenized permissive pool
