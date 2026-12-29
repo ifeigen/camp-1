@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T20:27:21.677982+00:00",
+  "metadata": {
+    "median_strict_loco_auroc": 0.34753747678668134,
+    "strict_loco_lineage": "Breast Cancer",
+    "verdict_e22": "FALSIFIED"
+  },
+  "output_digests": {
+    "6C-loco-breast-cancer_metrics.json": {
+      "bytes": 459,
+      "sha256": "625d636aee107bd9594fa3f904e2a1cd58798d2688b75cf679be8ff9ee08e33f"
+    },
+    "6C-loco-breast-cancer_preds.parquet": {
+      "bytes": 57901,
+      "sha256": "66268576f9fcb5d6bfc96ba11fcdd7b4be3a488566daaf8d68857855f5d11842"
+    }
+  },
+  "shard_id": "6C-loco-breast-cancer",
+  "stage": "6C-loco",
+  "status": "completed"
+}

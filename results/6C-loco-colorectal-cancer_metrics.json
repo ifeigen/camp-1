@@ -1,0 +1,17 @@
+{
+  "cancer_type_masked": true,
+  "lineage_prior_zeroed": true,
+  "median_strict_loco_auroc": 0.5317567399322577,
+  "n_head3_train": 11210,
+  "n_held_out_eval": 1875,
+  "n_ssl_train": 16776,
+  "organ_aurocs": {
+    "bone": 0.5547259618481473,
+    "brain": 0.5370930726731832,
+    "liver": 0.49618029029793737,
+    "lung": 0.5264204071913322
+  },
+  "shard_id": "6C-loco-colorectal-cancer",
+  "strict_loco_lineage": "Colorectal Cancer",
+  "verdict_e22": "FALSIFIED"
+}

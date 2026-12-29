@@ -1,0 +1,17 @@
+{
+  "cancer_type_masked": true,
+  "lineage_prior_zeroed": true,
+  "median_strict_loco_auroc": 0.5690603837461328,
+  "n_head3_train": 12197,
+  "n_held_out_eval": 888,
+  "n_ssl_train": 16840,
+  "organ_aurocs": {
+    "bone": 0.5007134071340713,
+    "brain": 0.561305899643082,
+    "liver": 0.6064698349846972,
+    "lung": 0.5768148678491837
+  },
+  "shard_id": "6C-loco-endometrial-cancer",
+  "strict_loco_lineage": "Endometrial Cancer",
+  "verdict_e22": "PARTIAL-INCONCLUSIVE"
+}

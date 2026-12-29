@@ -1,0 +1,20 @@
+{
+  "completed_at_utc": "2026-12-28T22:39:55.969956+00:00",
+  "metadata": {
+    "final_erank_ratio": 0.978882438632362,
+    "shortcut_probe_auroc": 0.5130116436392309
+  },
+  "output_digests": {
+    "6C-loco-ovarian-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "ba9e11408e169d2c90ed669de1b0a06ee3186b5ea930ead54c18a2c17ba46981"
+    },
+    "6C-loco-ovarian-cancer_ssl_telemetry.json": {
+      "bytes": 17943,
+      "sha256": "0b213f086807a705703c8663bc1d64883e1295f8f564b113232ef5842bc1cc23"
+    }
+  },
+  "shard_id": "6C-loco-ovarian-cancer_ssl",
+  "stage": "6A",
+  "status": "completed"
+}

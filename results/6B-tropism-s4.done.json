@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T19:41:51.713597+00:00",
+  "metadata": {
+    "final_head3_bce": 0.43673914089435484,
+    "trunk_byte_identical": true,
+    "trunk_sha256": "03cb938c00fd0843fc4a03af5b86aaae5660931ffcb6af7fdb6e28cec9b57cf2"
+  },
+  "output_digests": {
+    "6B-tropism-s4_oof.parquet": {
+      "bytes": 990975,
+      "sha256": "cb5b3146676a5c3cdaf4a113e5aca7aae4848d2796d71f72113eaf9e48eba10d"
+    },
+    "6B-tropism-s4_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "cdf35bed4e99588e400e1f8554145358892ab6f4bb2b6ff3c9f0fb9ceecd2882"
+    }
+  },
+  "shard_id": "6B-tropism-s4",
+  "stage": "6B-tropism-frozen",
+  "status": "completed"
+}

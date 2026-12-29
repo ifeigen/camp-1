@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T22:20:31.563747+00:00",
+  "metadata": {
+    "final_head3_bce": 0.46171584558971035,
+    "trunk_byte_identical": true,
+    "trunk_sha256": "c3ecff57861c5201707b8d75a4705b54a26025be8d4bad4d9fed9ac746726389"
+  },
+  "output_digests": {
+    "6C-loco-esophagogastric-cancer_head3_oof.parquet": {
+      "bytes": 629738,
+      "sha256": "1cad57f0f9d734fc57cc1897624901da24f357fa1e1625e946a9db4817bf50d6"
+    },
+    "6C-loco-esophagogastric-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "45568269088b8bf482262d6fe0eb0c2ebf212d9325c50d9d693e6e94eba55d0c"
+    }
+  },
+  "shard_id": "6C-loco-esophagogastric-cancer_head3",
+  "stage": "6B-tropism-frozen",
+  "status": "completed"
+}

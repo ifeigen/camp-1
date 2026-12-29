@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T01:26:51.897201+00:00",
+  "metadata": {
+    "final_head3_bce": 0.44503680733313045,
+    "trunk_byte_identical": true,
+    "trunk_sha256": "fe6b0564771ef797b59374b39c81129de28eb8093881931cd8ef1dfd6a3ddd5d"
+  },
+  "output_digests": {
+    "6C-loco-non-small-cell-lung-cancer_head3_oof.parquet": {
+      "bytes": 543581,
+      "sha256": "cc50be8b30be1e39b91c359ee4bb3aadd10a1d6d8413ff947848abaaee218c80"
+    },
+    "6C-loco-non-small-cell-lung-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "c4eaaf28755fa74cb87ab7a12b2dbf8a1013c20f76302a3be66df1a0a63c17db"
+    }
+  },
+  "shard_id": "6C-loco-non-small-cell-lung-cancer_head3",
+  "stage": "6B-tropism-frozen",
+  "status": "completed"
+}

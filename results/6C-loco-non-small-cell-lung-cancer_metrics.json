@@ -1,0 +1,17 @@
+{
+  "cancer_type_masked": true,
+  "lineage_prior_zeroed": true,
+  "median_strict_loco_auroc": 0.49997293165293644,
+  "n_head3_train": 10566,
+  "n_held_out_eval": 2519,
+  "n_ssl_train": 16422,
+  "organ_aurocs": {
+    "bone": 0.5204093651964227,
+    "brain": 0.49365847784200384,
+    "liver": 0.47180935475427,
+    "lung": 0.506287385463869
+  },
+  "shard_id": "6C-loco-non-small-cell-lung-cancer",
+  "strict_loco_lineage": "Non-Small Cell Lung Cancer",
+  "verdict_e22": "FALSIFIED"
+}

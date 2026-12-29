@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T01:31:35.444241+00:00",
+  "metadata": {
+    "median_strict_loco_auroc": 0.517321619590397,
+    "strict_loco_lineage": "Prostate Cancer",
+    "verdict_e22": "FALSIFIED"
+  },
+  "output_digests": {
+    "6C-loco-prostate-cancer_metrics.json": {
+      "bytes": 461,
+      "sha256": "5efa3ddab50f95c3278c68984bbcd106da2f05519caa91981cd0eb9bc8ecb40d"
+    },
+    "6C-loco-prostate-cancer_preds.parquet": {
+      "bytes": 38561,
+      "sha256": "64c99022df2df0db3fa8d4e53bbd53f01592f83b8f56befcd1e2f260e29242ae"
+    }
+  },
+  "shard_id": "6C-loco-prostate-cancer",
+  "stage": "6C-loco",
+  "status": "completed"
+}

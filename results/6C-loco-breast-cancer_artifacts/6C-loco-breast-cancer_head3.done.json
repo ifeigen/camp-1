@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T20:27:19.135065+00:00",
+  "metadata": {
+    "final_head3_bce": 0.4556015373887243,
+    "trunk_byte_identical": true,
+    "trunk_sha256": "9de1f57e9fd3baf22e7f22f9c2282998289ac5e682f3cc5c72b8acad02bce3b2"
+  },
+  "output_digests": {
+    "6C-loco-breast-cancer_head3_oof.parquet": {
+      "bytes": 812448,
+      "sha256": "f4ad5c6ef8067228899fc96ec9bb14b502920bf00fba76e725fa0046d980366a"
+    },
+    "6C-loco-breast-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "8e6bcf95c8152c6e3568f6643777316b977eeeb7662ba6d21072d8840b6048d6"
+    }
+  },
+  "shard_id": "6C-loco-breast-cancer_head3",
+  "stage": "6B-tropism-frozen",
+  "status": "completed"
+}

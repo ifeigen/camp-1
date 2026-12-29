@@ -1,0 +1,17 @@
+{
+  "cancer_type_masked": true,
+  "lineage_prior_zeroed": true,
+  "median_strict_loco_auroc": 0.34753747678668134,
+  "n_head3_train": 11797,
+  "n_held_out_eval": 1288,
+  "n_ssl_train": 7489,
+  "organ_aurocs": {
+    "bone": 0.2959002119927317,
+    "brain": 0.3635505467012602,
+    "liver": 0.33152440687210255,
+    "lung": 0.37508867804491797
+  },
+  "shard_id": "6C-loco-breast-cancer",
+  "strict_loco_lineage": "Breast Cancer",
+  "verdict_e22": "FALSIFIED"
+}

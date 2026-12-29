@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T19:04:15.730107+00:00",
+  "metadata": {
+    "final_head3_bce": 0.46029929173263634,
+    "trunk_byte_identical": true,
+    "trunk_sha256": "6b3299c889ab5e97ecd608dc15c0a86c6944a024b499afb6942a5f7f42df0e85"
+  },
+  "output_digests": {
+    "6C-loco-colorectal-cancer_head3_oof.parquet": {
+      "bytes": 742156,
+      "sha256": "6d7fe39ddee93d6bcc0fdc6e1fa01a2a07893c0edb72f1e9f171995fa6e2a853"
+    },
+    "6C-loco-colorectal-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "6358bab5202e4f1fa61923d94354f19ec2c4822e79a558c6b303b05839fdc466"
+    }
+  },
+  "shard_id": "6C-loco-colorectal-cancer_head3",
+  "stage": "6B-tropism-frozen",
+  "status": "completed"
+}

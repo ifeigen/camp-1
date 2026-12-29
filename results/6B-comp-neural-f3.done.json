@@ -1,0 +1,22 @@
+{
+  "completed_at_utc": "2026-12-27T21:14:51.460176+00:00",
+  "metadata": {
+    "comparators": [
+      "PenalizedCauseSpecificCox",
+      "LightGBM",
+      "PNET",
+      "NeuralFineGray",
+      "DeepHit_alpha0",
+      "DeepHit_alpha05"
+    ]
+  },
+  "output_digests": {
+    "6B-comp-neural-f3_comp_neural.parquet": {
+      "bytes": 195679,
+      "sha256": "09de89355ae8ffceb204c3d0788e4e918fd808de55c717bb186576a4c86206e0"
+    }
+  },
+  "shard_id": "6B-comp-neural-f3",
+  "stage": "6B-comp-neural",
+  "status": "completed"
+}

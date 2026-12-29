@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T21:10:09.349074+00:00",
+  "metadata": {
+    "alignment_delta_vs_frozen": 0.023999452590942383,
+    "lock_frozen_as_sole_head3": false,
+    "source_core_untouched": true
+  },
+  "output_digests": {
+    "6B-tropism-forked_metrics.json": {
+      "bytes": 4711,
+      "sha256": "2fe76ce432935b9fbdf69056a2b58933561c6ed043ce29cef10e4c8c99693815"
+    },
+    "6B-tropism-forked_tropism_forked.pt": {
+      "bytes": 101479759,
+      "sha256": "5a65d187f1d1d2ffc91c5f716c67379499bc9a60f6294cdcb410aaa167abe01b"
+    }
+  },
+  "shard_id": "6B-tropism-forked",
+  "stage": "6B-tropism-forked",
+  "status": "completed"
+}

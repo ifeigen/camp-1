@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T23:06:19.963762+00:00",
+  "metadata": {
+    "final_head3_bce": 0.46147384272195907,
+    "trunk_byte_identical": true,
+    "trunk_sha256": "5239599b70e5703057d50dd9cff9b49b0cebd6b16d85a4c7f1c5f5eddf941e94"
+  },
+  "output_digests": {
+    "6C-loco-endometrial-cancer_head3_oof.parquet": {
+      "bytes": 913528,
+      "sha256": "5397375e56affa34b43637bcc60039a45501c7b6c6b3a81589c045866ac53fa9"
+    },
+    "6C-loco-endometrial-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "68980cc4a571b017071ea6d309f89a3be38e9d0e612a4c7ea16af70a734b19df"
+    }
+  },
+  "shard_id": "6C-loco-endometrial-cancer_head3",
+  "stage": "6B-tropism-frozen",
+  "status": "completed"
+}

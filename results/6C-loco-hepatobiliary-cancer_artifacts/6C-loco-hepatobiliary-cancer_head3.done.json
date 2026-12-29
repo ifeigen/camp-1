@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T23:50:29.708450+00:00",
+  "metadata": {
+    "final_head3_bce": 0.4534608888991025,
+    "trunk_byte_identical": true,
+    "trunk_sha256": "eaa21dacd673046201119e8a2d57b352b48bb2306ebed6ddf4fbbbcb0d23fedd"
+  },
+  "output_digests": {
+    "6C-loco-hepatobiliary-cancer_head3_oof.parquet": {
+      "bytes": 936508,
+      "sha256": "61a3a1ab7284819348eeb36c21ab033743748252e42dfb6a3563438ca56e535e"
+    },
+    "6C-loco-hepatobiliary-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "25b87b137edc832718d1a411f84a1c9ad5f9697ea24277e2245381f584e96acf"
+    }
+  },
+  "shard_id": "6C-loco-hepatobiliary-cancer_head3",
+  "stage": "6B-tropism-frozen",
+  "status": "completed"
+}

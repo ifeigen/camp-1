@@ -1,0 +1,20 @@
+{
+  "completed_at_utc": "2026-12-28T23:22:59.205774+00:00",
+  "metadata": {
+    "final_erank_ratio": 0.9790961864897615,
+    "shortcut_probe_auroc": 0.507207369477395
+  },
+  "output_digests": {
+    "6C-loco-hepatobiliary-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "ee45b7a8d676e545c39d79d0a8a15cb770a9e65250fc16f3cfa96695cbb9dc20"
+    },
+    "6C-loco-hepatobiliary-cancer_ssl_telemetry.json": {
+      "bytes": 17942,
+      "sha256": "74fda8043e659fcdcadd0a6b8dda1384610b28a1dde7166004142cdd0d6507c8"
+    }
+  },
+  "shard_id": "6C-loco-hepatobiliary-cancer_ssl",
+  "stage": "6A",
+  "status": "completed"
+}

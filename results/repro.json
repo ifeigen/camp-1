@@ -1,0 +1,1737 @@
+{
+  "camp1_version": "1.0.0",
+  "created_at_utc": "2026-12-29T01:12:41.143820+00:00",
+  "extra_metadata": {},
+  "files": {
+    "6A-1.done.json": {
+      "bytes": 547,
+      "sha256": "eb9aeb164803ddb23ec2915b9c4a4a90d7a773ce2d89eed6314b54d5a6d21f49"
+    },
+    "6A-1_core_ssl.pt": {
+      "bytes": 103913645,
+      "sha256": "a0d6afd3d86b37aa3f5274c520c3246bfff7355661ae7f83acb54837ed3edb21"
+    },
+    "6A-1_telemetry.json": {
+      "bytes": 17913,
+      "sha256": "2eeffab55c3c716f7ba6d833d431eb25e00f21b84092dffe576ea48709abeb48"
+    },
+    "6A-2.done.json": {
+      "bytes": 547,
+      "sha256": "6127a9d10217bff9d2179fba80f035d18a721d173df01fa67f4eba8698679c5a"
+    },
+    "6A-2_core_ssl.pt": {
+      "bytes": 103913645,
+      "sha256": "8ed5840a5e9f7f58cb67fdef533ec3b1dfc27404a5414b2f39cb7df9e0620b5b"
+    },
+    "6A-2_telemetry.json": {
+      "bytes": 17891,
+      "sha256": "be39754eb478962b165982f2f6bf0b41f1b569be0a39d1eac1c7703307d34d40"
+    },
+    "6B-comp-classical-f0.done.json": {
+      "bytes": 816,
+      "sha256": "a877dffde2dba8e51f71a11be5cc14f5ba6d724417a9a241882c4abc04e2f1e0"
+    },
+    "6B-comp-classical-f0_classical_survival.parquet": {
+      "bytes": 160950,
+      "sha256": "33117098b12b687f31be5f2132760154c21838e098c702a8b13a91649697ffe0"
+    },
+    "6B-comp-classical-f0_classical_tropism.parquet": {
+      "bytes": 306465,
+      "sha256": "634efedeca92bb2413aa527863012d83fa6e1a6faf9277f455ed49ca7c213233"
+    },
+    "6B-comp-classical-f1.done.json": {
+      "bytes": 816,
+      "sha256": "eed36c566538f466c4931f357f2724ce2f583158a69774cc4ab31d00268c329f"
+    },
+    "6B-comp-classical-f1_classical_survival.parquet": {
+      "bytes": 160660,
+      "sha256": "ff242d9192b077ef121f8a8586fee70da5224df4d78a2634afcee35b11816e4e"
+    },
+    "6B-comp-classical-f1_classical_tropism.parquet": {
+      "bytes": 304781,
+      "sha256": "5add635ec7e150dd0555f59a950e38f6ae0accf591b4e33be9de82a334de648b"
+    },
+    "6B-comp-classical-f2.done.json": {
+      "bytes": 816,
+      "sha256": "9a79cdf21384dbf441f256e67357047a2613fd9650c60c98d7a5cd08276dead9"
+    },
+    "6B-comp-classical-f2_classical_survival.parquet": {
+      "bytes": 160975,
+      "sha256": "ecc68af0a1eff965114e36c579324f9b639794ad92c16ff6e9a8794e635c2573"
+    },
+    "6B-comp-classical-f2_classical_tropism.parquet": {
+      "bytes": 308848,
+      "sha256": "b2821c49e28bd4202c1e96cc9c0838ab62f07f312dd6152b3f08edb9a4451c26"
+    },
+    "6B-comp-classical-f3.done.json": {
+      "bytes": 816,
+      "sha256": "f7805a4a28ff50b817504b3c8ed62ea7dbe960d8230a8a7a2bb330fd0382cdd6"
+    },
+    "6B-comp-classical-f3_classical_survival.parquet": {
+      "bytes": 160267,
+      "sha256": "2a93e53766e52cdc4904dbc657b13271035e425b57ac28fba103f79ec10e1bea"
+    },
+    "6B-comp-classical-f3_classical_tropism.parquet": {
+      "bytes": 305044,
+      "sha256": "876688f707c940355b51e8bdda65dc063de6e069b93e52508e709fda01582087"
+    },
+    "6B-comp-classical-f4.done.json": {
+      "bytes": 816,
+      "sha256": "7f7557ccd34b74badcd827be85865fc5d9e686de21846479b9a57f34cdbbff6f"
+    },
+    "6B-comp-classical-f4_classical_survival.parquet": {
+      "bytes": 160608,
+      "sha256": "41c5c59d3c79d73eac4aa91984e1de86d82f07e77d662c67b4f5e972236dca5c"
+    },
+    "6B-comp-classical-f4_classical_tropism.parquet": {
+      "bytes": 304274,
+      "sha256": "dae1faaac67d5dc1fc96ee2946ee3adb0798a5524a184234b3e325e1b9b0068d"
+    },
+    "6B-comp-neural-f0.done.json": {
+      "bytes": 523,
+      "sha256": "7b2aa1910ec7545ef2a6eabcec5cb2b007823a979e32fe46ac203e395fe8bce8"
+    },
+    "6B-comp-neural-f0_comp_neural.parquet": {
+      "bytes": 196376,
+      "sha256": "24fe5d49b105e22eaea60a6e28cf66a1253ec059c8d9cdaff32ecd106f0208a3"
+    },
+    "6B-comp-neural-f1.done.json": {
+      "bytes": 523,
+      "sha256": "58027087f0cf45c38b86a7357f736e0a5c1673500981f8e50030b58a6362ba5b"
+    },
+    "6B-comp-neural-f1_comp_neural.parquet": {
+      "bytes": 196237,
+      "sha256": "eec13fb13f84e2cdd6266b2f2d0e9f2603f3aa7ecd24f9df9770b444300ccda8"
+    },
+    "6B-comp-neural-f2.done.json": {
+      "bytes": 523,
+      "sha256": "805031e168cee2a782ba1e1cf61164c65440900d242db861c0e575aed7bc618b"
+    },
+    "6B-comp-neural-f2_comp_neural.parquet": {
+      "bytes": 196585,
+      "sha256": "078767dab29d8f0707e51e8339395d2c8e65283a2ea81e3b0f88eacf85f3cc02"
+    },
+    "6B-comp-neural-f3.done.json": {
+      "bytes": 523,
+      "sha256": "c53c54c893023430d573a6419a23a4072e12f8330c164f8bc63637891e705b61"
+    },
+    "6B-comp-neural-f3_comp_neural.parquet": {
+      "bytes": 195679,
+      "sha256": "09de89355ae8ffceb204c3d0788e4e918fd808de55c717bb186576a4c86206e0"
+    },
+    "6B-comp-neural-f4.done.json": {
+      "bytes": 523,
+      "sha256": "05922e79bc6db687a562b602c61e2d5f520949914cc15cec64603ed685e5ee84"
+    },
+    "6B-comp-neural-f4_comp_neural.parquet": {
+      "bytes": 195991,
+      "sha256": "d277c03946a246e766f37088951d6037adbdbf4ce6dfc6440019e5bc98d75f73"
+    },
+    "6B-comp-tabpfn-f0.done.json": {
+      "bytes": 354,
+      "sha256": "803affba3c35c085f87e0adc1a86da3e988d43aa9a60941f9db38053c6732e75"
+    },
+    "6B-comp-tabpfn-f0_comp_tabpfn.parquet": {
+      "bytes": 112514,
+      "sha256": "63ee98d0bb008ffe60768a369d4113b45a4a6d4421632c4a3011365a828845f2"
+    },
+    "6B-comp-tabpfn-f1.done.json": {
+      "bytes": 354,
+      "sha256": "2a731399d652d23cf40b44adc5605fa46b4f37c818a86491e0eb256fe261dbb1"
+    },
+    "6B-comp-tabpfn-f1_comp_tabpfn.parquet": {
+      "bytes": 111605,
+      "sha256": "3be1312e27cf558f867c6549754b4591585e0dfb509e85663656677bda9496f4"
+    },
+    "6B-comp-tabpfn-f2.done.json": {
+      "bytes": 354,
+      "sha256": "65a5f0494b9d5266c1a9b1017bcf7cb553e583fc5b01b40d1d8e397f0acda965"
+    },
+    "6B-comp-tabpfn-f2_comp_tabpfn.parquet": {
+      "bytes": 112446,
+      "sha256": "af8d46690033e574889de921cea010fcda30c227877a390e7871aa10818e0dcd"
+    },
+    "6B-comp-tabpfn-f3.done.json": {
+      "bytes": 354,
+      "sha256": "0aa29b7cd66f6e541523d1affc8606c9a4a283b9b3ca8d7fed1faba2ea51a623"
+    },
+    "6B-comp-tabpfn-f3_comp_tabpfn.parquet": {
+      "bytes": 111402,
+      "sha256": "5e7c3fe0abbb8099dd54375408ddf884a6569e0aafad2bfde2a2164fc7135fa1"
+    },
+    "6B-comp-tabpfn-f4.done.json": {
+      "bytes": 354,
+      "sha256": "0a59e6750bb546bc97bc418eb63f5f6dc0bdaa7644d8e01667b39ef2a5a537a3"
+    },
+    "6B-comp-tabpfn-f4_comp_tabpfn.parquet": {
+      "bytes": 112309,
+      "sha256": "5327ee2778f39cb3d9077c1f1a1e5906d8f33e3cfb67c55b8ce97f3b626b24d6"
+    },
+    "6B-core-s0.done.json": {
+      "bytes": 834,
+      "sha256": "b644b2ff4ccdcffa0cf916fce4121c636e5bccc5437fabfad2008c0e07fb6219"
+    },
+    "6B-core-s0_calibration.json": {
+      "bytes": 634870,
+      "sha256": "3867accb528b38162d97d0bf20dc0ca63c0121726bac3c353b36bf8f0613b4a9"
+    },
+    "6B-core-s0_core_model.pt": {
+      "bytes": 103913709,
+      "sha256": "ea604ec4825dfd490d572c376358ca168ff44b8959f96b6fec26eaee5d3288b1"
+    },
+    "6B-core-s0_oof.parquet": {
+      "bytes": 431781,
+      "sha256": "db48e688be435819575ba67cff7441ca4d723dbeaa34e7b1f446845c3c062285"
+    },
+    "6B-core-s1.done.json": {
+      "bytes": 834,
+      "sha256": "d954b45fa00f0c9cf743f52efbacf8122e325eff6329d0261fa744a4c7a9686f"
+    },
+    "6B-core-s1_calibration.json": {
+      "bytes": 635340,
+      "sha256": "ba3f312e966db43f5d30509b7049cdcb15402b794fcab1e72356a17c65de74f3"
+    },
+    "6B-core-s1_core_model.pt": {
+      "bytes": 103913709,
+      "sha256": "a4740f6ab0748848e705ad57cf80c04a79d112404daa731f6f2fbc7a1c62b0b2"
+    },
+    "6B-core-s1_oof.parquet": {
+      "bytes": 431738,
+      "sha256": "00652b6f34a234cfaa32cb20c5e907e9b19eeade0555c24d47ecce92de5d7918"
+    },
+    "6B-core-s2.done.json": {
+      "bytes": 833,
+      "sha256": "f1c33fbc3fcb8c646e8e99d7c64f2128938f1242291f33989e6ff42fdc9c23b1"
+    },
+    "6B-core-s2_calibration.json": {
+      "bytes": 635301,
+      "sha256": "17099b5069d12400eaf966fe11400c0fa68466996a3602961eadd76942f2861a"
+    },
+    "6B-core-s2_core_model.pt": {
+      "bytes": 103913709,
+      "sha256": "ab3b568835c8f37b9f42ed1afd2c1dea5b14434b62b2ab43f4d3d0d88669f63e"
+    },
+    "6B-core-s2_oof.parquet": {
+      "bytes": 431727,
+      "sha256": "046fec12fc508e82fb57592dcf3eb90f4fa4e110f55f42eae03a8761d3c70bf7"
+    },
+    "6B-core-s3.done.json": {
+      "bytes": 832,
+      "sha256": "aa82ca14c1632686d53e74f5db180895c7cb04309700850fef0f650cf1c7db9c"
+    },
+    "6B-core-s3_calibration.json": {
+      "bytes": 635624,
+      "sha256": "5489782645f36c4120858f54e9245c0f960959e58be79253c735ac8def5932c2"
+    },
+    "6B-core-s3_core_model.pt": {
+      "bytes": 103913709,
+      "sha256": "42775b305bf1a8ae969ffd166189df3d87176e32e0030cff97488ee656997ebd"
+    },
+    "6B-core-s3_oof.parquet": {
+      "bytes": 431672,
+      "sha256": "0a55b00b3fac95f8cd9e2b1d550d142134b1ace1c8ae797f447f01ea3bc4a9de"
+    },
+    "6B-core-s4.done.json": {
+      "bytes": 834,
+      "sha256": "79af7a73b8b18165d7fa91e10632cf2f51545306413ea7dff96a7f89109f9190"
+    },
+    "6B-core-s4_calibration.json": {
+      "bytes": 635196,
+      "sha256": "2552c122842b87d1b4b29a0f71023f2d581fdab19c1ce3f8f1eeaeb5e7151d3e"
+    },
+    "6B-core-s4_core_model.pt": {
+      "bytes": 103913709,
+      "sha256": "c0a28e05af79392c93332b35702c238ae8a691948c7e3a957c27626e377a34b7"
+    },
+    "6B-core-s4_oof.parquet": {
+      "bytes": 431730,
+      "sha256": "d85783e655fb7bd87921abe3596d81895d47cc6876c16fc4163058812775796a"
+    },
+    "6B-tropism-forked.done.json": {
+      "bytes": 641,
+      "sha256": "7e3763e316995b92ee89a7ca0aec21409d7589d6b4abdcbaedcf3cd9b37919b7"
+    },
+    "6B-tropism-forked_metrics.json": {
+      "bytes": 4711,
+      "sha256": "2fe76ce432935b9fbdf69056a2b58933561c6ed043ce29cef10e4c8c99693815"
+    },
+    "6B-tropism-forked_tropism_forked.pt": {
+      "bytes": 101479759,
+      "sha256": "5a65d187f1d1d2ffc91c5f716c67379499bc9a60f6294cdcb410aaa167abe01b"
+    },
+    "6B-tropism-s0.done.json": {
+      "bytes": 664,
+      "sha256": "eea234821133c34ad219b06695eaf2a99314eebde719bac54e350df060e98eb5"
+    },
+    "6B-tropism-s0_oof.parquet": {
+      "bytes": 992363,
+      "sha256": "9f2838768d155b649c2b8a8fe62ed580fa837e67652d440cbeeb8137c5e19c33"
+    },
+    "6B-tropism-s0_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "4adaf18d360974ddcee890189bfbadc9e603c2380aa57fe4207b6ab6056ff047"
+    },
+    "6B-tropism-s1.done.json": {
+      "bytes": 664,
+      "sha256": "bd5b8ba4792c7d6b1e1ac5dd5875894fc0f1163483551634418562e79aef6882"
+    },
+    "6B-tropism-s1_oof.parquet": {
+      "bytes": 992707,
+      "sha256": "0775018e01423831c0f3c6193cb3a4a412ef547a697c308c2a2c48863d3c21ab"
+    },
+    "6B-tropism-s1_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "eb12880cc5c7b95bb300f6d5894f728bf5f452f206d153472853169372cfccf4"
+    },
+    "6B-tropism-s2.done.json": {
+      "bytes": 664,
+      "sha256": "04ecd7826fce24163a753cc12e68e534ca4e08f03da832b221e741f7ade191b4"
+    },
+    "6B-tropism-s2_oof.parquet": {
+      "bytes": 992871,
+      "sha256": "e821454bdcfecea2caca5c5712be63fe92d207cb432d8611661c3e4c1a46662b"
+    },
+    "6B-tropism-s2_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "cdda2799e4ed9c4a701694d66862e6bba42879d03be38c1f58ed01eb0c3d993c"
+    },
+    "6B-tropism-s3.done.json": {
+      "bytes": 663,
+      "sha256": "cc0f4e0f1b03739d69b772e543f14d848c74030bc2bd5490acfe62266b2b2a37"
+    },
+    "6B-tropism-s3_oof.parquet": {
+      "bytes": 991187,
+      "sha256": "8a43f1ff052f525970ed3d298db6a6b0a3e6269b71bf563132aa4cdbaec4b2dd"
+    },
+    "6B-tropism-s3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "64aa59992243bb2558e8952900272d60b58589538c7099e19f7f6fcb0a7fcd48"
+    },
+    "6B-tropism-s4.done.json": {
+      "bytes": 665,
+      "sha256": "172bb17db342dab4d16e5a6efc9cc42ed0d24b280947691efc425de7e6cc5969"
+    },
+    "6B-tropism-s4_oof.parquet": {
+      "bytes": 990975,
+      "sha256": "cb5b3146676a5c3cdaf4a113e5aca7aae4848d2796d71f72113eaf9e48eba10d"
+    },
+    "6B-tropism-s4_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "cdf35bed4e99588e400e1f8554145358892ab6f4bb2b6ff3c9f0fb9ceecd2882"
+    },
+    "6C-loco-bladder-cancer.done.json": {
+      "bytes": 636,
+      "sha256": "2e2a18baf301951cebc4d5ade17c17ecba48688fb96770713620a2246f685d79"
+    },
+    "6C-loco-bladder-cancer_artifacts/6C-loco-bladder-cancer_head3.done.json": {
+      "bytes": 710,
+      "sha256": "666d02eae0e83e33738afa7b4578809f44ee033d1a10514afa94a3395ab30986"
+    },
+    "6C-loco-bladder-cancer_artifacts/6C-loco-bladder-cancer_head3_oof.parquet": {
+      "bytes": 599627,
+      "sha256": "7946ac20bd714b3016ba2181f174286a3b5e895c002015d1a26d74c29ab78ec9"
+    },
+    "6C-loco-bladder-cancer_artifacts/6C-loco-bladder-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "4923165ef1232629d6476ef2ca915759cf5a4e1868ade07d22c3986fc86f8426"
+    },
+    "6C-loco-bladder-cancer_artifacts/6C-loco-bladder-cancer_ssl.done.json": {
+      "bytes": 613,
+      "sha256": "571bc2b1e79c4cd662a0a1009d1c457b670c1cb4a9d46b1f3cbaa2fa50043dff"
+    },
+    "6C-loco-bladder-cancer_artifacts/6C-loco-bladder-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "99b863ba00975e5eae9fa527f93ce4b496feb8c5664d6ae9bc2148705b7010b4"
+    },
+    "6C-loco-bladder-cancer_artifacts/6C-loco-bladder-cancer_ssl_telemetry.json": {
+      "bytes": 17964,
+      "sha256": "c2978935b7c46c761eb0ef869efb37b1cd04dd3a464f91805d28309bd10e11b9"
+    },
+    "6C-loco-bladder-cancer_metrics.json": {
+      "bytes": 459,
+      "sha256": "d36b70feebf4f6296b2e402296fb7afd7d28c9a7900e38c392c950fc9fd44225"
+    },
+    "6C-loco-bladder-cancer_preds.parquet": {
+      "bytes": 35914,
+      "sha256": "16bba53d9a9e5d2df7fcc2ac94c9aae020b05dfa7f73d9a105eb06c8c70b53ef"
+    },
+    "6C-loco-breast-cancer.done.json": {
+      "bytes": 633,
+      "sha256": "fe351658482d7b0adba5f46f903d36d92a944ae2c948800d55709c8e09b9df14"
+    },
+    "6C-loco-breast-cancer_artifacts/6C-loco-breast-cancer_head3.done.json": {
+      "bytes": 706,
+      "sha256": "34320ff7ee175c0eadd09262b92b77dd10206605e95366256093c49467d54ed8"
+    },
+    "6C-loco-breast-cancer_artifacts/6C-loco-breast-cancer_head3_oof.parquet": {
+      "bytes": 812448,
+      "sha256": "f4ad5c6ef8067228899fc96ec9bb14b502920bf00fba76e725fa0046d980366a"
+    },
+    "6C-loco-breast-cancer_artifacts/6C-loco-breast-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "8e6bcf95c8152c6e3568f6643777316b977eeeb7662ba6d21072d8840b6048d6"
+    },
+    "6C-loco-breast-cancer_artifacts/6C-loco-breast-cancer_ssl.done.json": {
+      "bytes": 610,
+      "sha256": "7596ba363a4918884bbf9652c50d5fdfe6a133b8bdbe7365b5f438c04acd0d97"
+    },
+    "6C-loco-breast-cancer_artifacts/6C-loco-breast-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "f7a7d26897e956fa158718a73ee2f9989b054e379ceb18052861766d39efcb09"
+    },
+    "6C-loco-breast-cancer_artifacts/6C-loco-breast-cancer_ssl_telemetry.json": {
+      "bytes": 17877,
+      "sha256": "ea4b728bd29e98a13594b9e92ae0bfb65f17ec92bfe43c8cace56e1043a33fef"
+    },
+    "6C-loco-breast-cancer_metrics.json": {
+      "bytes": 459,
+      "sha256": "625d636aee107bd9594fa3f904e2a1cd58798d2688b75cf679be8ff9ee08e33f"
+    },
+    "6C-loco-breast-cancer_preds.parquet": {
+      "bytes": 57901,
+      "sha256": "66268576f9fcb5d6bfc96ba11fcdd7b4be3a488566daaf8d68857855f5d11842"
+    },
+    "6C-loco-colorectal-cancer.done.json": {
+      "bytes": 648,
+      "sha256": "262c929c3e9ff9d0323616261464696a5c04e28e641f6ff0419ea0b966f38ae0"
+    },
+    "6C-loco-colorectal-cancer_artifacts/6C-loco-colorectal-cancer_head3.done.json": {
+      "bytes": 719,
+      "sha256": "a074544502b9f26da197093410a024a5c933ed5f7e2fbb83eb2d31a59e658be2"
+    },
+    "6C-loco-colorectal-cancer_artifacts/6C-loco-colorectal-cancer_head3_oof.parquet": {
+      "bytes": 742156,
+      "sha256": "6d7fe39ddee93d6bcc0fdc6e1fa01a2a07893c0edb72f1e9f171995fa6e2a853"
+    },
+    "6C-loco-colorectal-cancer_artifacts/6C-loco-colorectal-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "6358bab5202e4f1fa61923d94354f19ec2c4822e79a558c6b303b05839fdc466"
+    },
+    "6C-loco-colorectal-cancer_artifacts/6C-loco-colorectal-cancer_ssl.done.json": {
+      "bytes": 622,
+      "sha256": "7205635354153a09ee5ed73177534bacb94a5d3424ba8cd8d3d3d13aa400c4fc"
+    },
+    "6C-loco-colorectal-cancer_artifacts/6C-loco-colorectal-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "acf6c3b6a6519b29d9f5195fdb575d4f62b2e4c35bf18fec2fbb39fe3b6067c0"
+    },
+    "6C-loco-colorectal-cancer_artifacts/6C-loco-colorectal-cancer_ssl_telemetry.json": {
+      "bytes": 17938,
+      "sha256": "2f160d95b3fd402b0f282edc6ae29d7910a426cbd0ed637efc96fb26a163037f"
+    },
+    "6C-loco-colorectal-cancer_metrics.json": {
+      "bytes": 466,
+      "sha256": "9c2531f16716f99ee7f71a75df95a3d05d65e5ea5c5af959067da30cbec934a5"
+    },
+    "6C-loco-colorectal-cancer_preds.parquet": {
+      "bytes": 80349,
+      "sha256": "1614dc2407a35615879a0859f025f3d621e7dd80c7cd10d188bdf6317f7da2e1"
+    },
+    "6C-loco-endometrial-cancer.done.json": {
+      "bytes": 663,
+      "sha256": "54066f1d48cbfd52d6b38279198533a01fed88f9957a2ff16e4f1eb4d2668aa5"
+    },
+    "6C-loco-endometrial-cancer_artifacts/6C-loco-endometrial-cancer_head3.done.json": {
+      "bytes": 722,
+      "sha256": "cb73857beea3b01291ffca9edf214537babb535f91fa8513cfb0c5f64a77ce41"
+    },
+    "6C-loco-endometrial-cancer_artifacts/6C-loco-endometrial-cancer_head3_oof.parquet": {
+      "bytes": 913528,
+      "sha256": "5397375e56affa34b43637bcc60039a45501c7b6c6b3a81589c045866ac53fa9"
+    },
+    "6C-loco-endometrial-cancer_artifacts/6C-loco-endometrial-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "68980cc4a571b017071ea6d309f89a3be38e9d0e612a4c7ea16af70a734b19df"
+    },
+    "6C-loco-endometrial-cancer_artifacts/6C-loco-endometrial-cancer_ssl.done.json": {
+      "bytes": 625,
+      "sha256": "b04bbbf7ec9408c7e97e336520dfa8f9e2754d8bded01d21af72ba0f69454833"
+    },
+    "6C-loco-endometrial-cancer_artifacts/6C-loco-endometrial-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "a5f2344e9d7cfe288b96f91f40a05779fd1cf47b28da3459fa95a3fb557050c7"
+    },
+    "6C-loco-endometrial-cancer_artifacts/6C-loco-endometrial-cancer_ssl_telemetry.json": {
+      "bytes": 17932,
+      "sha256": "af6309c95661d7a91281ef14e6ad1b7c197c90d6f06dd389ab2e19b199353700"
+    },
+    "6C-loco-endometrial-cancer_metrics.json": {
+      "bytes": 476,
+      "sha256": "9051175f33a66e5396b24d5cfef1ebb57309ee36d66126373baa573bf0bb64aa"
+    },
+    "6C-loco-endometrial-cancer_preds.parquet": {
+      "bytes": 43052,
+      "sha256": "552ebf828111eb1d7db242e93b46201205b945d07beb82ad25c19e58c29ec896"
+    },
+    "6C-loco-esophagogastric-cancer.done.json": {
+      "bytes": 668,
+      "sha256": "aef0a957bfb4c2368d7d63d53716b45bbca85211f1bee879d40d0782cba94efe"
+    },
+    "6C-loco-esophagogastric-cancer_artifacts/6C-loco-esophagogastric-cancer_head3.done.json": {
+      "bytes": 734,
+      "sha256": "fb68b06a506099289118432a3d5dc2ef40ff93b2d85aa8d0d780ceed6432045e"
+    },
+    "6C-loco-esophagogastric-cancer_artifacts/6C-loco-esophagogastric-cancer_head3_oof.parquet": {
+      "bytes": 629738,
+      "sha256": "1cad57f0f9d734fc57cc1897624901da24f357fa1e1625e946a9db4817bf50d6"
+    },
+    "6C-loco-esophagogastric-cancer_artifacts/6C-loco-esophagogastric-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "45568269088b8bf482262d6fe0eb0c2ebf212d9325c50d9d693e6e94eba55d0c"
+    },
+    "6C-loco-esophagogastric-cancer_artifacts/6C-loco-esophagogastric-cancer_ssl.done.json": {
+      "bytes": 637,
+      "sha256": "8e21c509f18481b3a588bcad0fdb6f3a3ba95843cf650b7e941e2e5d3760fbad"
+    },
+    "6C-loco-esophagogastric-cancer_artifacts/6C-loco-esophagogastric-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "0193a81d4ccc05c88b5c73923f743778d35acc5b6092d7088fecb479b71b396a"
+    },
+    "6C-loco-esophagogastric-cancer_artifacts/6C-loco-esophagogastric-cancer_ssl_telemetry.json": {
+      "bytes": 17946,
+      "sha256": "7b6a9ed9c80ed6783c28cc8880e228c7d3bb63906d5fa64db7e1f36d6c83b6d8"
+    },
+    "6C-loco-esophagogastric-cancer_metrics.json": {
+      "bytes": 475,
+      "sha256": "61a31b2ff6a2b8ddab6e638a91968e79dc9a3e30984da246c13d5170eb88349b"
+    },
+    "6C-loco-esophagogastric-cancer_preds.parquet": {
+      "bytes": 26648,
+      "sha256": "eb8e675817b602869d05b7871e0a5182d60c6491dab2f15425fd55e8e819f29a"
+    },
+    "6C-loco-hepatobiliary-cancer.done.json": {
+      "bytes": 660,
+      "sha256": "53a599b5f0ce65cdd931159769c58a0430edce45f8f58f179db8492587c01ef5"
+    },
+    "6C-loco-hepatobiliary-cancer_artifacts/6C-loco-hepatobiliary-cancer_head3.done.json": {
+      "bytes": 727,
+      "sha256": "65399d042cb022a80d426f91ec05159a554c10673f8b18dab0d23d01bf6f8102"
+    },
+    "6C-loco-hepatobiliary-cancer_artifacts/6C-loco-hepatobiliary-cancer_head3_oof.parquet": {
+      "bytes": 936508,
+      "sha256": "61a3a1ab7284819348eeb36c21ab033743748252e42dfb6a3563438ca56e535e"
+    },
+    "6C-loco-hepatobiliary-cancer_artifacts/6C-loco-hepatobiliary-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "25b87b137edc832718d1a411f84a1c9ad5f9697ea24277e2245381f584e96acf"
+    },
+    "6C-loco-hepatobiliary-cancer_artifacts/6C-loco-hepatobiliary-cancer_ssl.done.json": {
+      "bytes": 630,
+      "sha256": "bf4430071950a9f853e2f79fb2f8f678458a9b3a02af6ec4ddd6fe03019ad3d9"
+    },
+    "6C-loco-hepatobiliary-cancer_artifacts/6C-loco-hepatobiliary-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "ee45b7a8d676e545c39d79d0a8a15cb770a9e65250fc16f3cfa96695cbb9dc20"
+    },
+    "6C-loco-hepatobiliary-cancer_artifacts/6C-loco-hepatobiliary-cancer_ssl_telemetry.json": {
+      "bytes": 17942,
+      "sha256": "74fda8043e659fcdcadd0a6b8dda1384610b28a1dde7166004142cdd0d6507c8"
+    },
+    "6C-loco-hepatobiliary-cancer_metrics.json": {
+      "bytes": 470,
+      "sha256": "f319b7f65b88731d9e20ecee013bc7fdfcdd156d96d4ddca7f135406d7501249"
+    },
+    "6C-loco-hepatobiliary-cancer_preds.parquet": {
+      "bytes": 30353,
+      "sha256": "97d944c43ac3ffd994a7e31beea87b526e42bf47cc6059d104335fc56db6f992"
+    },
+    "6C-loco-non-small-cell-lung-cancer.done.json": {
+      "bytes": 685,
+      "sha256": "fdb860cd81bc6724451920e3048b6379319acbdd310044af781511f7f994502a"
+    },
+    "6C-loco-non-small-cell-lung-cancer_artifacts/6C-loco-non-small-cell-lung-cancer_head3.done.json": {
+      "bytes": 746,
+      "sha256": "03db48c2654e43d6ece6bb77d387db17b929f38a13cb709bdfe2b10cd592c084"
+    },
+    "6C-loco-non-small-cell-lung-cancer_artifacts/6C-loco-non-small-cell-lung-cancer_head3_oof.parquet": {
+      "bytes": 543581,
+      "sha256": "cc50be8b30be1e39b91c359ee4bb3aadd10a1d6d8413ff947848abaaee218c80"
+    },
+    "6C-loco-non-small-cell-lung-cancer_artifacts/6C-loco-non-small-cell-lung-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "c4eaaf28755fa74cb87ab7a12b2dbf8a1013c20f76302a3be66df1a0a63c17db"
+    },
+    "6C-loco-non-small-cell-lung-cancer_artifacts/6C-loco-non-small-cell-lung-cancer_ssl.done.json": {
+      "bytes": 649,
+      "sha256": "4307996c53f17b86654c2d008d63b720b506b943381e524f73d233a5f39fb440"
+    },
+    "6C-loco-non-small-cell-lung-cancer_artifacts/6C-loco-non-small-cell-lung-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "5ca8b61bc9607533c77560a27b0805fcf9506d462b8bc3da3ae34972d29d3e77"
+    },
+    "6C-loco-non-small-cell-lung-cancer_artifacts/6C-loco-non-small-cell-lung-cancer_ssl_telemetry.json": {
+      "bytes": 17941,
+      "sha256": "dbd1f16eaf23679458d2c98c6abe4d073b130311cc6a86eb67e20c6f059b40c7"
+    },
+    "6C-loco-non-small-cell-lung-cancer_metrics.json": {
+      "bytes": 482,
+      "sha256": "402e87c9348ff09819ae761efd25bf4511d6054cf5b90cb748efb4b29bf99f23"
+    },
+    "6C-loco-non-small-cell-lung-cancer_preds.parquet": {
+      "bytes": 91847,
+      "sha256": "ed3513607b8ef2febd04dd09f8e6220f0b45d1045c5462c0596b4a1aa9e88f63"
+    },
+    "6C-loco-ovarian-cancer.done.json": {
+      "bytes": 646,
+      "sha256": "73773b440b6ee5aae3ffb30882572efdfc623b4d594f5fff9b4370f35ec918bc"
+    },
+    "6C-loco-ovarian-cancer_artifacts/6C-loco-ovarian-cancer_head3.done.json": {
+      "bytes": 709,
+      "sha256": "ade4d3b58beecdf48fa1f7cef50fe2888e493f8e9c5e9ec7e6fe0788d35a94fa"
+    },
+    "6C-loco-ovarian-cancer_artifacts/6C-loco-ovarian-cancer_head3_oof.parquet": {
+      "bytes": 865195,
+      "sha256": "c5bae21d1ba80c4a2668263576fc85780435a1c18aadc529d20b78209a71aca2"
+    },
+    "6C-loco-ovarian-cancer_artifacts/6C-loco-ovarian-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "b0f0e0c94f3bcabcf4d0f8475a1e35a6846c1301e812aeeef7c574ffa23b58f1"
+    },
+    "6C-loco-ovarian-cancer_artifacts/6C-loco-ovarian-cancer_ssl.done.json": {
+      "bytes": 612,
+      "sha256": "180f504f014b5b5296e420c21ae7233421c92785ac6d6abb933a87777e653887"
+    },
+    "6C-loco-ovarian-cancer_artifacts/6C-loco-ovarian-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "ba9e11408e169d2c90ed669de1b0a06ee3186b5ea930ead54c18a2c17ba46981"
+    },
+    "6C-loco-ovarian-cancer_artifacts/6C-loco-ovarian-cancer_ssl_telemetry.json": {
+      "bytes": 17943,
+      "sha256": "0b213f086807a705703c8663bc1d64883e1295f8f564b113232ef5842bc1cc23"
+    },
+    "6C-loco-ovarian-cancer_metrics.json": {
+      "bytes": 468,
+      "sha256": "a4e24da7a0acdcca4856f6c6f371343a95aeedc5eedc7db69757fbbbf1b8a36c"
+    },
+    "6C-loco-ovarian-cancer_preds.parquet": {
+      "bytes": 24449,
+      "sha256": "f73815ad8e4d2b0e286dfb36fb40599860eab0b81aee7a5387aed1b14fe3b5dc"
+    },
+    "6C-loco-pancreatic-cancer.done.json": {
+      "bytes": 649,
+      "sha256": "6850dc1eda719cf8cce281075a3740b6123beaa72d61c5bf597ce089052884bd"
+    },
+    "6C-loco-pancreatic-cancer_artifacts/6C-loco-pancreatic-cancer_head3.done.json": {
+      "bytes": 719,
+      "sha256": "85fef07820919a96fd77d11e6354bcf9a187a9f1103f155a6a7bf20ddda1b769"
+    },
+    "6C-loco-pancreatic-cancer_artifacts/6C-loco-pancreatic-cancer_head3_oof.parquet": {
+      "bytes": 562552,
+      "sha256": "701b329664d8c098235f50a3b05632765e25d2938dc1cf4944ea879bd90f63ba"
+    },
+    "6C-loco-pancreatic-cancer_artifacts/6C-loco-pancreatic-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "53e6dbda4ed880a4724ce0cb9a322b084d4df0f2f680752003c12d304c319d10"
+    },
+    "6C-loco-pancreatic-cancer_artifacts/6C-loco-pancreatic-cancer_ssl.done.json": {
+      "bytes": 621,
+      "sha256": "03f34147604a4f8bc6162a0400e28ab7338a0648471c80ebd9ac01768e47bd52"
+    },
+    "6C-loco-pancreatic-cancer_artifacts/6C-loco-pancreatic-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "da3776acfc06cf8723d99ca4419d8e65a03e2f3db4cf5b7f9ee6520a0514bc57"
+    },
+    "6C-loco-pancreatic-cancer_artifacts/6C-loco-pancreatic-cancer_ssl_telemetry.json": {
+      "bytes": 17921,
+      "sha256": "f1afe3481dfae61b2d0d88a51f413331196273e173d8160c54fe455e2d511427"
+    },
+    "6C-loco-pancreatic-cancer_metrics.json": {
+      "bytes": 465,
+      "sha256": "679317929683560d33858d2063bad4c24a3d439da44692fc5ea18f6bb9a49403"
+    },
+    "6C-loco-pancreatic-cancer_preds.parquet": {
+      "bytes": 40716,
+      "sha256": "429e6c81994cb0996b2645c8a219f93a5a782a7405063aba7a8e774f378ea863"
+    },
+    "6C-loco-prostate-cancer.done.json": {
+      "bytes": 639,
+      "sha256": "19c2993eaa2dcc68b0463e91d067e7d3ee9c520b6dbc83579dbc47ff5b8852b9"
+    },
+    "6C-loco-prostate-cancer_artifacts/6C-loco-prostate-cancer_head3.done.json": {
+      "bytes": 712,
+      "sha256": "d51c01f63b105444c04248186cfe673befb8f9776ba73dedbaba1b9c2d200a49"
+    },
+    "6C-loco-prostate-cancer_artifacts/6C-loco-prostate-cancer_head3_oof.parquet": {
+      "bytes": 583885,
+      "sha256": "507b123651f70a42d8fe6be7a7e9102d10c07ea39b24c22c7295a50fa163d4fc"
+    },
+    "6C-loco-prostate-cancer_artifacts/6C-loco-prostate-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "9f4f753a33cd7c744d30624f32d8dad06e40bd71b343e8d377a3c1cae2d6bd9c"
+    },
+    "6C-loco-prostate-cancer_artifacts/6C-loco-prostate-cancer_ssl.done.json": {
+      "bytes": 616,
+      "sha256": "ae6e2016c81b927a0ac8c2e8870bb59db853351447e69b4cd97ab443273b6473"
+    },
+    "6C-loco-prostate-cancer_artifacts/6C-loco-prostate-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "211b87728274724d8a099574a5be1857dade667e020f3f359ba4da11f29c0c15"
+    },
+    "6C-loco-prostate-cancer_artifacts/6C-loco-prostate-cancer_ssl_telemetry.json": {
+      "bytes": 17925,
+      "sha256": "c0a3f69b8d6f1948f19b6d257a150da9909545a52cfdeab418328b5a87f8f7e6"
+    },
+    "6C-loco-prostate-cancer_metrics.json": {
+      "bytes": 461,
+      "sha256": "5efa3ddab50f95c3278c68984bbcd106da2f05519caa91981cd0eb9bc8ecb40d"
+    },
+    "6C-loco-prostate-cancer_preds.parquet": {
+      "bytes": 38561,
+      "sha256": "64c99022df2df0db3fa8d4e53bbd53f01592f83b8f56befcd1e2f260e29242ae"
+    },
+    "6C-moddrop-s0.done.json": {
+      "bytes": 545,
+      "sha256": "53976f7422834ca79e024ded18cc9b3d640c008d7463a246a481f6a0de016f10"
+    },
+    "6C-moddrop-s0_moddrop_matrix.parquet": {
+      "bytes": 7656,
+      "sha256": "7deb6a132a769907e969af956f0f064a8056e813f138864044a03c5b5b94840f"
+    },
+    "6C-moddrop-s0_moddrop_summary.json": {
+      "bytes": 3857,
+      "sha256": "eed48e86a92244d41ed9f57fc42e632402df626cd38e300a902ace46f75e0028"
+    },
+    "6C-moddrop-s1.done.json": {
+      "bytes": 545,
+      "sha256": "e095b2d25a4ef6267e36c24e0c308deebeee16b6aca17d933d7408067c5ead82"
+    },
+    "6C-moddrop-s1_moddrop_matrix.parquet": {
+      "bytes": 7656,
+      "sha256": "764e0f0fcd74716859d8eeb4c91eae9639b3e7dea5137eb7b811bc93ae26ac7d"
+    },
+    "6C-moddrop-s1_moddrop_summary.json": {
+      "bytes": 3857,
+      "sha256": "9513eb5c0561a99840f8711241867994c3b8b6be2434e6f965a0366a7d9ea21d"
+    },
+    "6C-moddrop-s2.done.json": {
+      "bytes": 545,
+      "sha256": "a35ae101810c3e8b9199300f2d74207e65fc3c4af54771c40aeab7577b41e3f7"
+    },
+    "6C-moddrop-s2_moddrop_matrix.parquet": {
+      "bytes": 7656,
+      "sha256": "dc447827d0cc3bda9b951d9f2f7ca23e70c61d9eff3d5b3fccc92cd911baf7ce"
+    },
+    "6C-moddrop-s2_moddrop_summary.json": {
+      "bytes": 3849,
+      "sha256": "f70a09541298c6abc3ca8b450218ef1bf672a1497b4c8133b1f2dc81861df0db"
+    },
+    "6C-moddrop-s3.done.json": {
+      "bytes": 545,
+      "sha256": "06359b8e7447547132fa10393b7eeb16e96e36452f6462b6ca7453120df5d0bf"
+    },
+    "6C-moddrop-s3_moddrop_matrix.parquet": {
+      "bytes": 7656,
+      "sha256": "5781701d3e181550851e45558abfc244ea37849db06e67df164b2eb47bc5147a"
+    },
+    "6C-moddrop-s3_moddrop_summary.json": {
+      "bytes": 3858,
+      "sha256": "f3ea6c55df321700a55e1c1a693ac95cdc4984b730e73b8616e09bb8d139204d"
+    },
+    "6C-moddrop-s4.done.json": {
+      "bytes": 545,
+      "sha256": "3f6309302aa9a6ef227c01e512295e234737c29f395222a77947e384442c2fb8"
+    },
+    "6C-moddrop-s4_moddrop_matrix.parquet": {
+      "bytes": 7656,
+      "sha256": "bc8dc3c062df0dc79a9c817f7692470a707dce8775569ee4d618c3d248881618"
+    },
+    "6C-moddrop-s4_moddrop_summary.json": {
+      "bytes": 3861,
+      "sha256": "6c1586541308aef5c5deb0ccd3b7d09e859aba991ef45397046dcb4bdbfde55f"
+    },
+    "6D-external-ensemble.done.json": {
+      "bytes": 1084,
+      "sha256": "5f292c849b07f2e2158a6b82297781424c516c4ea2e66b6577e30f4e1ffe7ee4"
+    },
+    "6D-external-ensemble_depmap_chronos.parquet": {
+      "bytes": 1038070,
+      "sha256": "aab958665d45e9082dc899e0961aa12b6c1296bfcf4631d5cb8198e4f2dd8b72"
+    },
+    "6D-external-ensemble_metmap_zeroshot.parquet": {
+      "bytes": 15839,
+      "sha256": "21c43816c68ef1a8aa1fcc9a3a291e367baea34cc558cb9495a518f82f859b1d"
+    },
+    "6D-external-ensemble_summary.json": {
+      "bytes": 7551,
+      "sha256": "80cb20dff69fe74abce539ecedd505fa6e6260fd84046071ba77a8deaa2c8f55"
+    },
+    "raw_predictions/6D-external-ensemble.parquet": {
+      "bytes": 107487,
+      "sha256": "310d0ed60be91aa0a6ebbbe644e160a3d8d42fb00114e747d9faf521e4b380b2"
+    },
+    "raw_predictions/6D-external-ensemble_audit.jsonl.gz": {
+      "bytes": 114123,
+      "sha256": "471411f8f56401c377ab7e88c5538314cf4782cede495a39dc96fe62a51814b0"
+    }
+  },
+  "git_commit_sha": "8bc74da607e491252ecf6b72168d9af2271488b5",
+  "schema_version": "camp1_repro_v1",
+  "seed": 42,
+  "shard_configs": [
+    {
+      "completed_at_utc": "2026-12-28T01:11:12.627815+00:00",
+      "metadata": {
+        "final_erank_ratio": 0.9794656680020669,
+        "shortcut_probe_auroc": 0.5071655023174667
+      },
+      "output_digests": {
+        "6A-1_core_ssl.pt": {
+          "bytes": 103913645,
+          "sha256": "a0d6afd3d86b37aa3f5274c520c3246bfff7355661ae7f83acb54837ed3edb21"
+        },
+        "6A-1_telemetry.json": {
+          "bytes": 17913,
+          "sha256": "2eeffab55c3c716f7ba6d833d431eb25e00f21b84092dffe576ea48709abeb48"
+        }
+      },
+      "shard_id": "6A-1",
+      "stage": "6A",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T18:27:37.055971+00:00",
+      "metadata": {
+        "final_erank_ratio": 0.9682756213622778,
+        "shortcut_probe_auroc": 0.5071655023174667
+      },
+      "output_digests": {
+        "6A-2_core_ssl.pt": {
+          "bytes": 103913645,
+          "sha256": "8ed5840a5e9f7f58cb67fdef533ec3b1dfc27404a5414b2f39cb7df9e0620b5b"
+        },
+        "6A-2_telemetry.json": {
+          "bytes": 17891,
+          "sha256": "be39754eb478962b165982f2f6bf0b41f1b569be0a39d1eac1c7703307d34d40"
+        }
+      },
+      "shard_id": "6A-2",
+      "stage": "6A",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-27T20:56:45.942449+00:00",
+      "metadata": {
+        "survival_comparators": [
+          "PenalizedCauseSpecificCox",
+          "PenalizedFineGray",
+          "ElasticNet_Survival",
+          "LightGBM_Survival"
+        ],
+        "tropism_comparators": [
+          "CancerTypeLineagePrior",
+          "ElasticNet_Tropism",
+          "LightGBM_Tropism"
+        ]
+      },
+      "output_digests": {
+        "6B-comp-classical-f0_classical_survival.parquet": {
+          "bytes": 160950,
+          "sha256": "33117098b12b687f31be5f2132760154c21838e098c702a8b13a91649697ffe0"
+        },
+        "6B-comp-classical-f0_classical_tropism.parquet": {
+          "bytes": 306465,
+          "sha256": "634efedeca92bb2413aa527863012d83fa6e1a6faf9277f455ed49ca7c213233"
+        }
+      },
+      "shard_id": "6B-comp-classical-f0",
+      "stage": "6B-comp-classical",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-27T21:02:41.545772+00:00",
+      "metadata": {
+        "survival_comparators": [
+          "PenalizedCauseSpecificCox",
+          "PenalizedFineGray",
+          "ElasticNet_Survival",
+          "LightGBM_Survival"
+        ],
+        "tropism_comparators": [
+          "CancerTypeLineagePrior",
+          "ElasticNet_Tropism",
+          "LightGBM_Tropism"
+        ]
+      },
+      "output_digests": {
+        "6B-comp-classical-f1_classical_survival.parquet": {
+          "bytes": 160660,
+          "sha256": "ff242d9192b077ef121f8a8586fee70da5224df4d78a2634afcee35b11816e4e"
+        },
+        "6B-comp-classical-f1_classical_tropism.parquet": {
+          "bytes": 304781,
+          "sha256": "5add635ec7e150dd0555f59a950e38f6ae0accf591b4e33be9de82a334de648b"
+        }
+      },
+      "shard_id": "6B-comp-classical-f1",
+      "stage": "6B-comp-classical",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-27T21:08:45.545931+00:00",
+      "metadata": {
+        "survival_comparators": [
+          "PenalizedCauseSpecificCox",
+          "PenalizedFineGray",
+          "ElasticNet_Survival",
+          "LightGBM_Survival"
+        ],
+        "tropism_comparators": [
+          "CancerTypeLineagePrior",
+          "ElasticNet_Tropism",
+          "LightGBM_Tropism"
+        ]
+      },
+      "output_digests": {
+        "6B-comp-classical-f2_classical_survival.parquet": {
+          "bytes": 160975,
+          "sha256": "ecc68af0a1eff965114e36c579324f9b639794ad92c16ff6e9a8794e635c2573"
+        },
+        "6B-comp-classical-f2_classical_tropism.parquet": {
+          "bytes": 308848,
+          "sha256": "b2821c49e28bd4202c1e96cc9c0838ab62f07f312dd6152b3f08edb9a4451c26"
+        }
+      },
+      "shard_id": "6B-comp-classical-f2",
+      "stage": "6B-comp-classical",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-27T21:14:42.616813+00:00",
+      "metadata": {
+        "survival_comparators": [
+          "PenalizedCauseSpecificCox",
+          "PenalizedFineGray",
+          "ElasticNet_Survival",
+          "LightGBM_Survival"
+        ],
+        "tropism_comparators": [
+          "CancerTypeLineagePrior",
+          "ElasticNet_Tropism",
+          "LightGBM_Tropism"
+        ]
+      },
+      "output_digests": {
+        "6B-comp-classical-f3_classical_survival.parquet": {
+          "bytes": 160267,
+          "sha256": "2a93e53766e52cdc4904dbc657b13271035e425b57ac28fba103f79ec10e1bea"
+        },
+        "6B-comp-classical-f3_classical_tropism.parquet": {
+          "bytes": 305044,
+          "sha256": "876688f707c940355b51e8bdda65dc063de6e069b93e52508e709fda01582087"
+        }
+      },
+      "shard_id": "6B-comp-classical-f3",
+      "stage": "6B-comp-classical",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-27T21:20:42.182751+00:00",
+      "metadata": {
+        "survival_comparators": [
+          "PenalizedCauseSpecificCox",
+          "PenalizedFineGray",
+          "ElasticNet_Survival",
+          "LightGBM_Survival"
+        ],
+        "tropism_comparators": [
+          "CancerTypeLineagePrior",
+          "ElasticNet_Tropism",
+          "LightGBM_Tropism"
+        ]
+      },
+      "output_digests": {
+        "6B-comp-classical-f4_classical_survival.parquet": {
+          "bytes": 160608,
+          "sha256": "41c5c59d3c79d73eac4aa91984e1de86d82f07e77d662c67b4f5e972236dca5c"
+        },
+        "6B-comp-classical-f4_classical_tropism.parquet": {
+          "bytes": 304274,
+          "sha256": "dae1faaac67d5dc1fc96ee2946ee3adb0798a5524a184234b3e325e1b9b0068d"
+        }
+      },
+      "shard_id": "6B-comp-classical-f4",
+      "stage": "6B-comp-classical",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-27T21:06:33.694639+00:00",
+      "metadata": {
+        "comparators": [
+          "PenalizedCauseSpecificCox",
+          "LightGBM",
+          "PNET",
+          "NeuralFineGray",
+          "DeepHit_alpha0",
+          "DeepHit_alpha05"
+        ]
+      },
+      "output_digests": {
+        "6B-comp-neural-f0_comp_neural.parquet": {
+          "bytes": 196376,
+          "sha256": "24fe5d49b105e22eaea60a6e28cf66a1253ec059c8d9cdaff32ecd106f0208a3"
+        }
+      },
+      "shard_id": "6B-comp-neural-f0",
+      "stage": "6B-comp-neural",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-27T21:08:47.406776+00:00",
+      "metadata": {
+        "comparators": [
+          "PenalizedCauseSpecificCox",
+          "LightGBM",
+          "PNET",
+          "NeuralFineGray",
+          "DeepHit_alpha0",
+          "DeepHit_alpha05"
+        ]
+      },
+      "output_digests": {
+        "6B-comp-neural-f1_comp_neural.parquet": {
+          "bytes": 196237,
+          "sha256": "eec13fb13f84e2cdd6266b2f2d0e9f2603f3aa7ecd24f9df9770b444300ccda8"
+        }
+      },
+      "shard_id": "6B-comp-neural-f1",
+      "stage": "6B-comp-neural",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-27T21:12:31.318035+00:00",
+      "metadata": {
+        "comparators": [
+          "PenalizedCauseSpecificCox",
+          "LightGBM",
+          "PNET",
+          "NeuralFineGray",
+          "DeepHit_alpha0",
+          "DeepHit_alpha05"
+        ]
+      },
+      "output_digests": {
+        "6B-comp-neural-f2_comp_neural.parquet": {
+          "bytes": 196585,
+          "sha256": "078767dab29d8f0707e51e8339395d2c8e65283a2ea81e3b0f88eacf85f3cc02"
+        }
+      },
+      "shard_id": "6B-comp-neural-f2",
+      "stage": "6B-comp-neural",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-27T21:14:51.460176+00:00",
+      "metadata": {
+        "comparators": [
+          "PenalizedCauseSpecificCox",
+          "LightGBM",
+          "PNET",
+          "NeuralFineGray",
+          "DeepHit_alpha0",
+          "DeepHit_alpha05"
+        ]
+      },
+      "output_digests": {
+        "6B-comp-neural-f3_comp_neural.parquet": {
+          "bytes": 195679,
+          "sha256": "09de89355ae8ffceb204c3d0788e4e918fd808de55c717bb186576a4c86206e0"
+        }
+      },
+      "shard_id": "6B-comp-neural-f3",
+      "stage": "6B-comp-neural",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-27T21:17:09.326888+00:00",
+      "metadata": {
+        "comparators": [
+          "PenalizedCauseSpecificCox",
+          "LightGBM",
+          "PNET",
+          "NeuralFineGray",
+          "DeepHit_alpha0",
+          "DeepHit_alpha05"
+        ]
+      },
+      "output_digests": {
+        "6B-comp-neural-f4_comp_neural.parquet": {
+          "bytes": 195991,
+          "sha256": "d277c03946a246e766f37088951d6037adbdbf4ce6dfc6440019e5bc98d75f73"
+        }
+      },
+      "shard_id": "6B-comp-neural-f4",
+      "stage": "6B-comp-neural",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-27T23:32:01.032407+00:00",
+      "metadata": {},
+      "output_digests": {
+        "6B-comp-tabpfn-f0_comp_tabpfn.parquet": {
+          "bytes": 112514,
+          "sha256": "63ee98d0bb008ffe60768a369d4113b45a4a6d4421632c4a3011365a828845f2"
+        }
+      },
+      "shard_id": "6B-comp-tabpfn-f0",
+      "stage": "6B-comp-tabpfn",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-27T23:46:25.477116+00:00",
+      "metadata": {},
+      "output_digests": {
+        "6B-comp-tabpfn-f1_comp_tabpfn.parquet": {
+          "bytes": 111605,
+          "sha256": "3be1312e27cf558f867c6549754b4591585e0dfb509e85663656677bda9496f4"
+        }
+      },
+      "shard_id": "6B-comp-tabpfn-f1",
+      "stage": "6B-comp-tabpfn",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T00:01:10.664115+00:00",
+      "metadata": {},
+      "output_digests": {
+        "6B-comp-tabpfn-f2_comp_tabpfn.parquet": {
+          "bytes": 112446,
+          "sha256": "af8d46690033e574889de921cea010fcda30c227877a390e7871aa10818e0dcd"
+        }
+      },
+      "shard_id": "6B-comp-tabpfn-f2",
+      "stage": "6B-comp-tabpfn",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T00:15:20.718668+00:00",
+      "metadata": {},
+      "output_digests": {
+        "6B-comp-tabpfn-f3_comp_tabpfn.parquet": {
+          "bytes": 111402,
+          "sha256": "5e7c3fe0abbb8099dd54375408ddf884a6569e0aafad2bfde2a2164fc7135fa1"
+        }
+      },
+      "shard_id": "6B-comp-tabpfn-f3",
+      "stage": "6B-comp-tabpfn",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T00:29:36.121372+00:00",
+      "metadata": {},
+      "output_digests": {
+        "6B-comp-tabpfn-f4_comp_tabpfn.parquet": {
+          "bytes": 112309,
+          "sha256": "5327ee2778f39cb3d9077c1f1a1e5906d8f33e3cfb67c55b8ce97f3b626b24d6"
+        }
+      },
+      "shard_id": "6B-comp-tabpfn-f4",
+      "stage": "6B-comp-tabpfn",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T18:55:44.490379+00:00",
+      "metadata": {
+        "adapters_activated": true,
+        "scanb_none_intercept": 0.25109459132451567,
+        "temperature": 1.022980506279992,
+        "trunk_sha256": "47a45772b77704cfd43c4dd200b73246f00656e26e07c255853b563004a9061a"
+      },
+      "output_digests": {
+        "6B-core-s0_calibration.json": {
+          "bytes": 634870,
+          "sha256": "3867accb528b38162d97d0bf20dc0ca63c0121726bac3c353b36bf8f0613b4a9"
+        },
+        "6B-core-s0_core_model.pt": {
+          "bytes": 103913709,
+          "sha256": "ea604ec4825dfd490d572c376358ca168ff44b8959f96b6fec26eaee5d3288b1"
+        },
+        "6B-core-s0_oof.parquet": {
+          "bytes": 431781,
+          "sha256": "db48e688be435819575ba67cff7441ca4d723dbeaa34e7b1f446845c3c062285"
+        }
+      },
+      "shard_id": "6B-core-s0",
+      "stage": "6B-core",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T20:05:31.736289+00:00",
+      "metadata": {
+        "adapters_activated": true,
+        "scanb_none_intercept": 0.1893952121739513,
+        "temperature": 1.0047459258078932,
+        "trunk_sha256": "1506cdd9c3f3fdf283b74324f672d86c244bd0a60c144ea6c8239174f92e46c5"
+      },
+      "output_digests": {
+        "6B-core-s1_calibration.json": {
+          "bytes": 635340,
+          "sha256": "ba3f312e966db43f5d30509b7049cdcb15402b794fcab1e72356a17c65de74f3"
+        },
+        "6B-core-s1_core_model.pt": {
+          "bytes": 103913709,
+          "sha256": "a4740f6ab0748848e705ad57cf80c04a79d112404daa731f6f2fbc7a1c62b0b2"
+        },
+        "6B-core-s1_oof.parquet": {
+          "bytes": 431738,
+          "sha256": "00652b6f34a234cfaa32cb20c5e907e9b19eeade0555c24d47ecce92de5d7918"
+        }
+      },
+      "shard_id": "6B-core-s1",
+      "stage": "6B-core",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T19:42:17.187468+00:00",
+      "metadata": {
+        "adapters_activated": true,
+        "scanb_none_intercept": 0.3084164472601116,
+        "temperature": 1.056858955934388,
+        "trunk_sha256": "697876745ce5dfb56be14558cbbfa49257ce85884365d85f34000a6c8bd792ac"
+      },
+      "output_digests": {
+        "6B-core-s2_calibration.json": {
+          "bytes": 635301,
+          "sha256": "17099b5069d12400eaf966fe11400c0fa68466996a3602961eadd76942f2861a"
+        },
+        "6B-core-s2_core_model.pt": {
+          "bytes": 103913709,
+          "sha256": "ab3b568835c8f37b9f42ed1afd2c1dea5b14434b62b2ab43f4d3d0d88669f63e"
+        },
+        "6B-core-s2_oof.parquet": {
+          "bytes": 431727,
+          "sha256": "046fec12fc508e82fb57592dcf3eb90f4fa4e110f55f42eae03a8761d3c70bf7"
+        }
+      },
+      "shard_id": "6B-core-s2",
+      "stage": "6B-core",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T20:19:27.014697+00:00",
+      "metadata": {
+        "adapters_activated": true,
+        "scanb_none_intercept": 0.2652880282700001,
+        "temperature": 1.04147054074668,
+        "trunk_sha256": "53f00bbf7e0c5b49e7f026ec68de0bda376b4a01c5b7e874e402cc31b2cd3332"
+      },
+      "output_digests": {
+        "6B-core-s3_calibration.json": {
+          "bytes": 635624,
+          "sha256": "5489782645f36c4120858f54e9245c0f960959e58be79253c735ac8def5932c2"
+        },
+        "6B-core-s3_core_model.pt": {
+          "bytes": 103913709,
+          "sha256": "42775b305bf1a8ae969ffd166189df3d87176e32e0030cff97488ee656997ebd"
+        },
+        "6B-core-s3_oof.parquet": {
+          "bytes": 431672,
+          "sha256": "0a55b00b3fac95f8cd9e2b1d550d142134b1ace1c8ae797f447f01ea3bc4a9de"
+        }
+      },
+      "shard_id": "6B-core-s3",
+      "stage": "6B-core",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T19:33:03.735828+00:00",
+      "metadata": {
+        "adapters_activated": true,
+        "scanb_none_intercept": 0.5905212368575794,
+        "temperature": 1.0959692527064837,
+        "trunk_sha256": "03cb938c00fd0843fc4a03af5b86aaae5660931ffcb6af7fdb6e28cec9b57cf2"
+      },
+      "output_digests": {
+        "6B-core-s4_calibration.json": {
+          "bytes": 635196,
+          "sha256": "2552c122842b87d1b4b29a0f71023f2d581fdab19c1ce3f8f1eeaeb5e7151d3e"
+        },
+        "6B-core-s4_core_model.pt": {
+          "bytes": 103913709,
+          "sha256": "c0a28e05af79392c93332b35702c238ae8a691948c7e3a957c27626e377a34b7"
+        },
+        "6B-core-s4_oof.parquet": {
+          "bytes": 431730,
+          "sha256": "d85783e655fb7bd87921abe3596d81895d47cc6876c16fc4163058812775796a"
+        }
+      },
+      "shard_id": "6B-core-s4",
+      "stage": "6B-core",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T21:10:09.349074+00:00",
+      "metadata": {
+        "alignment_delta_vs_frozen": 0.023999452590942383,
+        "lock_frozen_as_sole_head3": false,
+        "source_core_untouched": true
+      },
+      "output_digests": {
+        "6B-tropism-forked_metrics.json": {
+          "bytes": 4711,
+          "sha256": "2fe76ce432935b9fbdf69056a2b58933561c6ed043ce29cef10e4c8c99693815"
+        },
+        "6B-tropism-forked_tropism_forked.pt": {
+          "bytes": 101479759,
+          "sha256": "5a65d187f1d1d2ffc91c5f716c67379499bc9a60f6294cdcb410aaa167abe01b"
+        }
+      },
+      "shard_id": "6B-tropism-forked",
+      "stage": "6B-tropism-forked",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T19:04:27.861451+00:00",
+      "metadata": {
+        "final_head3_bce": 0.4340061763437783,
+        "trunk_byte_identical": true,
+        "trunk_sha256": "47a45772b77704cfd43c4dd200b73246f00656e26e07c255853b563004a9061a"
+      },
+      "output_digests": {
+        "6B-tropism-s0_oof.parquet": {
+          "bytes": 992363,
+          "sha256": "9f2838768d155b649c2b8a8fe62ed580fa837e67652d440cbeeb8137c5e19c33"
+        },
+        "6B-tropism-s0_tropism_frozen.pt": {
+          "bytes": 96651523,
+          "sha256": "4adaf18d360974ddcee890189bfbadc9e603c2380aa57fe4207b6ab6056ff047"
+        }
+      },
+      "shard_id": "6B-tropism-s0",
+      "stage": "6B-tropism-frozen",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T20:14:13.591663+00:00",
+      "metadata": {
+        "final_head3_bce": 0.4347766983072932,
+        "trunk_byte_identical": true,
+        "trunk_sha256": "1506cdd9c3f3fdf283b74324f672d86c244bd0a60c144ea6c8239174f92e46c5"
+      },
+      "output_digests": {
+        "6B-tropism-s1_oof.parquet": {
+          "bytes": 992707,
+          "sha256": "0775018e01423831c0f3c6193cb3a4a412ef547a697c308c2a2c48863d3c21ab"
+        },
+        "6B-tropism-s1_tropism_frozen.pt": {
+          "bytes": 96651523,
+          "sha256": "eb12880cc5c7b95bb300f6d5894f728bf5f452f206d153472853169372cfccf4"
+        }
+      },
+      "shard_id": "6B-tropism-s1",
+      "stage": "6B-tropism-frozen",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T19:51:06.095632+00:00",
+      "metadata": {
+        "final_head3_bce": 0.4334501500536756,
+        "trunk_byte_identical": true,
+        "trunk_sha256": "697876745ce5dfb56be14558cbbfa49257ce85884365d85f34000a6c8bd792ac"
+      },
+      "output_digests": {
+        "6B-tropism-s2_oof.parquet": {
+          "bytes": 992871,
+          "sha256": "e821454bdcfecea2caca5c5712be63fe92d207cb432d8611661c3e4c1a46662b"
+        },
+        "6B-tropism-s2_tropism_frozen.pt": {
+          "bytes": 96651523,
+          "sha256": "cdda2799e4ed9c4a701694d66862e6bba42879d03be38c1f58ed01eb0c3d993c"
+        }
+      },
+      "shard_id": "6B-tropism-s2",
+      "stage": "6B-tropism-frozen",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T20:28:17.433753+00:00",
+      "metadata": {
+        "final_head3_bce": 0.435915041260603,
+        "trunk_byte_identical": true,
+        "trunk_sha256": "53f00bbf7e0c5b49e7f026ec68de0bda376b4a01c5b7e874e402cc31b2cd3332"
+      },
+      "output_digests": {
+        "6B-tropism-s3_oof.parquet": {
+          "bytes": 991187,
+          "sha256": "8a43f1ff052f525970ed3d298db6a6b0a3e6269b71bf563132aa4cdbaec4b2dd"
+        },
+        "6B-tropism-s3_tropism_frozen.pt": {
+          "bytes": 96651523,
+          "sha256": "64aa59992243bb2558e8952900272d60b58589538c7099e19f7f6fcb0a7fcd48"
+        }
+      },
+      "shard_id": "6B-tropism-s3",
+      "stage": "6B-tropism-frozen",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T19:41:51.713597+00:00",
+      "metadata": {
+        "final_head3_bce": 0.43673914089435484,
+        "trunk_byte_identical": true,
+        "trunk_sha256": "03cb938c00fd0843fc4a03af5b86aaae5660931ffcb6af7fdb6e28cec9b57cf2"
+      },
+      "output_digests": {
+        "6B-tropism-s4_oof.parquet": {
+          "bytes": 990975,
+          "sha256": "cb5b3146676a5c3cdaf4a113e5aca7aae4848d2796d71f72113eaf9e48eba10d"
+        },
+        "6B-tropism-s4_tropism_frozen.pt": {
+          "bytes": 96651523,
+          "sha256": "cdf35bed4e99588e400e1f8554145358892ab6f4bb2b6ff3c9f0fb9ceecd2882"
+        }
+      },
+      "shard_id": "6B-tropism-s4",
+      "stage": "6B-tropism-frozen",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T19:37:24.643154+00:00",
+      "metadata": {
+        "median_strict_loco_auroc": 0.5399957735128764,
+        "strict_loco_lineage": "Bladder Cancer",
+        "verdict_e22": "FALSIFIED"
+      },
+      "output_digests": {
+        "6C-loco-bladder-cancer_metrics.json": {
+          "bytes": 459,
+          "sha256": "d36b70feebf4f6296b2e402296fb7afd7d28c9a7900e38c392c950fc9fd44225"
+        },
+        "6C-loco-bladder-cancer_preds.parquet": {
+          "bytes": 35914,
+          "sha256": "16bba53d9a9e5d2df7fcc2ac94c9aae020b05dfa7f73d9a105eb06c8c70b53ef"
+        }
+      },
+      "shard_id": "6C-loco-bladder-cancer",
+      "stage": "6C-loco",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T20:27:21.677982+00:00",
+      "metadata": {
+        "median_strict_loco_auroc": 0.34753747678668134,
+        "strict_loco_lineage": "Breast Cancer",
+        "verdict_e22": "FALSIFIED"
+      },
+      "output_digests": {
+        "6C-loco-breast-cancer_metrics.json": {
+          "bytes": 459,
+          "sha256": "625d636aee107bd9594fa3f904e2a1cd58798d2688b75cf679be8ff9ee08e33f"
+        },
+        "6C-loco-breast-cancer_preds.parquet": {
+          "bytes": 57901,
+          "sha256": "66268576f9fcb5d6bfc96ba11fcdd7b4be3a488566daaf8d68857855f5d11842"
+        }
+      },
+      "shard_id": "6C-loco-breast-cancer",
+      "stage": "6C-loco",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T19:04:19.081067+00:00",
+      "metadata": {
+        "median_strict_loco_auroc": 0.5317567399322577,
+        "strict_loco_lineage": "Colorectal Cancer",
+        "verdict_e22": "FALSIFIED"
+      },
+      "output_digests": {
+        "6C-loco-colorectal-cancer_metrics.json": {
+          "bytes": 466,
+          "sha256": "9c2531f16716f99ee7f71a75df95a3d05d65e5ea5c5af959067da30cbec934a5"
+        },
+        "6C-loco-colorectal-cancer_preds.parquet": {
+          "bytes": 80349,
+          "sha256": "1614dc2407a35615879a0859f025f3d621e7dd80c7cd10d188bdf6317f7da2e1"
+        }
+      },
+      "shard_id": "6C-loco-colorectal-cancer",
+      "stage": "6C-loco",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T23:06:22.199019+00:00",
+      "metadata": {
+        "median_strict_loco_auroc": 0.5690603837461328,
+        "strict_loco_lineage": "Endometrial Cancer",
+        "verdict_e22": "PARTIAL-INCONCLUSIVE"
+      },
+      "output_digests": {
+        "6C-loco-endometrial-cancer_metrics.json": {
+          "bytes": 476,
+          "sha256": "9051175f33a66e5396b24d5cfef1ebb57309ee36d66126373baa573bf0bb64aa"
+        },
+        "6C-loco-endometrial-cancer_preds.parquet": {
+          "bytes": 43052,
+          "sha256": "552ebf828111eb1d7db242e93b46201205b945d07beb82ad25c19e58c29ec896"
+        }
+      },
+      "shard_id": "6C-loco-endometrial-cancer",
+      "stage": "6C-loco",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T22:20:32.978971+00:00",
+      "metadata": {
+        "median_strict_loco_auroc": 0.4908687676253693,
+        "strict_loco_lineage": "Esophagogastric Cancer",
+        "verdict_e22": "FALSIFIED"
+      },
+      "output_digests": {
+        "6C-loco-esophagogastric-cancer_metrics.json": {
+          "bytes": 475,
+          "sha256": "61a31b2ff6a2b8ddab6e638a91968e79dc9a3e30984da246c13d5170eb88349b"
+        },
+        "6C-loco-esophagogastric-cancer_preds.parquet": {
+          "bytes": 26648,
+          "sha256": "eb8e675817b602869d05b7871e0a5182d60c6491dab2f15425fd55e8e819f29a"
+        }
+      },
+      "shard_id": "6C-loco-esophagogastric-cancer",
+      "stage": "6C-loco",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T23:50:31.067946+00:00",
+      "metadata": {
+        "median_strict_loco_auroc": 0.5357105986830404,
+        "strict_loco_lineage": "Hepatobiliary Cancer",
+        "verdict_e22": "FALSIFIED"
+      },
+      "output_digests": {
+        "6C-loco-hepatobiliary-cancer_metrics.json": {
+          "bytes": 470,
+          "sha256": "f319b7f65b88731d9e20ecee013bc7fdfcdd156d96d4ddca7f135406d7501249"
+        },
+        "6C-loco-hepatobiliary-cancer_preds.parquet": {
+          "bytes": 30353,
+          "sha256": "97d944c43ac3ffd994a7e31beea87b526e42bf47cc6059d104335fc56db6f992"
+        }
+      },
+      "shard_id": "6C-loco-hepatobiliary-cancer",
+      "stage": "6C-loco",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T01:26:55.727297+00:00",
+      "metadata": {
+        "median_strict_loco_auroc": 0.49997293165293644,
+        "strict_loco_lineage": "Non-Small Cell Lung Cancer",
+        "verdict_e22": "FALSIFIED"
+      },
+      "output_digests": {
+        "6C-loco-non-small-cell-lung-cancer_metrics.json": {
+          "bytes": 482,
+          "sha256": "402e87c9348ff09819ae761efd25bf4511d6054cf5b90cb748efb4b29bf99f23"
+        },
+        "6C-loco-non-small-cell-lung-cancer_preds.parquet": {
+          "bytes": 91847,
+          "sha256": "ed3513607b8ef2febd04dd09f8e6220f0b45d1045c5462c0596b4a1aa9e88f63"
+        }
+      },
+      "shard_id": "6C-loco-non-small-cell-lung-cancer",
+      "stage": "6C-loco",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T23:07:18.820861+00:00",
+      "metadata": {
+        "median_strict_loco_auroc": 0.576087609174479,
+        "strict_loco_lineage": "Ovarian Cancer",
+        "verdict_e22": "PARTIAL-INCONCLUSIVE"
+      },
+      "output_digests": {
+        "6C-loco-ovarian-cancer_metrics.json": {
+          "bytes": 468,
+          "sha256": "a4e24da7a0acdcca4856f6c6f371343a95aeedc5eedc7db69757fbbbf1b8a36c"
+        },
+        "6C-loco-ovarian-cancer_preds.parquet": {
+          "bytes": 24449,
+          "sha256": "f73815ad8e4d2b0e286dfb36fb40599860eab0b81aee7a5387aed1b14fe3b5dc"
+        }
+      },
+      "shard_id": "6C-loco-ovarian-cancer",
+      "stage": "6C-loco",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T19:13:56.572524+00:00",
+      "metadata": {
+        "median_strict_loco_auroc": 0.46211154942364796,
+        "strict_loco_lineage": "Pancreatic Cancer",
+        "verdict_e22": "FALSIFIED"
+      },
+      "output_digests": {
+        "6C-loco-pancreatic-cancer_metrics.json": {
+          "bytes": 465,
+          "sha256": "679317929683560d33858d2063bad4c24a3d439da44692fc5ea18f6bb9a49403"
+        },
+        "6C-loco-pancreatic-cancer_preds.parquet": {
+          "bytes": 40716,
+          "sha256": "429e6c81994cb0996b2645c8a219f93a5a782a7405063aba7a8e774f378ea863"
+        }
+      },
+      "shard_id": "6C-loco-pancreatic-cancer",
+      "stage": "6C-loco",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T01:31:35.444241+00:00",
+      "metadata": {
+        "median_strict_loco_auroc": 0.517321619590397,
+        "strict_loco_lineage": "Prostate Cancer",
+        "verdict_e22": "FALSIFIED"
+      },
+      "output_digests": {
+        "6C-loco-prostate-cancer_metrics.json": {
+          "bytes": 461,
+          "sha256": "5efa3ddab50f95c3278c68984bbcd106da2f05519caa91981cd0eb9bc8ecb40d"
+        },
+        "6C-loco-prostate-cancer_preds.parquet": {
+          "bytes": 38561,
+          "sha256": "64c99022df2df0db3fa8d4e53bbd53f01592f83b8f56befcd1e2f260e29242ae"
+        }
+      },
+      "shard_id": "6C-loco-prostate-cancer",
+      "stage": "6C-loco",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T19:04:45.960858+00:00",
+      "metadata": {
+        "ipcw_stable": true,
+        "n_subsets": 8
+      },
+      "output_digests": {
+        "6C-moddrop-s0_moddrop_matrix.parquet": {
+          "bytes": 7656,
+          "sha256": "7deb6a132a769907e969af956f0f064a8056e813f138864044a03c5b5b94840f"
+        },
+        "6C-moddrop-s0_moddrop_summary.json": {
+          "bytes": 3857,
+          "sha256": "eed48e86a92244d41ed9f57fc42e632402df626cd38e300a902ace46f75e0028"
+        }
+      },
+      "shard_id": "6C-moddrop-s0",
+      "stage": "6C-moddrop",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T20:14:30.774606+00:00",
+      "metadata": {
+        "ipcw_stable": true,
+        "n_subsets": 8
+      },
+      "output_digests": {
+        "6C-moddrop-s1_moddrop_matrix.parquet": {
+          "bytes": 7656,
+          "sha256": "764e0f0fcd74716859d8eeb4c91eae9639b3e7dea5137eb7b811bc93ae26ac7d"
+        },
+        "6C-moddrop-s1_moddrop_summary.json": {
+          "bytes": 3857,
+          "sha256": "9513eb5c0561a99840f8711241867994c3b8b6be2434e6f965a0366a7d9ea21d"
+        }
+      },
+      "shard_id": "6C-moddrop-s1",
+      "stage": "6C-moddrop",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T19:51:23.713192+00:00",
+      "metadata": {
+        "ipcw_stable": true,
+        "n_subsets": 8
+      },
+      "output_digests": {
+        "6C-moddrop-s2_moddrop_matrix.parquet": {
+          "bytes": 7656,
+          "sha256": "dc447827d0cc3bda9b951d9f2f7ca23e70c61d9eff3d5b3fccc92cd911baf7ce"
+        },
+        "6C-moddrop-s2_moddrop_summary.json": {
+          "bytes": 3849,
+          "sha256": "f70a09541298c6abc3ca8b450218ef1bf672a1497b4c8133b1f2dc81861df0db"
+        }
+      },
+      "shard_id": "6C-moddrop-s2",
+      "stage": "6C-moddrop",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T20:28:35.147561+00:00",
+      "metadata": {
+        "ipcw_stable": true,
+        "n_subsets": 8
+      },
+      "output_digests": {
+        "6C-moddrop-s3_moddrop_matrix.parquet": {
+          "bytes": 7656,
+          "sha256": "5781701d3e181550851e45558abfc244ea37849db06e67df164b2eb47bc5147a"
+        },
+        "6C-moddrop-s3_moddrop_summary.json": {
+          "bytes": 3858,
+          "sha256": "f3ea6c55df321700a55e1c1a693ac95cdc4984b730e73b8616e09bb8d139204d"
+        }
+      },
+      "shard_id": "6C-moddrop-s3",
+      "stage": "6C-moddrop",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-28T19:42:09.579495+00:00",
+      "metadata": {
+        "ipcw_stable": true,
+        "n_subsets": 8
+      },
+      "output_digests": {
+        "6C-moddrop-s4_moddrop_matrix.parquet": {
+          "bytes": 7656,
+          "sha256": "bc8dc3c062df0dc79a9c817f7692470a707dce8775569ee4d618c3d248881618"
+        },
+        "6C-moddrop-s4_moddrop_summary.json": {
+          "bytes": 3861,
+          "sha256": "6c1586541308aef5c5deb0ccd3b7d09e859aba991ef45397046dcb4bdbfde55f"
+        }
+      },
+      "shard_id": "6C-moddrop-s4",
+      "stage": "6C-moddrop",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-29T01:12:03.063689+00:00",
+      "metadata": {
+        "gse25066_uses_f1_plus_f2": true,
+        "n_raw_predictions": 3473
+      },
+      "output_digests": {
+        "6D-external-ensemble_depmap_chronos.parquet": {
+          "bytes": 1038070,
+          "sha256": "aab958665d45e9082dc899e0961aa12b6c1296bfcf4631d5cb8198e4f2dd8b72"
+        },
+        "6D-external-ensemble_metmap_zeroshot.parquet": {
+          "bytes": 15839,
+          "sha256": "21c43816c68ef1a8aa1fcc9a3a291e367baea34cc558cb9495a518f82f859b1d"
+        },
+        "6D-external-ensemble_summary.json": {
+          "bytes": 7551,
+          "sha256": "80cb20dff69fe74abce539ecedd505fa6e6260fd84046071ba77a8deaa2c8f55"
+        },
+        "raw_predictions/6D-external-ensemble.parquet": {
+          "bytes": 107487,
+          "sha256": "310d0ed60be91aa0a6ebbbe644e160a3d8d42fb00114e747d9faf521e4b380b2"
+        },
+        "raw_predictions/6D-external-ensemble_audit.jsonl.gz": {
+          "bytes": 114123,
+          "sha256": "471411f8f56401c377ab7e88c5538314cf4782cede495a39dc96fe62a51814b0"
+        }
+      },
+      "shard_id": "6D-external-ensemble",
+      "stage": "6D",
+      "status": "completed"
+    }
+  ],
+  "versions": {
+    "numpy": "2.5.5",
+    "pandas": "2.3.3",
+    "pyarrow": "27.0.0",
+    "python": "3.12.15",
+    "torch": "2.16.0+cpu"
+  }
+}

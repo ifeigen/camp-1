@@ -1,0 +1,20 @@
+{
+  "completed_at_utc": "2026-12-28T18:40:38.522352+00:00",
+  "metadata": {
+    "final_erank_ratio": 0.9734591916650832,
+    "shortcut_probe_auroc": 0.5131593962813378
+  },
+  "output_digests": {
+    "6C-loco-colorectal-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "acf6c3b6a6519b29d9f5195fdb575d4f62b2e4c35bf18fec2fbb39fe3b6067c0"
+    },
+    "6C-loco-colorectal-cancer_ssl_telemetry.json": {
+      "bytes": 17938,
+      "sha256": "2f160d95b3fd402b0f282edc6ae29d7910a426cbd0ed637efc96fb26a163037f"
+    }
+  },
+  "shard_id": "6C-loco-colorectal-cancer_ssl",
+  "stage": "6A",
+  "status": "completed"
+}

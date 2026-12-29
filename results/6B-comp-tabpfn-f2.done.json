@@ -1,0 +1,13 @@
+{
+  "completed_at_utc": "2026-12-28T00:01:10.664115+00:00",
+  "metadata": {},
+  "output_digests": {
+    "6B-comp-tabpfn-f2_comp_tabpfn.parquet": {
+      "bytes": 112446,
+      "sha256": "af8d46690033e574889de921cea010fcda30c227877a390e7871aa10818e0dcd"
+    }
+  },
+  "shard_id": "6B-comp-tabpfn-f2",
+  "stage": "6B-comp-tabpfn",
+  "status": "completed"
+}

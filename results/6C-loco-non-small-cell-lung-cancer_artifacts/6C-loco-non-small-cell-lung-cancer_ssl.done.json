@@ -1,0 +1,20 @@
+{
+  "completed_at_utc": "2026-12-28T01:04:09.267759+00:00",
+  "metadata": {
+    "final_erank_ratio": 0.9865919873972886,
+    "shortcut_probe_auroc": 0.5060954721504957
+  },
+  "output_digests": {
+    "6C-loco-non-small-cell-lung-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "5ca8b61bc9607533c77560a27b0805fcf9506d462b8bc3da3ae34972d29d3e77"
+    },
+    "6C-loco-non-small-cell-lung-cancer_ssl_telemetry.json": {
+      "bytes": 17941,
+      "sha256": "dbd1f16eaf23679458d2c98c6abe4d073b130311cc6a86eb67e20c6f059b40c7"
+    }
+  },
+  "shard_id": "6C-loco-non-small-cell-lung-cancer_ssl",
+  "stage": "6A",
+  "status": "completed"
+}

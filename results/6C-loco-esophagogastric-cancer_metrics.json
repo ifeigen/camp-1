@@ -1,0 +1,17 @@
+{
+  "cancer_type_masked": true,
+  "lineage_prior_zeroed": true,
+  "median_strict_loco_auroc": 0.4908687676253693,
+  "n_head3_train": 12562,
+  "n_held_out_eval": 523,
+  "n_ssl_train": 16867,
+  "organ_aurocs": {
+    "bone": 0.5097784598433873,
+    "brain": 0.4357134912690468,
+    "liver": 0.5340547468913901,
+    "lung": 0.47195907540735127
+  },
+  "shard_id": "6C-loco-esophagogastric-cancer",
+  "strict_loco_lineage": "Esophagogastric Cancer",
+  "verdict_e22": "FALSIFIED"
+}

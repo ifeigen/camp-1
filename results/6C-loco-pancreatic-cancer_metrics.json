@@ -1,0 +1,17 @@
+{
+  "cancer_type_masked": true,
+  "lineage_prior_zeroed": true,
+  "median_strict_loco_auroc": 0.46211154942364796,
+  "n_head3_train": 12126,
+  "n_held_out_eval": 959,
+  "n_ssl_train": 17214,
+  "organ_aurocs": {
+    "bone": 0.4535833783054507,
+    "brain": 0.639405762304922,
+    "liver": 0.4599382469234528,
+    "lung": 0.46428485192384317
+  },
+  "shard_id": "6C-loco-pancreatic-cancer",
+  "strict_loco_lineage": "Pancreatic Cancer",
+  "verdict_e22": "FALSIFIED"
+}

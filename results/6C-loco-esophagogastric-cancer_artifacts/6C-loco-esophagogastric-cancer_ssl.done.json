@@ -1,0 +1,20 @@
+{
+  "completed_at_utc": "2026-12-28T21:54:06.067645+00:00",
+  "metadata": {
+    "final_erank_ratio": 0.8820028145548191,
+    "shortcut_probe_auroc": 0.5070391816544612
+  },
+  "output_digests": {
+    "6C-loco-esophagogastric-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "0193a81d4ccc05c88b5c73923f743778d35acc5b6092d7088fecb479b71b396a"
+    },
+    "6C-loco-esophagogastric-cancer_ssl_telemetry.json": {
+      "bytes": 17946,
+      "sha256": "7b6a9ed9c80ed6783c28cc8880e228c7d3bb63906d5fa64db7e1f36d6c83b6d8"
+    }
+  },
+  "shard_id": "6C-loco-esophagogastric-cancer_ssl",
+  "stage": "6A",
+  "status": "completed"
+}

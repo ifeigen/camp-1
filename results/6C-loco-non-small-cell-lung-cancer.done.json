@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T01:26:55.727297+00:00",
+  "metadata": {
+    "median_strict_loco_auroc": 0.49997293165293644,
+    "strict_loco_lineage": "Non-Small Cell Lung Cancer",
+    "verdict_e22": "FALSIFIED"
+  },
+  "output_digests": {
+    "6C-loco-non-small-cell-lung-cancer_metrics.json": {
+      "bytes": 482,
+      "sha256": "402e87c9348ff09819ae761efd25bf4511d6054cf5b90cb748efb4b29bf99f23"
+    },
+    "6C-loco-non-small-cell-lung-cancer_preds.parquet": {
+      "bytes": 91847,
+      "sha256": "ed3513607b8ef2febd04dd09f8e6220f0b45d1045c5462c0596b4a1aa9e88f63"
+    }
+  },
+  "shard_id": "6C-loco-non-small-cell-lung-cancer",
+  "stage": "6C-loco",
+  "status": "completed"
+}

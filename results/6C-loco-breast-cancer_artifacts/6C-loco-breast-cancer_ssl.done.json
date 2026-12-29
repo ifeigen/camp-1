@@ -1,0 +1,20 @@
+{
+  "completed_at_utc": "2026-12-28T20:02:28.008285+00:00",
+  "metadata": {
+    "final_erank_ratio": 1.0009007248490491,
+    "shortcut_probe_auroc": 0.5139660340426675
+  },
+  "output_digests": {
+    "6C-loco-breast-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "f7a7d26897e956fa158718a73ee2f9989b054e379ceb18052861766d39efcb09"
+    },
+    "6C-loco-breast-cancer_ssl_telemetry.json": {
+      "bytes": 17877,
+      "sha256": "ea4b728bd29e98a13594b9e92ae0bfb65f17ec92bfe43c8cace56e1043a33fef"
+    }
+  },
+  "shard_id": "6C-loco-breast-cancer_ssl",
+  "stage": "6A",
+  "status": "completed"
+}

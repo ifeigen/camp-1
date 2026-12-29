@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T19:13:56.572524+00:00",
+  "metadata": {
+    "median_strict_loco_auroc": 0.46211154942364796,
+    "strict_loco_lineage": "Pancreatic Cancer",
+    "verdict_e22": "FALSIFIED"
+  },
+  "output_digests": {
+    "6C-loco-pancreatic-cancer_metrics.json": {
+      "bytes": 465,
+      "sha256": "679317929683560d33858d2063bad4c24a3d439da44692fc5ea18f6bb9a49403"
+    },
+    "6C-loco-pancreatic-cancer_preds.parquet": {
+      "bytes": 40716,
+      "sha256": "429e6c81994cb0996b2645c8a219f93a5a782a7405063aba7a8e774f378ea863"
+    }
+  },
+  "shard_id": "6C-loco-pancreatic-cancer",
+  "stage": "6C-loco",
+  "status": "completed"
+}

@@ -1,0 +1,29 @@
+{
+  "completed_at_utc": "2026-12-27T21:02:41.545772+00:00",
+  "metadata": {
+    "survival_comparators": [
+      "PenalizedCauseSpecificCox",
+      "PenalizedFineGray",
+      "ElasticNet_Survival",
+      "LightGBM_Survival"
+    ],
+    "tropism_comparators": [
+      "CancerTypeLineagePrior",
+      "ElasticNet_Tropism",
+      "LightGBM_Tropism"
+    ]
+  },
+  "output_digests": {
+    "6B-comp-classical-f1_classical_survival.parquet": {
+      "bytes": 160660,
+      "sha256": "ff242d9192b077ef121f8a8586fee70da5224df4d78a2634afcee35b11816e4e"
+    },
+    "6B-comp-classical-f1_classical_tropism.parquet": {
+      "bytes": 304781,
+      "sha256": "5add635ec7e150dd0555f59a950e38f6ae0accf591b4e33be9de82a334de648b"
+    }
+  },
+  "shard_id": "6B-comp-classical-f1",
+  "stage": "6B-comp-classical",
+  "status": "completed"
+}

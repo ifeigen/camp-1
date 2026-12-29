@@ -1,0 +1,20 @@
+{
+  "completed_at_utc": "2026-12-28T22:40:05.043637+00:00",
+  "metadata": {
+    "final_erank_ratio": 0.9893897824399123,
+    "shortcut_probe_auroc": 0.5070394246371093
+  },
+  "output_digests": {
+    "6C-loco-endometrial-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "a5f2344e9d7cfe288b96f91f40a05779fd1cf47b28da3459fa95a3fb557050c7"
+    },
+    "6C-loco-endometrial-cancer_ssl_telemetry.json": {
+      "bytes": 17932,
+      "sha256": "af6309c95661d7a91281ef14e6ad1b7c197c90d6f06dd389ab2e19b199353700"
+    }
+  },
+  "shard_id": "6C-loco-endometrial-cancer_ssl",
+  "stage": "6A",
+  "status": "completed"
+}

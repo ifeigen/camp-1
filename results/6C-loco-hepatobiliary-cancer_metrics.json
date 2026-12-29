@@ -1,0 +1,17 @@
+{
+  "cancer_type_masked": true,
+  "lineage_prior_zeroed": true,
+  "median_strict_loco_auroc": 0.5357105986830404,
+  "n_head3_train": 12533,
+  "n_held_out_eval": 552,
+  "n_ssl_train": 16998,
+  "organ_aurocs": {
+    "bone": 0.5344926447326795,
+    "brain": 0.4573818374933617,
+    "liver": 0.5369285526334011,
+    "lung": 0.5534558083982901
+  },
+  "shard_id": "6C-loco-hepatobiliary-cancer",
+  "strict_loco_lineage": "Hepatobiliary Cancer",
+  "verdict_e22": "FALSIFIED"
+}

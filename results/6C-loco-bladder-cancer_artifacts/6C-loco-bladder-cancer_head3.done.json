@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T19:37:22.980255+00:00",
+  "metadata": {
+    "final_head3_bce": 0.46194283372348116,
+    "trunk_byte_identical": true,
+    "trunk_sha256": "ac5fe998f74f999d0aa4713d41ea3aa874ab8d9aa7d02b70f515bc82c202dc57"
+  },
+  "output_digests": {
+    "6C-loco-bladder-cancer_head3_oof.parquet": {
+      "bytes": 599627,
+      "sha256": "7946ac20bd714b3016ba2181f174286a3b5e895c002015d1a26d74c29ab78ec9"
+    },
+    "6C-loco-bladder-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "4923165ef1232629d6476ef2ca915759cf5a4e1868ade07d22c3986fc86f8426"
+    }
+  },
+  "shard_id": "6C-loco-bladder-cancer_head3",
+  "stage": "6B-tropism-frozen",
+  "status": "completed"
+}

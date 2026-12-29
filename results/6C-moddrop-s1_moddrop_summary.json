@@ -1,0 +1,128 @@
+{
+  "ipcw_stability": {
+    "g_tau": 0.9112305707479229,
+    "min_g_tau": 0.05,
+    "min_n_at_risk": 20,
+    "n_at_risk": 461,
+    "reason": null,
+    "stable": true
+  },
+  "n_subsets": 8,
+  "rows": [
+    {
+      "blanche_auroc_def_i": 0.6159892980186329,
+      "ipcw_brier": 0.1216900417060144,
+      "ipcw_bss": 0.046968252340312766,
+      "ipcw_stable": true,
+      "mean_observed_entities": 1.0,
+      "mean_pred_h1_cif": 0.015246220737042522,
+      "mean_pred_h2_cif": 0.15997455068718625,
+      "n_samples": 673,
+      "subset": "Clin-only",
+      "tau_years": 1.0,
+      "wolbers_cindex": 0.6033369660322244
+    },
+    {
+      "blanche_auroc_def_i": 0.6136364333065282,
+      "ipcw_brier": 0.13282740374800295,
+      "ipcw_bss": -0.04025547987630973,
+      "ipcw_stable": true,
+      "mean_observed_entities": 855.7265973254086,
+      "mean_pred_h1_cif": 0.05348502378288053,
+      "mean_pred_h2_cif": 0.07419575095995928,
+      "n_samples": 673,
+      "subset": "DNA-panel-only",
+      "tau_years": 1.0,
+      "wolbers_cindex": 0.5996552078439527
+    },
+    {
+      "blanche_auroc_def_i": 0.44207125810963105,
+      "ipcw_brier": 0.14561268334902613,
+      "ipcw_bss": -0.1403850976466572,
+      "ipcw_stable": true,
+      "mean_observed_entities": 856.0,
+      "mean_pred_h1_cif": 0.005544924469219097,
+      "mean_pred_h2_cif": 0.016453419983619478,
+      "n_samples": 673,
+      "subset": "RNA-only",
+      "tau_years": 1.0,
+      "wolbers_cindex": 0.446028073311364
+    },
+    {
+      "blanche_auroc_def_i": 0.560646504493224,
+      "ipcw_brier": 0.13415305241585276,
+      "ipcw_bss": -0.05063747374361238,
+      "ipcw_stable": true,
+      "mean_observed_entities": 687.704309063893,
+      "mean_pred_h1_cif": 0.0029454389201300037,
+      "mean_pred_h2_cif": 0.06509520836108064,
+      "n_samples": 673,
+      "subset": "Prot-only",
+      "tau_years": 1.0,
+      "wolbers_cindex": 0.5573872754552228
+    },
+    {
+      "blanche_auroc_def_i": 0.5397378268795873,
+      "ipcw_brier": 0.13563748710521825,
+      "ipcw_bss": -0.062263021458604406,
+      "ipcw_stable": true,
+      "mean_observed_entities": 724.6552748885587,
+      "mean_pred_h1_cif": 0.004925107802395857,
+      "mean_pred_h2_cif": 0.06088331663900817,
+      "n_samples": 673,
+      "subset": "Prot+Phospho",
+      "tau_years": 1.0,
+      "wolbers_cindex": 0.5348509039535158
+    },
+    {
+      "blanche_auroc_def_i": 0.6074252979719735,
+      "ipcw_brier": 0.15223779123109574,
+      "ipcw_bss": -0.19227051123322103,
+      "ipcw_stable": true,
+      "mean_observed_entities": 856.7265973254086,
+      "mean_pred_h1_cif": 0.024232941472772815,
+      "mean_pred_h2_cif": 0.2766731545650144,
+      "n_samples": 673,
+      "subset": "Clin+DNA",
+      "tau_years": 1.0,
+      "wolbers_cindex": 0.5940823397682968
+    },
+    {
+      "blanche_auroc_def_i": 0.7214126073320153,
+      "ipcw_brier": 0.1173091090999399,
+      "ipcw_bss": 0.0812781087543083,
+      "ipcw_stable": true,
+      "mean_observed_entities": 857.0,
+      "mean_pred_h1_cif": 0.016909755317336517,
+      "mean_pred_h2_cif": 0.15251958151008896,
+      "n_samples": 673,
+      "subset": "Clin+RNA",
+      "tau_years": 1.0,
+      "wolbers_cindex": 0.705400505635142
+    },
+    {
+      "blanche_auroc_def_i": 0.4929218718652354,
+      "ipcw_brier": 0.14134267542277099,
+      "ipcw_bss": -0.10694396261680095,
+      "ipcw_stable": true,
+      "mean_observed_entities": 861.9955423476969,
+      "mean_pred_h1_cif": 0.005857747540439729,
+      "mean_pred_h2_cif": 0.10406523445872991,
+      "n_samples": 673,
+      "subset": "Full Multi-Omic",
+      "tau_years": 1.0,
+      "wolbers_cindex": 0.4939491182375975
+    }
+  ],
+  "shard_id": "6C-moddrop-s1",
+  "subsets": [
+    "Clin-only",
+    "DNA-panel-only",
+    "RNA-only",
+    "Prot-only",
+    "Prot+Phospho",
+    "Clin+DNA",
+    "Clin+RNA",
+    "Full Multi-Omic"
+  ]
+}

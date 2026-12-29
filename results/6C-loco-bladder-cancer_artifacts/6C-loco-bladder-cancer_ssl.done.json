@@ -1,0 +1,20 @@
+{
+  "completed_at_utc": "2026-12-28T19:10:54.436046+00:00",
+  "metadata": {
+    "final_erank_ratio": 0.8772510417656305,
+    "shortcut_probe_auroc": 0.5074017799869042
+  },
+  "output_digests": {
+    "6C-loco-bladder-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "99b863ba00975e5eae9fa527f93ce4b496feb8c5664d6ae9bc2148705b7010b4"
+    },
+    "6C-loco-bladder-cancer_ssl_telemetry.json": {
+      "bytes": 17964,
+      "sha256": "c2978935b7c46c761eb0ef869efb37b1cd04dd3a464f91805d28309bd10e11b9"
+    }
+  },
+  "shard_id": "6C-loco-bladder-cancer_ssl",
+  "stage": "6A",
+  "status": "completed"
+}

@@ -1,0 +1,20 @@
+{
+  "completed_at_utc": "2026-12-28T01:06:13.184751+00:00",
+  "metadata": {
+    "final_erank_ratio": 0.9783121892866087,
+    "shortcut_probe_auroc": 0.5070257692264512
+  },
+  "output_digests": {
+    "6C-loco-prostate-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "211b87728274724d8a099574a5be1857dade667e020f3f359ba4da11f29c0c15"
+    },
+    "6C-loco-prostate-cancer_ssl_telemetry.json": {
+      "bytes": 17925,
+      "sha256": "c0a3f69b8d6f1948f19b6d257a150da9909545a52cfdeab418328b5a87f8f7e6"
+    }
+  },
+  "shard_id": "6C-loco-prostate-cancer_ssl",
+  "stage": "6A",
+  "status": "completed"
+}

@@ -1,0 +1,20 @@
+{
+  "completed_at_utc": "2026-12-28T18:27:37.055971+00:00",
+  "metadata": {
+    "final_erank_ratio": 0.9682756213622778,
+    "shortcut_probe_auroc": 0.5071655023174667
+  },
+  "output_digests": {
+    "6A-2_core_ssl.pt": {
+      "bytes": 103913645,
+      "sha256": "8ed5840a5e9f7f58cb67fdef533ec3b1dfc27404a5414b2f39cb7df9e0620b5b"
+    },
+    "6A-2_telemetry.json": {
+      "bytes": 17891,
+      "sha256": "be39754eb478962b165982f2f6bf0b41f1b569be0a39d1eac1c7703307d34d40"
+    }
+  },
+  "shard_id": "6A-2",
+  "stage": "6A",
+  "status": "completed"
+}

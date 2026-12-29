@@ -1,0 +1,20 @@
+{
+  "completed_at_utc": "2026-12-28T18:48:30.930686+00:00",
+  "metadata": {
+    "final_erank_ratio": 0.9988676951364535,
+    "shortcut_probe_auroc": 0.507562068888483
+  },
+  "output_digests": {
+    "6C-loco-pancreatic-cancer_ssl_core_ssl.pt": {
+      "bytes": 103913709,
+      "sha256": "da3776acfc06cf8723d99ca4419d8e65a03e2f3db4cf5b7f9ee6520a0514bc57"
+    },
+    "6C-loco-pancreatic-cancer_ssl_telemetry.json": {
+      "bytes": 17921,
+      "sha256": "f1afe3481dfae61b2d0d88a51f413331196273e173d8160c54fe455e2d511427"
+    }
+  },
+  "shard_id": "6C-loco-pancreatic-cancer_ssl",
+  "stage": "6A",
+  "status": "completed"
+}

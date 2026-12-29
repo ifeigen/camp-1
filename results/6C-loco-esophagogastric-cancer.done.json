@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T22:20:32.978971+00:00",
+  "metadata": {
+    "median_strict_loco_auroc": 0.4908687676253693,
+    "strict_loco_lineage": "Esophagogastric Cancer",
+    "verdict_e22": "FALSIFIED"
+  },
+  "output_digests": {
+    "6C-loco-esophagogastric-cancer_metrics.json": {
+      "bytes": 475,
+      "sha256": "61a31b2ff6a2b8ddab6e638a91968e79dc9a3e30984da246c13d5170eb88349b"
+    },
+    "6C-loco-esophagogastric-cancer_preds.parquet": {
+      "bytes": 26648,
+      "sha256": "eb8e675817b602869d05b7871e0a5182d60c6491dab2f15425fd55e8e819f29a"
+    }
+  },
+  "shard_id": "6C-loco-esophagogastric-cancer",
+  "stage": "6C-loco",
+  "status": "completed"
+}

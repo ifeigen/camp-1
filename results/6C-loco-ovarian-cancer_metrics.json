@@ -1,0 +1,17 @@
+{
+  "cancer_type_masked": true,
+  "lineage_prior_zeroed": true,
+  "median_strict_loco_auroc": 0.576087609174479,
+  "n_head3_train": 12670,
+  "n_held_out_eval": 415,
+  "n_ssl_train": 17048,
+  "organ_aurocs": {
+    "bone": 0.5302269466544933,
+    "brain": 0.6219482716944646,
+    "liver": 0.5199070847851336,
+    "lung": 0.6326566951566952
+  },
+  "shard_id": "6C-loco-ovarian-cancer",
+  "strict_loco_lineage": "Ovarian Cancer",
+  "verdict_e22": "PARTIAL-INCONCLUSIVE"
+}

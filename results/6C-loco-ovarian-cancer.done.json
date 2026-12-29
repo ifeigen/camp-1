@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T23:07:18.820861+00:00",
+  "metadata": {
+    "median_strict_loco_auroc": 0.576087609174479,
+    "strict_loco_lineage": "Ovarian Cancer",
+    "verdict_e22": "PARTIAL-INCONCLUSIVE"
+  },
+  "output_digests": {
+    "6C-loco-ovarian-cancer_metrics.json": {
+      "bytes": 468,
+      "sha256": "a4e24da7a0acdcca4856f6c6f371343a95aeedc5eedc7db69757fbbbf1b8a36c"
+    },
+    "6C-loco-ovarian-cancer_preds.parquet": {
+      "bytes": 24449,
+      "sha256": "f73815ad8e4d2b0e286dfb36fb40599860eab0b81aee7a5387aed1b14fe3b5dc"
+    }
+  },
+  "shard_id": "6C-loco-ovarian-cancer",
+  "stage": "6C-loco",
+  "status": "completed"
+}

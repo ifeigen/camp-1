@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T19:37:24.643154+00:00",
+  "metadata": {
+    "median_strict_loco_auroc": 0.5399957735128764,
+    "strict_loco_lineage": "Bladder Cancer",
+    "verdict_e22": "FALSIFIED"
+  },
+  "output_digests": {
+    "6C-loco-bladder-cancer_metrics.json": {
+      "bytes": 459,
+      "sha256": "d36b70feebf4f6296b2e402296fb7afd7d28c9a7900e38c392c950fc9fd44225"
+    },
+    "6C-loco-bladder-cancer_preds.parquet": {
+      "bytes": 35914,
+      "sha256": "16bba53d9a9e5d2df7fcc2ac94c9aae020b05dfa7f73d9a105eb06c8c70b53ef"
+    }
+  },
+  "shard_id": "6C-loco-bladder-cancer",
+  "stage": "6C-loco",
+  "status": "completed"
+}

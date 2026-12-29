@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T23:07:17.267928+00:00",
+  "metadata": {
+    "final_head3_bce": 0.4550831281777584,
+    "trunk_byte_identical": true,
+    "trunk_sha256": "34a9e512188488b8a6da4a011d509abba66713c3d9b497a2508cf47fe641c118"
+  },
+  "output_digests": {
+    "6C-loco-ovarian-cancer_head3_oof.parquet": {
+      "bytes": 865195,
+      "sha256": "c5bae21d1ba80c4a2668263576fc85780435a1c18aadc529d20b78209a71aca2"
+    },
+    "6C-loco-ovarian-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "b0f0e0c94f3bcabcf4d0f8475a1e35a6846c1301e812aeeef7c574ffa23b58f1"
+    }
+  },
+  "shard_id": "6C-loco-ovarian-cancer_head3",
+  "stage": "6B-tropism-frozen",
+  "status": "completed"
+}

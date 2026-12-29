@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T19:04:19.081067+00:00",
+  "metadata": {
+    "median_strict_loco_auroc": 0.5317567399322577,
+    "strict_loco_lineage": "Colorectal Cancer",
+    "verdict_e22": "FALSIFIED"
+  },
+  "output_digests": {
+    "6C-loco-colorectal-cancer_metrics.json": {
+      "bytes": 466,
+      "sha256": "9c2531f16716f99ee7f71a75df95a3d05d65e5ea5c5af959067da30cbec934a5"
+    },
+    "6C-loco-colorectal-cancer_preds.parquet": {
+      "bytes": 80349,
+      "sha256": "1614dc2407a35615879a0859f025f3d621e7dd80c7cd10d188bdf6317f7da2e1"
+    }
+  },
+  "shard_id": "6C-loco-colorectal-cancer",
+  "stage": "6C-loco",
+  "status": "completed"
+}

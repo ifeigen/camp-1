@@ -1,0 +1,26 @@
+{
+  "completed_at_utc": "2026-12-28T18:55:44.490379+00:00",
+  "metadata": {
+    "adapters_activated": true,
+    "scanb_none_intercept": 0.25109459132451567,
+    "temperature": 1.022980506279992,
+    "trunk_sha256": "47a45772b77704cfd43c4dd200b73246f00656e26e07c255853b563004a9061a"
+  },
+  "output_digests": {
+    "6B-core-s0_calibration.json": {
+      "bytes": 634870,
+      "sha256": "3867accb528b38162d97d0bf20dc0ca63c0121726bac3c353b36bf8f0613b4a9"
+    },
+    "6B-core-s0_core_model.pt": {
+      "bytes": 103913709,
+      "sha256": "ea604ec4825dfd490d572c376358ca168ff44b8959f96b6fec26eaee5d3288b1"
+    },
+    "6B-core-s0_oof.parquet": {
+      "bytes": 431781,
+      "sha256": "db48e688be435819575ba67cff7441ca4d723dbeaa34e7b1f446845c3c062285"
+    }
+  },
+  "shard_id": "6B-core-s0",
+  "stage": "6B-core",
+  "status": "completed"
+}

@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T01:31:33.427433+00:00",
+  "metadata": {
+    "final_head3_bce": 0.4644701877172957,
+    "trunk_byte_identical": true,
+    "trunk_sha256": "74933fe17a8b511004f9ac7264cb8621973d3c31fd1ac75be8dc5e1ee6ddea33"
+  },
+  "output_digests": {
+    "6C-loco-prostate-cancer_head3_oof.parquet": {
+      "bytes": 583885,
+      "sha256": "507b123651f70a42d8fe6be7a7e9102d10c07ea39b24c22c7295a50fa163d4fc"
+    },
+    "6C-loco-prostate-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "9f4f753a33cd7c744d30624f32d8dad06e40bd71b343e8d377a3c1cae2d6bd9c"
+    }
+  },
+  "shard_id": "6C-loco-prostate-cancer_head3",
+  "stage": "6B-tropism-frozen",
+  "status": "completed"
+}

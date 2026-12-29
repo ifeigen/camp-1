@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T23:50:31.067946+00:00",
+  "metadata": {
+    "median_strict_loco_auroc": 0.5357105986830404,
+    "strict_loco_lineage": "Hepatobiliary Cancer",
+    "verdict_e22": "FALSIFIED"
+  },
+  "output_digests": {
+    "6C-loco-hepatobiliary-cancer_metrics.json": {
+      "bytes": 470,
+      "sha256": "f319b7f65b88731d9e20ecee013bc7fdfcdd156d96d4ddca7f135406d7501249"
+    },
+    "6C-loco-hepatobiliary-cancer_preds.parquet": {
+      "bytes": 30353,
+      "sha256": "97d944c43ac3ffd994a7e31beea87b526e42bf47cc6059d104335fc56db6f992"
+    }
+  },
+  "shard_id": "6C-loco-hepatobiliary-cancer",
+  "stage": "6C-loco",
+  "status": "completed"
+}

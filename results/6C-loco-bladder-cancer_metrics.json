@@ -1,0 +1,17 @@
+{
+  "cancer_type_masked": true,
+  "lineage_prior_zeroed": true,
+  "median_strict_loco_auroc": 0.5399957735128764,
+  "n_head3_train": 12364,
+  "n_held_out_eval": 721,
+  "n_ssl_train": 17115,
+  "organ_aurocs": {
+    "bone": 0.6185847937509792,
+    "brain": 0.41520114942528735,
+    "liver": 0.5179589425491065,
+    "lung": 0.5620326044766464
+  },
+  "shard_id": "6C-loco-bladder-cancer",
+  "strict_loco_lineage": "Bladder Cancer",
+  "verdict_e22": "FALSIFIED"
+}

@@ -1,0 +1,20 @@
+{
+  "completed_at_utc": "2026-12-28T19:42:09.579495+00:00",
+  "metadata": {
+    "ipcw_stable": true,
+    "n_subsets": 8
+  },
+  "output_digests": {
+    "6C-moddrop-s4_moddrop_matrix.parquet": {
+      "bytes": 7656,
+      "sha256": "bc8dc3c062df0dc79a9c817f7692470a707dce8775569ee4d618c3d248881618"
+    },
+    "6C-moddrop-s4_moddrop_summary.json": {
+      "bytes": 3861,
+      "sha256": "6c1586541308aef5c5deb0ccd3b7d09e859aba991ef45397046dcb4bdbfde55f"
+    }
+  },
+  "shard_id": "6C-moddrop-s4",
+  "stage": "6C-moddrop",
+  "status": "completed"
+}

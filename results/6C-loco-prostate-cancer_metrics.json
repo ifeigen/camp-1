@@ -1,0 +1,17 @@
+{
+  "cancer_type_masked": true,
+  "lineage_prior_zeroed": true,
+  "median_strict_loco_auroc": 0.517321619590397,
+  "n_head3_train": 12032,
+  "n_held_out_eval": 1053,
+  "n_ssl_train": 16893,
+  "organ_aurocs": {
+    "bone": 0.4848818021894945,
+    "brain": 0.5497614369912995,
+    "liver": 0.5562698833510074,
+    "lung": 0.46672560814383923
+  },
+  "shard_id": "6C-loco-prostate-cancer",
+  "strict_loco_lineage": "Prostate Cancer",
+  "verdict_e22": "FALSIFIED"
+}

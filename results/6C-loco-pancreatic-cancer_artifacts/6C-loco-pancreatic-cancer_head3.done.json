@@ -1,0 +1,21 @@
+{
+  "completed_at_utc": "2026-12-28T19:13:54.658223+00:00",
+  "metadata": {
+    "final_head3_bce": 0.46444740216982994,
+    "trunk_byte_identical": true,
+    "trunk_sha256": "324f07823e5ed082c929cd0177259e5266ef98c9974cb23b8620267da11e13b3"
+  },
+  "output_digests": {
+    "6C-loco-pancreatic-cancer_head3_oof.parquet": {
+      "bytes": 562552,
+      "sha256": "701b329664d8c098235f50a3b05632765e25d2938dc1cf4944ea879bd90f63ba"
+    },
+    "6C-loco-pancreatic-cancer_head3_tropism_frozen.pt": {
+      "bytes": 96651523,
+      "sha256": "53e6dbda4ed880a4724ce0cb9a322b084d4df0f2f680752003c12d304c319d10"
+    }
+  },
+  "shard_id": "6C-loco-pancreatic-cancer_head3",
+  "stage": "6B-tropism-frozen",
+  "status": "completed"
+}
