@@ -5904,7 +5904,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             train_pcna_for_resid = sb_pcna_all[tr_sb_m]
 
             # Match fold-0 val samples to pre-tokenized stage_cache tokens for E3.2
-            sb_shard = load_stage_cache_shard(cache_dir, "scanb_drfi")
+            sb_shard = load_stage_cache_shard(cache_dir, "scanb_9206")
             sb_tok_map = {t.sample_id: t for t in sb_shard["tokens"]}
             va_pids_all = [str(merged_sb.index[i]) for i in va_sb_idx if str(merged_sb.index[i]) in sb_tok_map]
             va_ev_all = np.asarray([int(merged_sb.loc[pid, "event_cr"]) for pid in va_pids_all], dtype=np.int64)
