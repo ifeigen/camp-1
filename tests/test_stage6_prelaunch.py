@@ -29,11 +29,12 @@ from src.data.stage_cache_builder import (
     build_metabric_shard,
     build_scanb_shard,
 )
-from src.features.single_sample_tokens import EntityVocabulary, SingleSampleTokenizer
+from src.features.single_sample_tokens import EntityVocabulary, SampleInput, SingleSampleTokenizer
 from src.train.qualia_runner import (
     TIER2_NONBREAST_GEO_SLUGS,
     CaMP1ArchConfig,
     _align_cross_modal_targets,
+    _load_core_model_from_checkpoint,
     _load_real_depmap_ref_sets,
     build_synthetic_smoke_suite,
     main as runner_main,
@@ -41,9 +42,13 @@ from src.train.qualia_runner import (
     run_stage_6b_comp_classical,
     run_stage_6b_comp_neural,
     run_stage_6b_core,
+    run_stage_6b_tropism_forked,
     run_stage_6b_tropism_frozen,
     run_stage_6c_loco,
+    run_stage_6c_moddrop,
+    run_stage_6d_controls_e32,
     run_stage_6d_external_eval,
+    slice_tokens_for_modalities,
 )
 
 
@@ -960,3 +965,412 @@ def test_stage6d_cli_cpu_execution_no_cuda_assumptions(tmp_path: Path):
     assert rc == 0
     assert (out_dir / "6D-cpu-cli-test_summary.json").exists()
     assert (out_dir / "6D-cpu-cli-test.done.json").exists()
+
+
+# ---------------------------------------------------------------------------
+# 9. Gate V3 HB-V3-1: Adapter-activated checkpoint exact parity (max_abs_diff == 0.0)
+#    between run_stage_6c_moddrop / run_stage_6d_external_eval and CaMP1.from_checkpoints()
+# ---------------------------------------------------------------------------
+def test_hb_v3_1_adapter_activation_exact_parity_with_unified_camp1(tmp_path: Path):
+    from src.features.single_sample_tokens import collate_token_batches
+    from src.models import CaMP1
+    from src.train.qualia_runner import MODDROP_SUBSETS, atomic_torch_save
+
+    vocab = EntityVocabulary.from_files()
+    tokenizer = SingleSampleTokenizer(vocab=vocab)
+    suite = build_synthetic_smoke_suite(vocab, seed=71)
+    arch = CaMP1ArchConfig.compact_smoke()
+
+    # Build adapter-activated model with deliberately non-zero fc2 weights so bypassing adapters diverges
+    torch.manual_seed(71)
+    model = arch.build_core_model(include_ssl_heads=False)
+    model.activate_head_adapters(freeze_trunk=False)
+    with torch.no_grad():
+        model.head1.adapter.fc1.weight.fill_(0.25)
+        model.head1.adapter.fc2.weight.fill_(0.35)
+        model.head1.adapter.fc2.bias.fill_(0.40)
+        model.head2.adapter.fc1.weight.fill_(-0.20)
+        model.head2.adapter.fc2.weight.fill_(0.30)
+        model.head2.adapter.fc2.bias.fill_(-0.35)
+    model.eval()
+
+    core_ckpt = tmp_path / "core_adapters_active.pt"
+    atomic_torch_save(
+        {
+            "track": ModelTrack.CAMP1_CORE.value,
+            "arch_config": arch.__dict__,
+            "model_state_dict": model.state_dict(),
+            "adapters_activated": True,
+            "temperature": 1.15,
+            "scanb_none_intercept": -0.25,
+        },
+        core_ckpt,
+    )
+
+    # 1) Direct parity vs CaMP1.from_checkpoints() + prove adapter-off would differ
+    unified = CaMP1.from_checkpoints(core_ckpt, map_location="cpu")
+    loaded, blob, _ = _load_core_model_from_checkpoint(core_ckpt, device=torch.device("cpu"), arch_config=arch)
+    assert loaded.head1.adapter_active is True
+    assert loaded.head2.adapter_active is True
+
+    g2034_samples = suite["gse2034_data"]["samples"]
+    g2034_toks = [tokenizer.tokenize_sample(s, training=False) for s in g2034_samples]
+    batch = collate_token_batches(g2034_toks)
+    with torch.no_grad():
+        out_u = unified(batch, compute_cif_values=True, eval_times=[1.0, 2.0, 5.0], apply_calibration=False)
+        out_l = loaded(batch, compute_cif_values=True, eval_times=[1.0, 2.0, 5.0])
+        assert float((out_u.head1_cif - out_l.head1_cif).abs().max().item()) == 0.0
+        assert float((out_u.head2_cif - out_l.head2_cif).abs().max().item()) == 0.0
+
+        # Confirm bug-detection power: turning adapter_active=False changes CIF appreciably
+        loaded_off = arch.build_core_model(include_ssl_heads=False)
+        loaded_off.load_state_dict(blob["model_state_dict"], strict=True)
+        loaded_off.eval()
+        out_off = loaded_off(batch, compute_cif_values=True, eval_times=[1.0, 2.0, 5.0])
+        assert float((out_u.head1_cif - out_off.head1_cif).abs().max().item()) > 1e-3
+        assert float((out_u.head2_cif - out_off.head2_cif).abs().max().item()) > 1e-3
+
+    # 2) Stage 6C-moddrop exact parity + multi-tau (1.0, 2.0, 5.0) + NA guard on unstable tau=5.0
+    rng = np.random.default_rng(71)
+    # Short follow-up: n_at_risk >= 20 at 1.0 & 2.0 yr, n_at_risk == 0 at 5.0 yr
+    n_c3 = 45
+    c3_samples = (suite["core_samples"] * 2)[:n_c3]
+    c3_toks = [tokenizer.tokenize_sample(s, training=False) for s in c3_samples]
+    c3_times = np.linspace(1.2, 4.0, n_c3)
+    c3_events = np.array([1 if i % 4 == 0 else (2 if i % 7 == 0 else 0) for i in range(n_c3)], dtype=np.int64)
+
+    res_md = run_stage_6c_moddrop(
+        ShardConfig(
+            shard_id="6C-moddrop-parity",
+            stage="6C-moddrop",
+            seed=71,
+            batch_size=16,
+            output_dir=str(tmp_path / "out_md"),
+            checkpoint_dir=str(tmp_path / "ckpt_md"),
+            device="cpu",
+            use_amp_bf16=False,
+        ),
+        core_checkpoint=core_ckpt,
+        eval_samples=c3_toks,
+        eval_times=c3_times,
+        eval_events=c3_events,
+        eval_tau=1.0,
+        eval_taus=(1.0, 2.0, 5.0),
+        mask_unstable_ipcw=True,
+        arch_config=arch,
+    )
+    md_df = res_md["matrix_df"]
+    assert set(md_df["tau_years"].unique().tolist()) == {1.0, 2.0, 5.0}
+    # Verify unstable tau=5.0 is explicitly masked NA while tau=1.0 & 2.0 are finite
+    sub_5 = md_df[md_df["tau_years"] == 5.0]
+    assert (sub_5["ipcw_status"] == "NA_UNSTABLE_IPCW").all()
+    assert sub_5["blanche_auroc_def_i"].isna().all()
+    sub_2 = md_df[md_df["tau_years"] == 2.0]
+    assert (sub_2["ipcw_status"] == "OK").all()
+    assert sub_2["blanche_auroc_def_i"].notna().all()
+
+    # Exact parity on Full Multi-Omic mean CIF vs CaMP1.from_checkpoints()
+    full_subset_key = next(k for k in MODDROP_SUBSETS if "full" in k.lower())
+    full_toks = [slice_tokens_for_modalities(t, allowed_modalities=MODDROP_SUBSETS[full_subset_key]) for t in c3_toks]
+    with torch.no_grad():
+        u_full = unified(collate_token_batches(full_toks), compute_cif_values=True, eval_times=[1.0, 2.0, 5.0], apply_calibration=False)
+    for t_idx, tau_v in enumerate((1.0, 2.0, 5.0)):
+        row_f = md_df[(md_df["subset"] == full_subset_key) & (md_df["tau_years"] == tau_v)].iloc[0]
+        exp_h1 = float(u_full.head1_cif[:, 0, t_idx].mean().item())
+        exp_h2 = float(u_full.head2_cif[:, 0, t_idx].mean().item())
+        assert abs(float(row_f["mean_pred_h1_cif"]) - exp_h1) < 1e-6
+        assert abs(float(row_f["mean_pred_h2_cif"]) - exp_h2) < 1e-6
+
+    # 3) Stage 6D exact parity on GSE2034 calibrated predictions + W-V3-5 GSE65858 2yr/5yr=NA guard
+    r_trop = run_stage_6b_tropism_frozen(
+        ShardConfig(
+            shard_id="6B-trop-parity",
+            stage="6B-tropism-frozen",
+            track=ModelTrack.CAMP1_TROPISM_FROZEN,
+            seed=71,
+            epochs=1,
+            batch_size=16,
+            init_checkpoint=str(core_ckpt),
+            output_dir=str(tmp_path / "out_6d"),
+            checkpoint_dir=str(tmp_path / "ckpt_6d"),
+            device="cpu",
+            use_amp_bf16=False,
+            synthetic_smoke=True,
+        ),
+        samples=suite["msk_samples"][:20],
+        tokenizer=tokenizer,
+        targets=suite["msk_targets"][:20],
+        arch_config=arch,
+    )
+    # Short-FU Tier 2 GEO cohort mimicking GSE65858 (stable at 2y: n_at_risk >= 20, 0 at risk at 5y)
+    short_geo = {
+        "GSE65858": {
+            "samples": (g2034_toks * 4)[:40],
+            "times": np.linspace(1.0, 4.0, 40),
+            "events": np.array([1 if i % 3 == 0 else 0 for i in range(40)], dtype=np.int64),
+            "head": HeadName.HEAD2_RFS_PFI.value,
+            "endpoint": "RFS",
+        }
+    }
+    res_6d = run_stage_6d_external_eval(
+        ShardConfig(
+            shard_id="6D-parity",
+            stage="6D",
+            seed=71,
+            batch_size=len(g2034_toks),
+            output_dir=str(tmp_path / "out_6d"),
+            checkpoint_dir=str(tmp_path / "ckpt_6d"),
+            device="cpu",
+            use_amp_bf16=False,
+            synthetic_smoke=False,
+        ),
+        core_checkpoint=core_ckpt,
+        core_checkpoints=[core_ckpt],
+        tropism_checkpoint=r_trop["model_path"],
+        gse2034_data={"samples": g2034_toks, "times": suite["gse2034_data"]["times"], "events": suite["gse2034_data"]["events"]},
+        gse25066_data=suite["gse25066_data"],
+        tier2_geo_cohorts=short_geo,
+        metmap_data=suite["metmap_data"],
+        depmap_data=suite["depmap_data"],
+        tokenizer=tokenizer,
+        arch_config=arch,
+        n_depmap_nulls=10,
+    )
+    raw_df = pd.read_parquet(res_6d["raw_parquet_path"])
+    sub_2034 = raw_df[raw_df["cohort"] == "GSE2034"].reset_index(drop=True)
+    with torch.no_grad():
+        u_raw = unified(batch, compute_cif_values=True, eval_times=[5.0], apply_calibration=True, use_untreated_intercept=False)
+        u_same = unified(batch, compute_cif_values=True, eval_times=[5.0], apply_calibration=True, use_untreated_intercept=True)
+    diff_raw = np.max(np.abs(sub_2034["pred_prob_cross_era_raw"].to_numpy() - u_raw.head1_cif[:, 0, 0].numpy()))
+    diff_same = np.max(np.abs(sub_2034["pred_prob"].to_numpy() - u_same.head1_cif[:, 0, 0].numpy()))
+    assert float(diff_raw) == 0.0
+    assert float(diff_same) == 0.0
+
+    # W-V3-5 assertions on GSE65858
+    g65 = res_6d["summary"]["tier2_geo"]["GSE65858"]
+    assert g65["ipcw_stable"] is False
+    assert g65["ipcw_5yr_status"] == "NA_UNSTABLE_IPCW"
+    assert g65["auroc_5yr"] is None
+    assert g65["ipcw_brier_5yr"] is None
+    assert g65["ipcw_stable_2yr"] is True
+    assert np.isfinite(g65["auroc_2yr"])
+    assert "RFS_2yr" in set(raw_df[raw_df["cohort"] == "GSE65858"]["endpoint"])
+
+
+# ---------------------------------------------------------------------------
+# 10. Gate V3 HB-V3-2 + W-V3-4: Dedicated $0 CPU shard `run_stage_6d_controls_e32`
+# ---------------------------------------------------------------------------
+def test_hb_v3_2_controls_e32_runner_full_suite(tmp_path: Path):
+    from src.baselines.comparators import ONCOTYPE_ALL_GENES, PAM50_GENES
+    from src.eval.controls_and_biology import load_meta_pcna_genes
+
+    vocab = EntityVocabulary.from_files()
+    tokenizer = SingleSampleTokenizer(vocab=vocab)
+    suite = build_synthetic_smoke_suite(vocab, seed=83)
+    arch = CaMP1ArchConfig.compact_smoke()
+    out_dir = tmp_path / "out_ctrl"
+    ckpt_dir = tmp_path / "ckpt_ctrl"
+
+    r6a = run_stage_6a_ssl(
+        ShardConfig(
+            shard_id="6a-ctrl",
+            stage="6A",
+            seed=83,
+            epochs=1,
+            batch_size=16,
+            checkpoint_dir=str(ckpt_dir),
+            output_dir=str(out_dir),
+            device="cpu",
+            use_amp_bf16=False,
+            synthetic_smoke=True,
+        ),
+        samples=suite["core_samples"][:24],
+        tokenizer=tokenizer,
+        arch_config=arch,
+        sample_lineages=suite["core_lineages"][:24],
+    )
+    r6b = run_stage_6b_core(
+        ShardConfig(
+            shard_id="6b-ctrl",
+            stage="6B-core",
+            seed=83,
+            epochs=1,
+            batch_size=16,
+            init_checkpoint=r6a["model_path"],
+            checkpoint_dir=str(ckpt_dir),
+            output_dir=str(out_dir),
+            device="cpu",
+            use_amp_bf16=False,
+            synthetic_smoke=True,
+        ),
+        samples=suite["core_samples"][:24],
+        tokenizer=tokenizer,
+        times=suite["core_times"][:24],
+        events=suite["core_events"][:24],
+        head_indicators=suite["core_heads"][:24],
+        is_train_mask=suite["core_train_mask"][:24],
+        treat_groups=suite["core_treat_groups"][:24],
+        arch_config=arch,
+    )
+    r_fork = run_stage_6b_tropism_forked(
+        ShardConfig(
+            shard_id="6B-tropism-forked",
+            stage="6B-tropism-forked",
+            track=ModelTrack.CAMP1_TROPISM_FORKED,
+            seed=83,
+            epochs=1,
+            batch_size=12,
+            init_checkpoint=r6b["model_path"],
+            checkpoint_dir=str(ckpt_dir),
+            output_dir=str(out_dir),
+            device="cpu",
+            use_amp_bf16=False,
+            synthetic_smoke=True,
+        ),
+        msk_samples=suite["msk_samples"][:16],
+        msk_targets=suite["msk_targets"][:16],
+        ssl_paired_samples=suite["paired_tcga_cptac2"][:8],
+        tokenizer=tokenizer,
+        arch_config=arch,
+    )
+
+    # Synthetic expression matrices covering meta-PCNA + PAM50 + Oncotype21 + pathway genes
+    pcna_genes = load_meta_pcna_genes()
+    gene_pool = sorted(
+        set(pcna_genes[:40])
+        | set(PAM50_GENES)
+        | set(ONCOTYPE_ALL_GENES)
+        | set(vocab.pathway_genes[0][:25])
+        | set(vocab.pathway_genes[1][:25])
+        | set(vocab.pathway_genes[13][:25])
+        | set(vocab.pathway_genes[43][:25])
+        | set(vocab.pathway_genes[50][:25])
+    )
+    rng = np.random.default_rng(83)
+    n_sb, n_g = 30, 20
+    sb_ids = [f"SB_{i}" for i in range(n_sb)]
+    g_ids = [f"GSM_{i}" for i in range(n_g)]
+    sb_expr = pd.DataFrame(rng.normal(6.0, 1.5, size=(n_sb, len(gene_pool))), index=sb_ids, columns=gene_pool)
+    g_expr = pd.DataFrame(rng.normal(6.0, 1.5, size=(n_g, len(gene_pool))), index=g_ids, columns=gene_pool)
+
+    sb_times = rng.uniform(1.0, 8.0, size=n_sb)
+    sb_events = np.array([1 if i % 3 == 0 else 0 for i in range(n_sb)], dtype=np.int64)
+    g_times = rng.uniform(1.0, 8.0, size=n_g)
+    g_events = np.array([1 if i % 3 == 0 else 0 for i in range(n_g)], dtype=np.int64)
+
+    msk_toks = [tokenizer.tokenize_sample(s, training=False) for s in suite["msk_samples"][:20]]
+    c3_toks = [tokenizer.tokenize_sample(s, training=False) for s in suite["paired_tcga_cptac2"][:8]]
+    sb_toks = [
+        tokenizer.tokenize_sample(SampleInput(sample_id=sid, cohort_name="SCANB.9206", rna=sb_expr.loc[sid], clinical_dict={"CANCER_TYPE": 0}, lineage_id=0), training=False)
+        for sid in sb_ids[:8]
+    ]
+    g_toks = [
+        tokenizer.tokenize_sample(SampleInput(sample_id=gid, cohort_name="GSE2034", rna=g_expr.loc[gid], clinical_dict={"CANCER_TYPE": 0}, lineage_id=0), training=False)
+        for gid in g_ids[:8]
+    ]
+
+    res_ctrl = run_stage_6d_controls_e32(
+        ShardConfig(
+            shard_id="6D-controls-e32",
+            stage="6D-controls-e32",
+            seed=83,
+            batch_size=8,
+            output_dir=str(out_dir),
+            checkpoint_dir=str(ckpt_dir),
+            device="cpu",
+            use_amp_bf16=False,
+        ),
+        core_checkpoint=r6b["model_path"],
+        vocab=vocab,
+        tokenizer=tokenizer,
+        venet_cohorts={
+            "SCANB.9206": {
+                "expr_df": sb_expr,
+                "times": sb_times,
+                "events": sb_events,
+                "pred_score": rng.uniform(0.05, 0.5, size=n_sb),
+                "clinical_df": pd.DataFrame({"AGE": rng.uniform(40, 75, size=n_sb)}, index=sb_ids),
+                "tau": 5.0,
+            },
+            "GSE2034": {
+                "expr_df": g_expr,
+                "times": g_times,
+                "events": g_events,
+                "pred_score": rng.uniform(0.05, 0.5, size=n_g),
+                "clinical_df": None,
+                "tau": 5.0,
+            },
+        },
+        meta_pcna_genes=pcna_genes,
+        msk_panel_data={
+            "gene_panels": ["IMPACT341", "IMPACT410", "IMPACT468"] * 6 + ["IMPACT468", "IMPACT410"],
+            "targets": suite["msk_targets"][:20],
+            "folds": np.arange(20, dtype=np.int64) % 5,
+            "tokens": msk_toks,
+        },
+        e32_data={
+            "train_expr_for_resid": sb_expr.iloc[8:],
+            "train_pcna_for_resid": rng.normal(0.0, 0.1, size=n_sb - 8),
+            "rna_cohorts": {
+                "SCANB_fold0": {
+                    "tokens": sb_toks,
+                    "expr_df": sb_expr.iloc[:8],
+                    "pcna_scores": rng.normal(0.0, 0.1, size=8),
+                    "lineage_id": 0,
+                    "head": 1,
+                    "tau": 5.0,
+                    "cancer_group": "breast",
+                },
+                "GSE2034": {
+                    "tokens": g_toks,
+                    "expr_df": g_expr.iloc[:8],
+                    "pcna_scores": rng.normal(0.0, 0.1, size=8),
+                    "lineage_id": 0,
+                    "head": 1,
+                    "tau": 5.0,
+                    "cancer_group": "breast",
+                },
+            },
+            "cptac3_tokens": c3_toks,
+            "cptac3_cancers": ["PDAC", "PDAC", "PDAC", "LUAD", "LUAD", "CCRCC", "GBM", "HNSCC"],
+            "pathway_indices": [0, 1, 12, 13, 17, 43, 50],
+        },
+        forked_eval_data={
+            "forked_checkpoint": r_fork["model_path"],
+            "tokens": msk_toks,
+            "targets": suite["msk_targets"][:20],
+            "lineages": suite["msk_lineages"][:20],
+            "folds": np.arange(20, dtype=np.int64) % 5,
+            "eval_fold": 0,
+        },
+        genefu_breast_cohorts={
+            "GSE2034": {"expr_df": g_expr, "times": g_times, "events": g_events, "tau": 5.0},
+        },
+        n_venet_random=10,
+        max_panel_latent_samples=20,
+        arch_config=arch,
+    )
+
+    assert res_ctrl["status"] == "completed"
+    summ = res_ctrl["summary"]
+    # E1.3 Venet + meta-PCNA Cox
+    assert (out_dir / "venet_nulls.parquet").exists()
+    vdf = pd.read_parquet(out_dir / "venet_nulls.parquet")
+    assert len(vdf) == 20  # 2 cohorts x 10 draws
+    assert "SCANB.9206" in summ["e1_3_venet_random_signatures"]
+    assert "adjusted" in summ["e1_3_meta_pcna_cox"]["SCANB.9206"]
+    # E2.1 GENE_PANEL probe
+    assert set(summ["e2_1_gene_panel_probe"]["per_target"].keys()) == {"p_met", "brain", "bone", "liver", "lung", "kidney"}
+    assert "latent_z_to_impact468_probe" in summ["e2_1_gene_panel_probe"]
+    # E3.2 Dual proliferation ablation
+    assert (out_dir / "6D-controls-e32_e32_programs.parquet").exists()
+    assert summ["e3_2_dual_proliferation_ablation"]["verdict_e32"] in {
+        "CONFIRMED",
+        "PARTIAL-INCONCLUSIVE",
+        "FALSIFIED",
+    }
+    # W-V3-4 polishes
+    assert (out_dir / "6B-tropism-forked_fold0_oof.parquet").exists()
+    assert summ["w_v3_4_tropism_forked_fold0"]["eval_fold"] == 0
+    assert (out_dir / "6D-controls-e32_genefu_breast.parquet").exists()
+    assert "PAM50_canonical" in summ["w_v3_4_genefu_breast_proxies"]["GSE2034"]

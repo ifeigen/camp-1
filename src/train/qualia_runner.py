@@ -101,13 +101,23 @@ from src.data.ingest_and_manifest import (
 )
 from src.eval.controls_and_biology import (
     DEFAULT_METMAP_VIEWS,
+    PROLIFERATION_PATHWAY_NAMES,
+    _precompute_sample_ranks_n1,
+    _singscore_from_ranks,
+    aggregate_deep_ensemble,
+    apply_meta_pcna_residualizer,
     apply_symmetric_depmap_universe_filter,
     build_direction_split_reference_sets,
     classify_experiment_verdict,
-    aggregate_deep_ensemble,
+    dual_proliferation_ablation_audit,
     evaluate_metmap_zeroshot,
+    fit_meta_pcna_residualizer,
+    load_meta_pcna_genes,
+    multivariable_meta_pcna_cox_check,
     run_depmap_chronos_regression,
+    run_gene_panel_shortcut_probe,
     run_modality_mask_shortcut_probe,
+    run_venet_random_signature_null,
     sample_4d_matched_nulls,
 )
 from src.features.single_sample_tokens import (
@@ -1081,6 +1091,66 @@ def slice_tokens_for_modalities(
         lineage_id=eff_lineage_id,
         lineage_prior_logits=eff_prior,
     )
+
+
+def _drop_entities_from_token(
+    tok: SingleSampleTokens,
+    drop_entity_ids: Iterable[int],
+) -> SingleSampleTokens:
+    """Counterfactually remove specified entity IDs from a SingleSampleTokens object (zero [MISSING] tokens)."""
+    drop_set = {int(e) for e in drop_entity_ids}
+    if not drop_set or len(tok.entity_ids) == 0:
+        return tok
+    keep = np.asarray([int(e) not in drop_set for e in tok.entity_ids], dtype=bool)
+    if bool(np.all(keep)):
+        return tok
+    new_eids = tok.entity_ids[keep]
+    new_mm = tok.modality_mask[keep]
+    obs_flags = new_mm.any(axis=0) if len(new_eids) > 0 else np.zeros(N_MODALITIES, dtype=bool)
+    return SingleSampleTokens(
+        sample_id=tok.sample_id,
+        cohort_name=tok.cohort_name,
+        entity_ids=new_eids,
+        modality_mask=new_mm,
+        observed_modality_flags=obs_flags,
+        rna_pathway_subfactors=tok.rna_pathway_subfactors[keep],
+        rna_scalar=tok.rna_scalar[keep],
+        prot_pathway_subfactors=tok.prot_pathway_subfactors[keep],
+        prot_scalar=tok.prot_scalar[keep],
+        phospho_scalar=tok.phospho_scalar[keep],
+        dna_features=tok.dna_features[keep],
+        global_scalar=tok.global_scalar[keep],
+        clinical_scalar=tok.clinical_scalar[keep],
+        clinical_cat_ids=tok.clinical_cat_ids[keep],
+        lineage_id=int(tok.lineage_id),
+        lineage_prior_logits=(
+            tok.lineage_prior_logits.copy() if tok.lineage_prior_logits is not None else None
+        ),
+    )
+
+
+def _load_core_model_from_checkpoint(
+    ckpt_path: Path | str,
+    *,
+    device: torch.device,
+    arch_config: Optional[CaMP1ArchConfig] = None,
+) -> tuple[CaMP1CoreModel, dict[str, Any], CaMP1ArchConfig]:
+    """Load a CaMP-1 survival checkpoint with exact adapter-activation & strict=True parity (HB-V3-1).
+
+    Matches `CaMP1.from_checkpoints()` identically: checks `blob.get("adapters_activated", False)`,
+    calls `activate_head_adapters(freeze_trunk=False)` when True, strips any `ssl_heads.*` keys,
+    and loads `trunk.*`, `head1.*`, and `head2.*` with `strict=True`.
+    """
+    blob = torch.load(Path(ckpt_path), map_location=device, weights_only=False)
+    arch = arch_config or CaMP1ArchConfig(**blob["arch_config"])
+    model = arch.build_core_model(include_ssl_heads=False).to(device)
+    if bool(blob.get("adapters_activated", False)):
+        model.activate_head_adapters(freeze_trunk=False)
+    raw_sd = blob["model_state_dict"]
+    core_sd = {k: v for k, v in raw_sd.items() if not k.startswith("ssl_heads.")}
+    model.load_state_dict(core_sd, strict=True)
+    model.eval()
+    return model, blob, arch
 
 
 def _get_base_tokens(
@@ -2952,6 +3022,8 @@ def run_stage_6c_moddrop(
     eval_times: Sequence[float] | np.ndarray,
     eval_events: Sequence[int] | np.ndarray,
     eval_tau: float,
+    eval_taus: Optional[Sequence[float]] = None,
+    mask_unstable_ipcw: bool = False,
     tokenizer: Optional[SingleSampleTokenizer] = None,
     arch_config: Optional[CaMP1ArchConfig] = None,
     token_cache: Optional[dict[str, SingleSampleTokens]] = None,
@@ -2962,15 +3034,21 @@ def run_stage_6c_moddrop(
         return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
 
     device = resolve_device(config.device)
-    blob = torch.load(Path(core_checkpoint), map_location=device, weights_only=False)
-    arch = arch_config or CaMP1ArchConfig(**blob["arch_config"])
-    model = arch.build_core_model(include_ssl_heads=False).to(device)
-    model.load_state_dict(blob["model_state_dict"], strict=False)
-    model.eval()
+    model, blob, _arch = _load_core_model_from_checkpoint(
+        core_checkpoint, device=device, arch_config=arch_config
+    )
+    adapters_active = bool(blob.get("adapters_activated", False))
+
+    taus_list = [float(t) for t in (eval_taus if eval_taus is not None else (eval_tau,))]
+    if not taus_list:
+        raise ValueError("eval_taus must be non-empty.")
 
     t_arr = np.asarray(eval_times, dtype=np.float64)
     e_arr = np.asarray(eval_events, dtype=np.int64)
-    stab = check_ipcw_stability(t_arr, e_arr, tau=eval_tau)
+    stab_by_tau: dict[str, dict[str, Any]] = {
+        f"{tau_v:g}": check_ipcw_stability(t_arr, e_arr, tau=tau_v) for tau_v in taus_list
+    }
+    primary_stab = stab_by_tau[f"{taus_list[0]:g}"]
 
     base_eval_tokens = _get_base_tokens(eval_samples, tokenizer, cache=token_cache)
     rows: list[dict[str, Any]] = []
@@ -2986,39 +3064,62 @@ def run_stage_6c_moddrop(
             batch_size=config.batch_size,
             use_amp_bf16=config.use_amp_bf16,
             compute_cif_values=True,
-            eval_times=[eval_tau],
+            eval_times=taus_list,
         )
-        # Head 2 PFS/RFS risk (or Head 1 DMFS risk) at eval_tau
-        cif_h2 = out["head2_cif"][:, 0, 0].numpy().astype(np.float64)
-        cif_h1 = out["head1_cif"][:, 0, 0].numpy().astype(np.float64)
+        mean_obs = float(np.mean([len(t.entity_ids) for t in toks]))
+        for t_idx, tau_v in enumerate(taus_list):
+            stab_t = stab_by_tau[f"{tau_v:g}"]
+            # Head 2 PFS/RFS risk (or Head 1 DMFS risk) at tau_v
+            cif_h2 = out["head2_cif"][:, 0, t_idx].numpy().astype(np.float64)
+            cif_h1 = out["head1_cif"][:, 0, t_idx].numpy().astype(np.float64)
 
-        auroc = blanche_time_dependent_auc(
-            t_arr, e_arr, cif_h2, tau=eval_tau, cause=1, definition="i", enforce_stability=False
-        )
-        cindex = wolbers_truncated_c_index(
-            t_arr, e_arr, cif_h2, tau=eval_tau, cause=1, enforce_stability=False
-        )
-        brier = ipcw_brier_score(
-            t_arr, e_arr, cif_h2, tau=eval_tau, cause=1, enforce_stability=False
-        )
-        bss = ipcw_brier_skill_score(
-            t_arr, e_arr, cif_h2, tau=eval_tau, cause=1, enforce_stability=False
-        )
-        rows.append(
-            {
-                "subset": subset_name,
-                "n_samples": len(eval_samples),
-                "mean_observed_entities": float(np.mean([len(t.entity_ids) for t in toks])),
-                "tau_years": float(eval_tau),
-                "ipcw_stable": bool(stab["stable"]),
-                "blanche_auroc_def_i": float(auroc),
-                "wolbers_cindex": float(cindex),
-                "ipcw_brier": float(brier),
-                "ipcw_bss": float(bss),
-                "mean_pred_h1_cif": float(np.mean(cif_h1)),
-                "mean_pred_h2_cif": float(np.mean(cif_h2)),
-            }
-        )
+            if mask_unstable_ipcw and not bool(stab_t["stable"]):
+                auroc_val: Optional[float] = None
+                cindex_val: Optional[float] = None
+                brier_val: Optional[float] = None
+                bss_val: Optional[float] = None
+                ipcw_status = "NA_UNSTABLE_IPCW"
+            else:
+                auroc_val = float(
+                    blanche_time_dependent_auc(
+                        t_arr, e_arr, cif_h2, tau=tau_v, cause=1, definition="i", enforce_stability=False
+                    )
+                )
+                cindex_val = float(
+                    wolbers_truncated_c_index(
+                        t_arr, e_arr, cif_h2, tau=tau_v, cause=1, enforce_stability=False
+                    )
+                )
+                brier_val = float(
+                    ipcw_brier_score(
+                        t_arr, e_arr, cif_h2, tau=tau_v, cause=1, enforce_stability=False
+                    )
+                )
+                bss_val = float(
+                    ipcw_brier_skill_score(
+                        t_arr, e_arr, cif_h2, tau=tau_v, cause=1, enforce_stability=False
+                    )
+                )
+                ipcw_status = "OK" if bool(stab_t["stable"]) else "UNSTABLE_UNMASKED"
+
+            rows.append(
+                {
+                    "subset": subset_name,
+                    "n_samples": len(eval_samples),
+                    "mean_observed_entities": mean_obs,
+                    "tau_years": float(tau_v),
+                    "ipcw_stable": bool(stab_t["stable"]),
+                    "ipcw_status": ipcw_status,
+                    "n_at_risk": int(stab_t["n_at_risk"]),
+                    "g_tau": float(stab_t["g_tau"]),
+                    "blanche_auroc_def_i": auroc_val,
+                    "wolbers_cindex": cindex_val,
+                    "ipcw_brier": brier_val,
+                    "ipcw_bss": bss_val,
+                    "mean_pred_h1_cif": float(np.mean(cif_h1)),
+                    "mean_pred_h2_cif": float(np.mean(cif_h2)),
+                }
+            )
 
     df = pd.DataFrame(rows)
     out_dir = Path(config.output_dir)
@@ -3029,9 +3130,12 @@ def run_stage_6c_moddrop(
     atomic_json_write(
         {
             "shard_id": config.shard_id,
-            "n_subsets": len(rows),
-            "subsets": [r["subset"] for r in rows],
-            "ipcw_stability": stab,
+            "adapters_activated": adapters_active,
+            "n_subsets": len(MODDROP_SUBSETS),
+            "taus_years": taus_list,
+            "subsets": list(MODDROP_SUBSETS.keys()),
+            "ipcw_stability": primary_stab,
+            "ipcw_stability_by_tau": stab_by_tau,
             "rows": rows,
         },
         summary_path,
@@ -3041,7 +3145,12 @@ def run_stage_6c_moddrop(
         config.shard_id,
         [parquet_path, summary_path],
         stage=config.stage,
-        metadata={"n_subsets": len(rows), "ipcw_stable": bool(stab["stable"])},
+        metadata={
+            "n_subsets": len(MODDROP_SUBSETS),
+            "taus_years": taus_list,
+            "adapters_activated": adapters_active,
+            "ipcw_stable": bool(primary_stab["stable"]),
+        },
     )
     return {
         "status": "completed",
@@ -3155,15 +3264,15 @@ def run_stage_6d_external_eval(
     ckpt_list = [Path(p) for p in core_checkpoints] if core_checkpoints else [Path(core_checkpoint)]
 
     member_specs: list[tuple[nn.Module, float, float]] = []
+    member_adapters_activated: list[bool] = []
     arch: Optional[CaMP1ArchConfig] = arch_config
     for ck_idx, ck_path in enumerate(ckpt_list):
-        blob = torch.load(ck_path, map_location=device, weights_only=False)
-        arch_m = arch_config or CaMP1ArchConfig(**blob["arch_config"])
+        m_eval, blob, arch_m = _load_core_model_from_checkpoint(
+            ck_path, device=device, arch_config=arch_config
+        )
         if ck_idx == 0 and arch is None:
             arch = arch_m
-        m_eval = arch_m.build_core_model(include_ssl_heads=False).to(device)
-        m_eval.load_state_dict(blob["model_state_dict"], strict=False)
-        m_eval.eval()
+        member_adapters_activated.append(bool(blob.get("adapters_activated", False)))
         m_temp = float(blob.get("temperature", temperature))
         m_shift = float(blob.get("scanb_none_intercept", scanb_none_intercept))
         member_specs.append((m_eval, m_temp, m_shift))
@@ -3342,23 +3451,112 @@ def run_stage_6d_external_eval(
             member_arr = ens_c["h1_raw_f1_members"] if use_head1 else ens_c["h2_raw_f1_members"]
             p_mean, uq_c, uq_m_c = _ensemble_mean_and_uq(member_arr)
 
-            auc_c = blanche_time_dependent_auc(
-                c_times, c_events, p_mean, tau=tau_5yr, cause=1, definition="i", enforce_stability=False
-            )
-            cidx_c = wolbers_truncated_c_index(
-                c_times, c_events, p_mean, tau=tau_5yr, cause=1, enforce_stability=False
-            )
-            brier_c = ipcw_brier_score(
-                c_times, c_events, p_mean, tau=tau_5yr, cause=1, enforce_stability=False
-            )
-            bss_c = ipcw_brier_skill_score(
-                c_times, c_events, p_mean, tau=tau_5yr, cause=1, enforce_stability=False
-            )
             stab_c = check_ipcw_stability(c_times, c_events, tau=tau_5yr)
-            cal_c = austin_competing_risk_calibration(c_times, c_events, p_mean, tau=tau_5yr, cause=1)
-            uq_res_c = ipcw_auroc_error_and_aurc(
-                c_times, c_events, p_mean, uq_c, tau=tau_5yr, cause=1, enforce_stability=False
-            )
+            mask_5yr_na = (not bool(stab_c["stable"])) and (not bool(config.synthetic_smoke))
+            if mask_5yr_na:
+                auc_c_out: Optional[float] = None
+                cidx_c_out: Optional[float] = None
+                brier_c_out: Optional[float] = None
+                bss_c_out: Optional[float] = None
+                ece_c_out: Optional[float] = None
+                slope_c_out: Optional[float] = None
+                auroc_err_out: Optional[float] = None
+                aurc_out: Optional[float] = None
+                ipcw_5yr_status = "NA_UNSTABLE_IPCW"
+            else:
+                auc_c_out = float(
+                    blanche_time_dependent_auc(
+                        c_times, c_events, p_mean, tau=tau_5yr, cause=1, definition="i", enforce_stability=False
+                    )
+                )
+                cidx_c_out = float(
+                    wolbers_truncated_c_index(
+                        c_times, c_events, p_mean, tau=tau_5yr, cause=1, enforce_stability=False
+                    )
+                )
+                brier_c_out = float(
+                    ipcw_brier_score(
+                        c_times, c_events, p_mean, tau=tau_5yr, cause=1, enforce_stability=False
+                    )
+                )
+                bss_c_out = float(
+                    ipcw_brier_skill_score(
+                        c_times, c_events, p_mean, tau=tau_5yr, cause=1, enforce_stability=False
+                    )
+                )
+                cal_c = austin_competing_risk_calibration(c_times, c_events, p_mean, tau=tau_5yr, cause=1)
+                uq_res_c = ipcw_auroc_error_and_aurc(
+                    c_times, c_events, p_mean, uq_c, tau=tau_5yr, cause=1, enforce_stability=False
+                )
+                ece_c_out = cal_c["ece"]
+                slope_c_out = cal_c["slope"]
+                auroc_err_out = uq_res_c["auroc_error"]
+                aurc_out = uq_res_c["aurc"]
+                ipcw_5yr_status = "OK" if bool(stab_c["stable"]) else "UNSTABLE_SYNTHETIC"
+
+            # W-V3-5: Stability-safe tau=2.0 yr fallback whenever tau=5.0 yr fails IPCW stability (e.g. GSE65858)
+            fallback_2yr: dict[str, Any] = {}
+            if not bool(stab_c["stable"]):
+                tau_2yr = 2.0
+                stab_2yr = check_ipcw_stability(c_times, c_events, tau=tau_2yr)
+                ens_c2 = _eval_core_ensemble_on_tokens(
+                    member_specs,
+                    c_toks,
+                    device=device,
+                    batch_size=config.batch_size,
+                    use_amp_bf16=config.use_amp_bf16,
+                    tau=tau_2yr,
+                )
+                member_arr2 = ens_c2["h1_raw_f1_members"] if use_head1 else ens_c2["h2_raw_f1_members"]
+                p_mean2, uq_c2, uq_m_c2 = _ensemble_mean_and_uq(member_arr2)
+                cal_2yr = austin_competing_risk_calibration(c_times, c_events, p_mean2, tau=tau_2yr, cause=1)
+                uq_res_2yr = ipcw_auroc_error_and_aurc(
+                    c_times, c_events, p_mean2, uq_c2, tau=tau_2yr, cause=1, enforce_stability=False
+                )
+                fallback_2yr = {
+                    "ipcw_stable_2yr": bool(stab_2yr["stable"]),
+                    "n_at_risk_2yr": int(stab_2yr["n_at_risk"]),
+                    "g_tau_2yr": float(stab_2yr["g_tau"]),
+                    "auroc_2yr": float(
+                        blanche_time_dependent_auc(
+                            c_times, c_events, p_mean2, tau=tau_2yr, cause=1, definition="i", enforce_stability=False
+                        )
+                    ),
+                    "wolbers_cindex_2yr": float(
+                        wolbers_truncated_c_index(
+                            c_times, c_events, p_mean2, tau=tau_2yr, cause=1, enforce_stability=False
+                        )
+                    ),
+                    "ipcw_brier_2yr": float(
+                        ipcw_brier_score(
+                            c_times, c_events, p_mean2, tau=tau_2yr, cause=1, enforce_stability=False
+                        )
+                    ),
+                    "ipcw_bss_2yr": float(
+                        ipcw_brier_skill_score(
+                            c_times, c_events, p_mean2, tau=tau_2yr, cause=1, enforce_stability=False
+                        )
+                    ),
+                    "ece_2yr": cal_2yr["ece"],
+                    "slope_2yr": cal_2yr["slope"],
+                    "ipcw_auroc_error_2yr": uq_res_2yr["auroc_error"],
+                    "ipcw_aurc_2yr": uq_res_2yr["aurc"],
+                }
+                for s, p2_i, u2_i, t_i, e_i in zip(c_samples, p_mean2, uq_c2, c_times, c_events):
+                    raw_pred_records.append(
+                        {
+                            "sample_id": s.sample_id,
+                            "cohort": str(c_name),
+                            "track": ModelTrack.CAMP1_CORE.value,
+                            "endpoint": f"{c_endpoint}_2yr",
+                            "time_years": float(t_i),
+                            "event": int(e_i),
+                            "pred_prob": float(p2_i),
+                            "epistemic_uq": float(u2_i),
+                            "uq_method": uq_m_c2,
+                        }
+                    )
+
             adj_ctx_list = c_data.get("adj_ctx")
             stratum_metrics: dict[str, Any] = {}
             if adj_ctx_list is not None and len(adj_ctx_list) == len(c_samples):
@@ -3397,15 +3595,19 @@ def run_stage_6d_external_eval(
                 "endpoint": c_endpoint,
                 "n_ensemble_members": int(ens_c["n_members"]),
                 "uq_method": uq_m_c,
-                "auroc_5yr": float(auc_c),
-                "wolbers_cindex_5yr": float(cidx_c),
-                "ipcw_brier_5yr": float(brier_c),
-                "ipcw_bss_5yr": float(bss_c),
                 "ipcw_stable": bool(stab_c["stable"]),
-                "ece_5yr": cal_c["ece"],
-                "slope_5yr": cal_c["slope"],
-                "ipcw_auroc_error": uq_res_c["auroc_error"],
-                "ipcw_aurc": uq_res_c["aurc"],
+                "ipcw_5yr_status": ipcw_5yr_status,
+                "n_at_risk_5yr": int(stab_c["n_at_risk"]),
+                "g_tau_5yr": float(stab_c["g_tau"]),
+                "auroc_5yr": auc_c_out,
+                "wolbers_cindex_5yr": cidx_c_out,
+                "ipcw_brier_5yr": brier_c_out,
+                "ipcw_bss_5yr": bss_c_out,
+                "ece_5yr": ece_c_out,
+                "slope_5yr": slope_c_out,
+                "ipcw_auroc_error": auroc_err_out,
+                "ipcw_aurc": aurc_out,
+                **fallback_2yr,
                 **({"strata": stratum_metrics} if stratum_metrics else {}),
             }
 
@@ -3547,6 +3749,7 @@ def run_stage_6d_external_eval(
 
     summary_payload = {
         "shard_id": config.shard_id,
+        "member_adapters_activated": member_adapters_activated,
         "gse2034": gse2034_summary,
         **({"gse7390": gse7390_summary} if gse7390_summary is not None else {}),
         "gse25066": {
@@ -3594,6 +3797,741 @@ def run_stage_6d_external_eval(
         "shard_id": config.shard_id,
         "raw_parquet_path": str(raw_parquet_path),
         "raw_jsonl_gz_path": str(raw_jsonl_gz_path),
+        "summary_path": str(summary_path),
+        "done_path": str(done_path),
+        "summary": summary_payload,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Stage 6D-Controls-E32: $0 CPU Controls (Venet/meta-PCNA, GENE_PANEL, E3.2, W-V3-4)
+# ---------------------------------------------------------------------------
+def _compute_n1_singscore_series(
+    expr_df: pd.DataFrame,
+    gene_symbols: Sequence[str],
+) -> np.ndarray:
+    """Compute strictly N=1 singscore for `gene_symbols` on `expr_df` (samples x genes)."""
+    ranks, n_valid = _precompute_sample_ranks_n1(expr_df.to_numpy(dtype=np.float64))
+    col_map = {str(c).upper(): idx for idx, c in enumerate(expr_df.columns)}
+    hit_idx = np.asarray(
+        [col_map[str(g).upper()] for g in dict.fromkeys(gene_symbols) if str(g).upper() in col_map],
+        dtype=np.int64,
+    )
+    if len(hit_idx) == 0:
+        raise ValueError("Zero overlapping genes found when computing N=1 singscore.")
+    return _singscore_from_ranks(ranks, n_valid, hit_idx)
+
+
+def _ablate_pathways_on_tokens(
+    model: nn.Module,
+    tokens: Sequence[SingleSampleTokens],
+    pathway_eids: Sequence[int],
+    vocab: EntityVocabulary,
+    *,
+    head_idx: int,
+    tau: float,
+    device: torch.device,
+    batch_size: int,
+    use_amp_bf16: bool,
+) -> tuple[pd.Series, dict[str, np.ndarray], dict[str, int]]:
+    """Counterfactual zero-masking attribution Delta_p = f(x) - f(x_{-p}) on SingleSampleTokens."""
+    if len(tokens) == 0:
+        return pd.Series(dtype=np.float64), {}, {}
+    base_out = _batched_core_forward(
+        model,
+        tokens,
+        device=device,
+        batch_size=batch_size,
+        use_amp_bf16=use_amp_bf16,
+        compute_cif_values=True,
+        eval_times=[float(tau)],
+    )
+    key = "head1_cif" if int(head_idx) == 1 else "head2_cif"
+    base_pred = base_out[key][:, 0, 0].numpy().astype(np.float64)
+    eid_sets = [set(t.entity_ids.tolist()) for t in tokens]
+
+    mean_map: dict[str, float] = {}
+    per_sample_map: dict[str, np.ndarray] = {}
+    obs_counts: dict[str, int] = {}
+
+    for eid in pathway_eids:
+        pname = str(vocab.pathway_names[int(eid)])
+        obs_idx = [i for i, es in enumerate(eid_sets) if int(eid) in es]
+        obs_counts[pname] = len(obs_idx)
+        deltas_all = np.zeros(len(tokens), dtype=np.float64)
+        if obs_idx:
+            cf_toks = [_drop_entities_from_token(tokens[i], (int(eid),)) for i in obs_idx]
+            cf_out = _batched_core_forward(
+                model,
+                cf_toks,
+                device=device,
+                batch_size=batch_size,
+                use_amp_bf16=use_amp_bf16,
+                compute_cif_values=True,
+                eval_times=[float(tau)],
+            )
+            cf_pred = cf_out[key][:, 0, 0].numpy().astype(np.float64)
+            obs_deltas = base_pred[obs_idx] - cf_pred
+            deltas_all[obs_idx] = obs_deltas
+            mean_map[pname] = float(np.mean(obs_deltas))
+        else:
+            mean_map[pname] = float("nan")
+        per_sample_map[pname] = deltas_all
+
+    return pd.Series(mean_map, dtype=np.float64), per_sample_map, obs_counts
+
+
+def run_stage_6d_controls_e32(
+    config: ShardConfig,
+    *,
+    core_checkpoint: Path | str,
+    vocab: EntityVocabulary,
+    tokenizer: SingleSampleTokenizer,
+    venet_cohorts: Optional[Mapping[str, Mapping[str, Any]]] = None,
+    meta_pcna_genes: Optional[Sequence[str]] = None,
+    msk_panel_data: Optional[Mapping[str, Any]] = None,
+    e32_data: Optional[Mapping[str, Any]] = None,
+    forked_eval_data: Optional[Mapping[str, Any]] = None,
+    genefu_breast_cohorts: Optional[Mapping[str, Mapping[str, Any]]] = None,
+    genefu_spec_path: Optional[Path | str] = None,
+    n_venet_random: int = 100,
+    max_panel_latent_samples: int = 1000,
+    arch_config: Optional[CaMP1ArchConfig] = None,
+) -> dict[str, Any]:
+    """Run $0 CPU pre-registered controls & E3.2 biological attribution shard (HB-V3-2 & W-V3-4).
+
+    Executes:
+      1. E1.3: Venet (2011) 100 size-matched random signatures (`results/venet_nulls.parquet`)
+         + multivariable `meta-PCNA` Cox check on SCAN-B OOF, GSE2034, GSE7390.
+      2. E2.1: MSK-MET `GENE_PANEL` (`IMPACT341`/`410`/`468`) shortcut probe (`<= 0.60` gate)
+         + latent `pooled_z -> IMPACT468` linear probe.
+      3. E3.2: Dual proliferation ablation audit (pathway zero-masking + training-fold-fit
+         `meta-PCNA`-residualized gene-level input ablation) + CPTAC-3 protein/phospho
+         concordance + biphasic `cGAS-STING`/`TGF-beta` diagnostics.
+      4. Optional W-V3-4 polishes: `6B-tropism-forked` held-out fold-0 within-lineage AUROC
+         and `genefu` (`PAM50`, `MammaPrint-70`, `Oncotype-21`) breast proxies on GSE2034/GSE7390.
+    """
+    done_existing = check_shard_done(config.output_dir, config.shard_id)
+    if done_existing is not None:
+        return {"status": "skipped_completed", "shard_id": config.shard_id, "done": done_existing}
+
+    set_deterministic_seed(config.seed)
+    device = resolve_device(config.device)
+    out_dir = Path(config.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    output_files: list[Path] = []
+
+    model, core_blob, arch = _load_core_model_from_checkpoint(
+        core_checkpoint, device=device, arch_config=arch_config
+    )
+
+    pcna_genes = tuple(meta_pcna_genes) if meta_pcna_genes is not None else load_meta_pcna_genes()
+
+    # ------------------------------------------------------------------
+    # 1) E1.3: Venet 100 random signatures + multivariable meta-PCNA Cox
+    # ------------------------------------------------------------------
+    venet_summary: dict[str, Any] = {}
+    meta_pcna_cox_summary: dict[str, Any] = {}
+    venet_null_rows: list[dict[str, Any]] = []
+    if venet_cohorts:
+        for c_name, c_info in venet_cohorts.items():
+            expr_df: pd.DataFrame = c_info["expr_df"]
+            times_arr = np.asarray(c_info["times"], dtype=np.float64)
+            events_arr = np.asarray(c_info["events"], dtype=np.int64)
+            pred_arr = np.asarray(c_info["pred_score"], dtype=np.float64)
+            tau_v = float(c_info.get("tau", 5.0))
+            clin_df = c_info.get("clinical_df")
+
+            obs_auc = float(
+                blanche_time_dependent_auc(
+                    times_arr, events_arr, pred_arr, tau=tau_v, cause=1, definition="i", enforce_stability=False
+                )
+            )
+            pcna_scores = _compute_n1_singscore_series(expr_df, pcna_genes)
+            pcna_auc = float(
+                blanche_time_dependent_auc(
+                    times_arr, events_arr, pcna_scores, tau=tau_v, cause=1, definition="i", enforce_stability=False
+                )
+            )
+            n_sig = min(len(pcna_genes), max(1, expr_df.shape[1] - 1))
+
+            def _score_sig(sig_scores: np.ndarray) -> float:
+                return float(
+                    blanche_time_dependent_auc(
+                        times_arr, events_arr, sig_scores, tau=tau_v, cause=1, definition="i", enforce_stability=False
+                    )
+                )
+
+            v_res = run_venet_random_signature_null(
+                expr_df=expr_df,
+                n_genes_sig=n_sig,
+                score_fn=_score_sig,
+                n_random=int(n_venet_random),
+                seed=config.seed,
+                obs_metric=obs_auc,
+            )
+            for draw_i, null_val in enumerate(v_res.null_metrics):
+                venet_null_rows.append(
+                    {
+                        "cohort": str(c_name),
+                        "draw_idx": int(draw_i),
+                        "tau_years": tau_v,
+                        "n_genes_sig": int(n_sig),
+                        "null_auroc": float(null_val),
+                        "obs_auroc": obs_auc,
+                        "meta_pcna_auroc": pcna_auc,
+                    }
+                )
+            venet_summary[str(c_name)] = {
+                "n_samples": int(len(times_arr)),
+                "tau_years": tau_v,
+                "n_genes_sig": int(n_sig),
+                "n_random": int(v_res.n_random),
+                "obs_auroc": obs_auc,
+                "meta_pcna_auroc": pcna_auc,
+                "null_mean": float(v_res.null_mean),
+                "null_sd": float(v_res.null_sd),
+                "null_q95": float(v_res.null_q95),
+                "n_ge_obs": int(v_res.n_ge_obs),
+                "p_emp": float(v_res.p_emp),
+                "passed": bool(v_res.passed),
+            }
+
+            cox_entry: dict[str, Any] = {}
+            try:
+                cox_res = multivariable_meta_pcna_cox_check(
+                    times=times_arr,
+                    events=events_arr,
+                    pred_score=pred_arr,
+                    meta_pcna_score=pcna_scores,
+                    clinical_covariates=clin_df,
+                    cause_of_interest=1,
+                )
+                cox_entry["adjusted"] = {
+                    "with_clinical_covariates": clin_df is not None,
+                    "hr": float(cox_res.hr),
+                    "log_hr": float(cox_res.log_hr),
+                    "ci_lower": float(cox_res.ci_lower),
+                    "ci_upper": float(cox_res.ci_upper),
+                    "p_value": float(cox_res.p_value),
+                    "z_score": float(cox_res.z_score),
+                    "meta_pcna_hr": float(cox_res.meta_pcna_hr),
+                    "meta_pcna_p_value": float(cox_res.meta_pcna_p_value),
+                    "n_samples": int(cox_res.n_samples),
+                    "n_events": int(cox_res.n_events),
+                    "passed": bool(cox_res.passed),
+                }
+            except Exception as exc:
+                cox_entry["adjusted"] = {"error": str(exc), "passed": False}
+
+            if clin_df is not None:
+                try:
+                    cox_noclin = multivariable_meta_pcna_cox_check(
+                        times=times_arr,
+                        events=events_arr,
+                        pred_score=pred_arr,
+                        meta_pcna_score=pcna_scores,
+                        clinical_covariates=None,
+                        cause_of_interest=1,
+                    )
+                    cox_entry["meta_pcna_only"] = {
+                        "hr": float(cox_noclin.hr),
+                        "ci_lower": float(cox_noclin.ci_lower),
+                        "ci_upper": float(cox_noclin.ci_upper),
+                        "p_value": float(cox_noclin.p_value),
+                        "meta_pcna_hr": float(cox_noclin.meta_pcna_hr),
+                        "meta_pcna_p_value": float(cox_noclin.meta_pcna_p_value),
+                        "n_samples": int(cox_noclin.n_samples),
+                        "n_events": int(cox_noclin.n_events),
+                        "passed": bool(cox_noclin.passed),
+                    }
+                except Exception as exc:
+                    cox_entry["meta_pcna_only"] = {"error": str(exc), "passed": False}
+
+            meta_pcna_cox_summary[str(c_name)] = cox_entry
+
+    venet_parquet_path = out_dir / "venet_nulls.parquet"
+    if venet_null_rows:
+        atomic_parquet_write(pd.DataFrame(venet_null_rows), venet_parquet_path)
+        output_files.append(venet_parquet_path)
+
+    # ------------------------------------------------------------------
+    # 2) E2.1: MSK-MET GENE_PANEL Shortcut Probe (<= 0.60 gate)
+    # ------------------------------------------------------------------
+    gene_panel_summary: dict[str, Any] = {}
+    if msk_panel_data:
+        panels = [str(g) for g in msk_panel_data["gene_panels"]]
+        targets_arr = np.asarray(msk_panel_data["targets"], dtype=np.float64)
+        folds_arr = np.asarray(msk_panel_data["folds"], dtype=np.int64)
+        per_target: dict[str, Any] = {}
+        for j, tgt in enumerate(ALL_TROPISM_TARGETS):
+            p_res = run_gene_panel_shortcut_probe(
+                gene_panels=panels,
+                y_binary=(targets_arr[:, j] > 0.5).astype(np.int64),
+                folds=folds_arr,
+                max_auroc=SHORTCUT_PROBE_MAX_AUROC,
+                seed=config.seed,
+            )
+            per_target[str(tgt)] = {
+                "oof_auroc": float(p_res.oof_auroc),
+                "fold_aurocs": [float(x) for x in p_res.fold_aurocs],
+                "max_auroc": float(p_res.max_auroc),
+                "passed": bool(p_res.passed),
+                "tripwire_triggered": bool(p_res.tripwire_triggered),
+                "n_samples": int(p_res.n_samples),
+                "n_positive": int(p_res.n_positive),
+            }
+
+        core4_aurocs = [per_target[t]["oof_auroc"] for t in CORE_ORGANS]
+        gene_panel_summary = {
+            "per_target": per_target,
+            "max_core4_auroc": float(max(core4_aurocs)),
+            "all_core4_passed": bool(all(per_target[t]["passed"] for t in CORE_ORGANS)),
+            "all_6_passed": bool(all(per_target[t]["passed"] for t in ALL_TROPISM_TARGETS)),
+        }
+
+        if msk_panel_data.get("tokens") is not None:
+            msk_toks = list(msk_panel_data["tokens"])
+            rng_p = np.random.default_rng(config.seed + 19)
+            n_lat = min(len(msk_toks), int(max_panel_latent_samples))
+            if n_lat < len(msk_toks):
+                sub_idx = np.sort(rng_p.choice(len(msk_toks), size=n_lat, replace=False))
+            else:
+                sub_idx = np.arange(len(msk_toks), dtype=np.int64)
+            sub_toks = [msk_toks[int(i)] for i in sub_idx]
+            z_out = _batched_core_forward(
+                model,
+                sub_toks,
+                device=device,
+                batch_size=config.batch_size,
+                use_amp_bf16=config.use_amp_bf16,
+                compute_cif_values=False,
+            )
+            z_np = z_out["pooled_z"].numpy().astype(np.float64)
+            y_is_im6 = np.asarray(
+                [1 if panels[int(i)].upper() in ("IMPACT468", "IM6") else 0 for i in sub_idx],
+                dtype=np.int64,
+            )
+            sub_folds = folds_arr[sub_idx]
+            if len(np.unique(y_is_im6)) == 2:
+                lat_probe = run_modality_mask_shortcut_probe(
+                    observed_modality_flags=z_np,
+                    y_binary=y_is_im6,
+                    folds=sub_folds,
+                    max_auroc=SHORTCUT_PROBE_MAX_AUROC,
+                    seed=config.seed,
+                )
+                gene_panel_summary["latent_z_to_impact468_probe"] = {
+                    "n_samples": int(len(sub_idx)),
+                    "n_impact468": int(np.sum(y_is_im6 == 1)),
+                    "oof_auroc": float(lat_probe.oof_auroc),
+                    "passed": bool(lat_probe.passed),
+                }
+
+    # ------------------------------------------------------------------
+    # 3) E3.2: Dual Proliferation Ablation + CPTAC-3 Protein/Phospho Concordance
+    # ------------------------------------------------------------------
+    e32_summary: dict[str, Any] = {}
+    if e32_data:
+        pathway_eids = [int(i) for i in e32_data.get("pathway_indices", range(min(76, len(vocab.pathway_names))))]
+        prolif_upper = {str(p).upper() for p in PROLIFERATION_PATHWAY_NAMES}
+        prolif_eids = [
+            int(i)
+            for i, nm in enumerate(vocab.pathway_names)
+            if str(nm).upper() in prolif_upper
+        ]
+        non_prolif_eids = [eid for eid in pathway_eids if eid not in set(prolif_eids)]
+
+        train_expr_resid: pd.DataFrame = e32_data["train_expr_for_resid"]
+        train_pcna_resid = np.asarray(e32_data["train_pcna_for_resid"], dtype=np.float64)
+
+        attr_base: dict[str, pd.Series] = {}
+        attr_masked: dict[str, pd.Series] = {}
+        attr_resid: dict[str, pd.Series] = {}
+        tgf_breast_vals: list[np.ndarray] = []
+
+        tgf_name = "HALLMARK_TGF_BETA_SIGNALING"
+        sting_name = "REACTOME_STING_MEDIATED_INDUCTION_OF_HOST_IMMUNE_RESPONSES"
+
+        for cname, c_info in e32_data.get("rna_cohorts", {}).items():
+            c_toks: list[SingleSampleTokens] = list(c_info["tokens"])
+            c_expr: pd.DataFrame = c_info["expr_df"]
+            c_pcna = np.asarray(c_info["pcna_scores"], dtype=np.float64)
+            c_head = int(c_info.get("head", 1))
+            c_tau = float(c_info.get("tau", 5.0))
+            c_lid = int(c_info.get("lineage_id", 0))
+            c_clins = c_info.get("clinical_dicts") or [{"CANCER_TYPE": c_lid} for _ in range(len(c_toks))]
+
+            # Condition 1: Base counterfactual ablation
+            s_base, per_base, _ = _ablate_pathways_on_tokens(
+                model,
+                c_toks,
+                pathway_eids,
+                vocab,
+                head_idx=c_head,
+                tau=c_tau,
+                device=device,
+                batch_size=config.batch_size,
+                use_amp_bf16=config.use_amp_bf16,
+            )
+            attr_base[str(cname)] = s_base
+            if tgf_name in per_base and str(c_info.get("cancer_group", "breast")).lower() == "breast":
+                tgf_breast_vals.append(per_base[tgf_name])
+
+            # Condition 2: Proliferation-pathway zero-masked counterfactual ablation
+            masked_toks = [_drop_entities_from_token(t, prolif_eids) for t in c_toks]
+            s_mask, _, _ = _ablate_pathways_on_tokens(
+                model,
+                masked_toks,
+                non_prolif_eids,
+                vocab,
+                head_idx=c_head,
+                tau=c_tau,
+                device=device,
+                batch_size=config.batch_size,
+                use_amp_bf16=config.use_amp_bf16,
+            )
+            attr_masked[str(cname)] = s_mask
+
+            # Condition 3: Training-fold-fit meta-PCNA gene-level residualized input ablation (W-V1-3)
+            shared_genes = [g for g in c_expr.columns if g in train_expr_resid.columns]
+            if len(shared_genes) >= 20:
+                resid_fit = fit_meta_pcna_residualizer(
+                    train_expr_resid.loc[:, shared_genes], train_pcna_resid
+                )
+                c_expr_resid = apply_meta_pcna_residualizer(
+                    c_expr.loc[:, shared_genes], c_pcna, resid_fit, preserve_gene_mean=True
+                )
+                resid_toks: list[SingleSampleTokens] = []
+                for idx_r, sid in enumerate(c_expr_resid.index):
+                    cd = dict(c_clins[idx_r]) if idx_r < len(c_clins) else {"CANCER_TYPE": c_lid}
+                    resid_toks.append(
+                        tokenizer.tokenize_sample(
+                            SampleInput(
+                                sample_id=str(sid),
+                                cohort_name=str(cname),
+                                rna=c_expr_resid.iloc[idx_r],
+                                clinical_dict=cd,
+                                lineage_id=c_lid,
+                            ),
+                            training=False,
+                        )
+                    )
+                s_resid, _, _ = _ablate_pathways_on_tokens(
+                    model,
+                    resid_toks,
+                    non_prolif_eids,
+                    vocab,
+                    head_idx=c_head,
+                    tau=c_tau,
+                    device=device,
+                    batch_size=config.batch_size,
+                    use_amp_bf16=config.use_amp_bf16,
+                )
+                attr_resid[str(cname)] = s_resid
+            else:
+                attr_resid[str(cname)] = s_mask.copy()
+
+        # CPTAC-3 Protein & Phospho concordance + biphasic cGAS-STING / TGF-beta diagnostics
+        cptac3_prot_attr: Optional[pd.Series] = None
+        cptac3_phos_attr: Optional[pd.Series] = None
+        biphasic_data: dict[str, dict[str, Sequence[float]]] = {}
+        c3_toks = list(e32_data.get("cptac3_tokens") or [])
+        c3_cancers = [str(c).upper() for c in (e32_data.get("cptac3_cancers") or [])]
+
+        if c3_toks:
+            c3_prot_toks = [
+                slice_tokens_for_modalities(t, allowed_modalities=frozenset({Modality.PROTEOMICS, Modality.CLINICAL}))
+                for t in c3_toks
+            ]
+            c3_phos_toks = [
+                slice_tokens_for_modalities(t, allowed_modalities=frozenset({Modality.PHOSPHO, Modality.CLINICAL}))
+                for t in c3_toks
+            ]
+            c3_rna_toks = [
+                slice_tokens_for_modalities(t, allowed_modalities=frozenset({Modality.RNA, Modality.CLINICAL}))
+                for t in c3_toks
+            ]
+            cptac3_prot_attr, _, _ = _ablate_pathways_on_tokens(
+                model,
+                c3_prot_toks,
+                non_prolif_eids,
+                vocab,
+                head_idx=2,
+                tau=1.0,
+                device=device,
+                batch_size=config.batch_size,
+                use_amp_bf16=config.use_amp_bf16,
+            )
+            cptac3_phos_attr, _, _ = _ablate_pathways_on_tokens(
+                model,
+                c3_phos_toks,
+                non_prolif_eids,
+                vocab,
+                head_idx=2,
+                tau=1.0,
+                device=device,
+                batch_size=config.batch_size,
+                use_amp_bf16=config.use_amp_bf16,
+            )
+            # Biphasic diagnostics on CPTAC-3 RNA
+            biph_eids = [
+                eid
+                for eid in pathway_eids
+                if vocab.pathway_names[eid] in (tgf_name, sting_name)
+            ]
+            if biph_eids:
+                _, c3_biph_per, _ = _ablate_pathways_on_tokens(
+                    model,
+                    c3_rna_toks,
+                    biph_eids,
+                    vocab,
+                    head_idx=2,
+                    tau=1.0,
+                    device=device,
+                    batch_size=config.batch_size,
+                    use_amp_bf16=config.use_amp_bf16,
+                )
+                if sting_name in c3_biph_per and len(c3_toks) >= 6:
+                    # Proxy CIN burden via sum of absolute DNA alteration channels per CPTAC-3 tumor
+                    cin_scores = np.asarray(
+                        [float(np.abs(t.dna_features).sum()) for t in c3_toks],
+                        dtype=np.float64,
+                    )
+                    med_cin = float(np.median(cin_scores))
+                    hi_m = cin_scores >= med_cin
+                    lo_m = ~hi_m
+                    if int(np.sum(hi_m)) >= 2 and int(np.sum(lo_m)) >= 2:
+                        biphasic_data["cgas_sting"] = {
+                            "high_cin": c3_biph_per[sting_name][hi_m],
+                            "low_cin": c3_biph_per[sting_name][lo_m],
+                        }
+                if tgf_name in c3_biph_per and tgf_breast_vals and len(c3_cancers) == len(c3_toks):
+                    pdac_m = np.asarray([c in ("PDAC", "COAD", "CRC") for c in c3_cancers], dtype=bool)
+                    if int(np.sum(pdac_m)) >= 2:
+                        biphasic_data["tgf_beta"] = {
+                            "breast": np.concatenate(tgf_breast_vals),
+                            "crc_pdac": c3_biph_per[tgf_name][pdac_m],
+                        }
+
+        if len(attr_base) >= 1:
+            audit_res = dual_proliferation_ablation_audit(
+                cohort_attributions_base=attr_base,
+                cohort_attributions_pathway_masked=attr_masked,
+                cohort_attributions_meta_pcna_resid=attr_resid,
+                cptac3_protein_attributions=cptac3_prot_attr,
+                cptac3_phospho_attributions=cptac3_phos_attr,
+                biphasic_diagnostics_data=biphasic_data or None,
+            )
+            stab_rho_val = (
+                float(audit_res.cross_cohort_stability_rho)
+                if math.isfinite(float(audit_res.cross_cohort_stability_rho))
+                else 0.0
+            )
+            e32_verdict = classify_experiment_verdict(
+                "E3.2",
+                {
+                    "n_non_prolif_programs_surviving": audit_res.n_non_prolif_programs_surviving,
+                    "cross_cohort_stability_rho": stab_rho_val,
+                    "meta_pcna_signal_collapsed": audit_res.meta_pcna_signal_collapsed,
+                    "cptac3_concordant": audit_res.cptac3_concordant,
+                    "biphasic_polarity_resolved": audit_res.biphasic_polarity_resolved,
+                },
+            )
+            e32_prog_path = out_dir / f"{config.shard_id}_e32_programs.parquet"
+            atomic_parquet_write(audit_res.program_table, e32_prog_path)
+            output_files.append(e32_prog_path)
+
+            e32_summary = {
+                "n_pathways_evaluated": len(non_prolif_eids),
+                "cohorts_audited": list(attr_base.keys()),
+                "n_cptac3_samples": len(c3_toks),
+                "n_non_prolif_programs_surviving": int(audit_res.n_non_prolif_programs_surviving),
+                "surviving_programs": list(audit_res.surviving_programs),
+                "stability_rho_base": float(audit_res.stability_rho_base),
+                "stability_rho_pathway_masked": float(audit_res.stability_rho_pathway_masked),
+                "stability_rho_meta_pcna_resid": float(audit_res.stability_rho_meta_pcna_resid),
+                "cross_cohort_stability_rho": float(audit_res.cross_cohort_stability_rho),
+                "signal_retention_ratio": float(audit_res.signal_retention_ratio),
+                "meta_pcna_signal_collapsed": bool(audit_res.meta_pcna_signal_collapsed),
+                "cptac3_protein_concordance": audit_res.cptac3_protein_concordance,
+                "cptac3_protein_rho": audit_res.cptac3_protein_rho,
+                "cptac3_phospho_concordance": audit_res.cptac3_phospho_concordance,
+                "cptac3_phospho_rho": audit_res.cptac3_phospho_rho,
+                "cptac3_concordant": bool(audit_res.cptac3_concordant),
+                "biphasic_diagnostics": audit_res.biphasic_diagnostics,
+                "biphasic_polarity_resolved": bool(audit_res.biphasic_polarity_resolved),
+                "verdict_e32": e32_verdict.value,
+            }
+
+    # ------------------------------------------------------------------
+    # 4) Optional W-V3-4 Polish A: 6B-tropism-forked Held-Out Fold-0 OOF AUROC
+    # ------------------------------------------------------------------
+    forked_fold0_summary: dict[str, Any] = {}
+    if forked_eval_data and Path(forked_eval_data["forked_checkpoint"]).exists():
+        f_blob = torch.load(Path(forked_eval_data["forked_checkpoint"]), map_location=device, weights_only=False)
+        f_arch = arch_config or CaMP1ArchConfig(**f_blob["arch_config"])
+        f_core = f_arch.build_core_model(include_ssl_heads=True).to(device)
+        f_model = CaMP1TropismForkedModel(
+            core_model=f_core,
+            n_heads=f_arch.n_heads,
+            dropout=f_arch.dropout,
+            adapter_hidden_dim=f_arch.d_model,
+            lambda_adv=f_arch.lambda_adv,
+        ).to(device)
+        f_model.load_state_dict(f_blob["model_state_dict"], strict=True)
+        f_model.eval()
+
+        eval_fold = int(forked_eval_data.get("eval_fold", 0))
+        f_folds = np.asarray(forked_eval_data["folds"], dtype=np.int64)
+        val_idx = np.flatnonzero(f_folds == eval_fold)
+        val_toks = [forked_eval_data["tokens"][int(i)] for i in val_idx]
+        val_y = np.asarray(forked_eval_data["targets"], dtype=np.float64)[val_idx]
+        val_lin = [str(forked_eval_data["lineages"][int(i)]) for i in val_idx]
+
+        f_out = _batched_tropism_forward(
+            f_model,
+            val_toks,
+            device=device,
+            batch_size=config.batch_size,
+            use_amp_bf16=config.use_amp_bf16,
+        )
+        f_probs = f_out["head3_probs"].numpy().astype(np.float64)
+        f_deltas = f_out["head3_delta"].numpy().astype(np.float64)
+
+        f_rec: dict[str, Any] = {
+            "sample_id": [t.sample_id for t in val_toks],
+            "lineage": val_lin,
+            "fold": np.full(len(val_toks), eval_fold, dtype=np.int64),
+        }
+        overall_auroc: dict[str, float] = {}
+        within_lin_auroc: dict[str, float] = {}
+        lin_arr = np.asarray(val_lin, dtype=object)
+        for j, tgt in enumerate(ALL_TROPISM_TARGETS):
+            yj = (val_y[:, j] > 0.5).astype(np.int64)
+            pj = f_probs[:, j]
+            f_rec[f"y_{tgt}"] = yj
+            f_rec[f"pred_prob_{tgt}"] = pj
+            f_rec[f"pred_delta_{tgt}"] = f_deltas[:, j]
+            overall_auroc[str(tgt)] = (
+                float(roc_auc_score(yj, pj)) if len(np.unique(yj)) == 2 else float("nan")
+            )
+            per_lin_vals: list[float] = []
+            for lin_name in sorted(set(val_lin)):
+                lm = lin_arr == lin_name
+                if int(np.sum(yj[lm] == 1)) >= 15 and int(np.sum(yj[lm] == 0)) >= 1:
+                    per_lin_vals.append(float(roc_auc_score(yj[lm], pj[lm])))
+            within_lin_auroc[str(tgt)] = float(np.mean(per_lin_vals)) if per_lin_vals else float("nan")
+
+        forked_oof_path = out_dir / "6B-tropism-forked_fold0_oof.parquet"
+        atomic_parquet_write(pd.DataFrame(f_rec), forked_oof_path)
+        output_files.append(forked_oof_path)
+        forked_fold0_summary = {
+            "eval_fold": eval_fold,
+            "n_val_samples": int(len(val_toks)),
+            "overall_auroc": overall_auroc,
+            "within_lineage_macro_auroc_min15pos": within_lin_auroc,
+        }
+
+    # ------------------------------------------------------------------
+    # 5) Optional W-V3-4 Polish B: genefu Breast Proxies (PAM50, MammaPrint-70, Oncotype-21)
+    # ------------------------------------------------------------------
+    genefu_summary: dict[str, Any] = {}
+    genefu_rows: list[dict[str, Any]] = []
+    if genefu_breast_cohorts:
+        from src.baselines.comparators import MammaPrint70Proxy, Oncotype21Proxy, PAM50Proxy
+
+        spec_arg: Optional[Path] = None
+        if genefu_spec_path is not None and Path(genefu_spec_path).exists():
+            spec_arg = Path(genefu_spec_path)
+        else:
+            cand_spec = Path(__file__).resolve().parents[2] / "tests/fixtures/r_genefu_golden.json"
+            if cand_spec.exists():
+                spec_arg = cand_spec
+
+        for cname, c_info in genefu_breast_cohorts.items():
+            expr_df = c_info["expr_df"]
+            times_arr = np.asarray(c_info["times"], dtype=np.float64)
+            events_arr = np.asarray(c_info["events"], dtype=np.int64)
+            tau_v = float(c_info.get("tau", 5.0))
+            c_res: dict[str, Any] = {"n_samples": int(len(times_arr)), "tau_years": tau_v}
+
+            proxies: list[tuple[str, Any]] = [
+                ("PAM50_canonical", PAM50Proxy(input_mode="canonical_log2", spec=spec_arg)),
+                ("MammaPrint70_canonical", MammaPrint70Proxy(input_mode="canonical_log2", spec=spec_arg)),
+                ("Oncotype21_canonical", Oncotype21Proxy(input_mode="canonical_log2", spec=spec_arg)),
+            ]
+            for pname, proxy in proxies:
+                try:
+                    risk = np.asarray(proxy.predict_risk(expr_df), dtype=np.float64)
+                    auc_v = float(
+                        blanche_time_dependent_auc(
+                            times_arr, events_arr, risk, tau=tau_v, cause=1, definition="i", enforce_stability=False
+                        )
+                    )
+                    cidx_v = float(
+                        wolbers_truncated_c_index(
+                            times_arr, events_arr, risk, tau=tau_v, cause=1, enforce_stability=False
+                        )
+                    )
+                    brier_v = float(
+                        ipcw_brier_score(
+                            times_arr, events_arr, risk, tau=tau_v, cause=1, enforce_stability=False
+                        )
+                    )
+                    c_res[pname] = {
+                        "auroc_5yr": auc_v,
+                        "wolbers_cindex_5yr": cidx_v,
+                        "ipcw_brier_5yr": brier_v,
+                    }
+                    for sid, r_i, t_i, e_i in zip(expr_df.index, risk, times_arr, events_arr):
+                        genefu_rows.append(
+                            {
+                                "cohort": str(cname),
+                                "sample_id": str(sid),
+                                "proxy": pname,
+                                "risk_score": float(r_i),
+                                "time_years": float(t_i),
+                                "event": int(e_i),
+                            }
+                        )
+                except Exception as exc:
+                    c_res[pname] = {"error": str(exc)}
+            genefu_summary[str(cname)] = c_res
+
+    if genefu_rows:
+        genefu_parquet_path = out_dir / f"{config.shard_id}_genefu_breast.parquet"
+        atomic_parquet_write(pd.DataFrame(genefu_rows), genefu_parquet_path)
+        output_files.append(genefu_parquet_path)
+
+    summary_path = out_dir / f"{config.shard_id}_summary.json"
+    summary_payload = {
+        "shard_id": config.shard_id,
+        "core_checkpoint_adapters_activated": bool(core_blob.get("adapters_activated", False)),
+        "e1_3_venet_random_signatures": venet_summary,
+        "e1_3_meta_pcna_cox": meta_pcna_cox_summary,
+        "e2_1_gene_panel_probe": gene_panel_summary,
+        "e3_2_dual_proliferation_ablation": e32_summary,
+        **({"w_v3_4_tropism_forked_fold0": forked_fold0_summary} if forked_fold0_summary else {}),
+        **({"w_v3_4_genefu_breast_proxies": genefu_summary} if genefu_summary else {}),
+    }
+    atomic_json_write(summary_payload, summary_path)
+    output_files.append(summary_path)
+
+    done_path = write_shard_done(
+        out_dir,
+        config.shard_id,
+        output_files,
+        stage=config.stage,
+        metadata={
+            "n_venet_cohorts": len(venet_summary),
+            "gene_panel_all_core4_passed": gene_panel_summary.get("all_core4_passed"),
+            "e32_verdict": e32_summary.get("verdict_e32"),
+        },
+    )
+    return {
+        "status": "completed",
+        "shard_id": config.shard_id,
         "summary_path": str(summary_path),
         "done_path": str(done_path),
         "summary": summary_payload,
@@ -4561,7 +5499,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--stage",
         type=str,
         default="6A",
-        help="Stage 6 shard type (6A, 6B-core, 6B-tropism-frozen, 6B-tropism-forked, 6B-comp-classical, 6B-comp-neural, 6B-comp-tabpfn, 6C-loco, 6C-moddrop, 6D).",
+        help="Stage 6 shard type (6A, 6B-core, 6B-tropism-frozen, 6B-tropism-forked, 6B-comp-classical, 6B-comp-neural, 6B-comp-tabpfn, 6C-loco, 6C-moddrop, 6D, 6D-controls-e32).",
     )
     p.add_argument("--shard-id", type=str, default="shard-0", help="Unique shard identifier.")
     p.add_argument("--stage-cache-dir", type=str, default="stage_cache", help="Pre-tokenized real Stage 4 stage_cache/ directory.")
@@ -4571,7 +5509,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--checkpoint-dir", type=str, default="stage_cache", help="Directory for atomic ckpt_latest.pt.")
     p.add_argument("--init-checkpoint", type=str, default=None, help="Optional initialization checkpoint path.")
     p.add_argument("--tropism-checkpoint", type=str, default=None, help="Head 3 tropism checkpoint path for Stage 6D.")
+    p.add_argument("--forked-checkpoint", type=str, default=None, help="Optional unfrozen-trunk ablation checkpoint for Stage 6D-controls-e32.")
     p.add_argument("--core-checkpoints", nargs="+", default=None, help="Optional list of 5-seed Core checkpoints for Stage 6D ensemble JS UQ.")
+    p.add_argument("--e32-max-samples", type=int, default=48, help="Stratified max samples per cohort for E3.2 counterfactual pathway ablation.")
+    p.add_argument("--n-venet-random", type=int, default=100, help="Number of size-matched random signatures for E1.3 Venet null.")
     p.add_argument("--strict-loco-lineage", type=str, default=None, help="Held-out lineage for Strict-LOCO isolation.")
     p.add_argument("--use-compact-arch", action="store_true", help="Use compact smoke arch (default: production 24.75M CaMP-1).")
     p.add_argument("--seed", type=int, default=42)
@@ -4785,6 +5726,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             eval_times=c3["times"][v_idx],
             eval_events=c3["events"][v_idx],
             eval_tau=1.0,
+            eval_taus=(1.0, 2.0, 5.0),
+            mask_unstable_ipcw=True,
             arch_config=arch,
         )
     elif args.stage == "6D":
@@ -4856,6 +5799,260 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             arch_config=arch,
             n_depmap_nulls=1000,
         )
+    elif args.stage == "6D-controls-e32":
+        if not args.init_checkpoint:
+            raise ValueError("Stage 6D-controls-e32 requires --init-checkpoint pointing to a CaMP-1 survival checkpoint (e.g. 6B-core-s0_core_model.pt).")
+        from src.data.ingest_and_manifest import (
+            DEFAULT_REPO_ROOT,
+            load_gse2034_cohort,
+            load_gse7390_cohort,
+            load_scanb_cohort,
+            load_scanb_expression_chunked,
+        )
+        from src.data.stage_cache_builder import _safe_float, get_lineage_id
+
+        repo_root = DEFAULT_REPO_ROOT
+        vocab = EntityVocabulary.from_files(repo_root=repo_root)
+        tokenizer = SingleSampleTokenizer(vocab=vocab)
+        pcna_genes = load_meta_pcna_genes()
+        out_root = Path(args.output_dir)
+        rng_cli = np.random.default_rng(int(args.seed))
+        e32_max = int(args.e32_max_samples)
+
+        def _stratified_event_indices(events_arr: np.ndarray, max_n: int) -> np.ndarray:
+            n_tot = len(events_arr)
+            if n_tot <= max_n:
+                return np.arange(n_tot, dtype=np.int64)
+            ev1 = np.flatnonzero(events_arr == 1)
+            ev0 = np.flatnonzero(events_arr != 1)
+            n1 = min(len(ev1), max(2, max_n // 2))
+            n0 = min(len(ev0), max_n - n1)
+            chosen = np.concatenate(
+                [
+                    rng_cli.choice(ev1, size=n1, replace=False) if n1 > 0 else np.zeros(0, dtype=np.int64),
+                    rng_cli.choice(ev0, size=n0, replace=False) if n0 > 0 else np.zeros(0, dtype=np.int64),
+                ]
+            )
+            return np.sort(chosen.astype(np.int64))
+
+        venet_cohorts: dict[str, dict[str, Any]] = {}
+        genefu_breast_cohorts: dict[str, dict[str, Any]] = {}
+        e32_rna_cohorts: dict[str, dict[str, Any]] = {}
+        train_expr_for_resid: Optional[pd.DataFrame] = None
+        train_pcna_for_resid: Optional[np.ndarray] = None
+
+        # A) SCAN-B leak-free 5-fold OOF (`~is_train` across 6B-core-s0..4_oof.parquet)
+        oof_frames = []
+        for s_k in range(5):
+            p_oof = out_root / f"6B-core-s{s_k}_oof.parquet"
+            if p_oof.exists():
+                df_k = pd.read_parquet(p_oof)
+                sub_k = df_k[(~df_k["is_train"].astype(bool)) & (df_k["cohort_name"] == "SCANB.9206")].copy()
+                sub_k["oof_fold"] = int(s_k)
+                oof_frames.append(sub_k)
+        if oof_frames:
+            scanb_oof = pd.concat(oof_frames, ignore_index=True).drop_duplicates(subset=["sample_id"], keep="first")
+            scanb_clin = load_scanb_cohort(repo_root=repo_root, drfi_only=False, load_omics=False).clinical
+            scanb_clin = scanb_clin[scanb_clin["GEX.assay"].notna()].drop_duplicates(subset=["Patient"], keep="first")
+            merged_sb = scanb_oof.merge(
+                scanb_clin,
+                left_on="sample_id",
+                right_on="Patient",
+                how="inner",
+                suffixes=("", "_clin"),
+            )
+            assay_ids = merged_sb["GEX.assay"].astype(str).tolist()
+            pid_by_assay = dict(zip(merged_sb["GEX.assay"].astype(str), merged_sb["sample_id"].astype(str)))
+            sb_rna_g_x_s = load_scanb_expression_chunked(
+                repo_root=repo_root, sample_ids=assay_ids, map_to_hgnc=True
+            )
+            sb_expr = sb_rna_g_x_s.T
+            sb_expr.index = [pid_by_assay[str(a)] for a in sb_expr.index]
+            merged_sb = merged_sb.set_index("sample_id").reindex(sb_expr.index).dropna(subset=["head1_cif_k1_5yr"])
+            sb_expr = sb_expr.loc[merged_sb.index]
+
+            age_col = "Age (5-year range, e.g., 35(31-35), 40(36-40), 45(41-45) etc.)"
+            sb_clin_cov = pd.DataFrame(
+                {
+                    "AGE": pd.to_numeric(merged_sb.get(age_col), errors="coerce"),
+                    "TUMOR_SIZE_CM": pd.to_numeric(merged_sb.get("Size.mm"), errors="coerce") / 10.0,
+                    "AJCC_N": merged_sb.get("LNstatus", pd.Series("", index=merged_sb.index))
+                    .astype(str)
+                    .map({"NodeNegative": 0.0, "N0": 0.0, "NodePositive": 1.0, "N+": 1.0}),
+                    "GRADE": pd.to_numeric(merged_sb.get("NHG"), errors="coerce"),
+                },
+                index=merged_sb.index,
+            )
+            sb_times = merged_sb["time_years"].to_numpy(dtype=np.float64)
+            sb_events = merged_sb["event_cr"].to_numpy(dtype=np.int64)
+            sb_preds = merged_sb["head1_cif_k1_5yr"].to_numpy(dtype=np.float64)
+            venet_cohorts["SCANB.9206"] = {
+                "expr_df": sb_expr,
+                "times": sb_times,
+                "events": sb_events,
+                "pred_score": sb_preds,
+                "clinical_df": sb_clin_cov,
+                "tau": 5.0,
+            }
+
+            # Strictly training-fold (fold != 0) SCAN-B samples for leak-free MetaPCNAResidualizer
+            sb_pcna_all = _compute_n1_singscore_series(sb_expr, pcna_genes)
+            sb_folds = merged_sb["oof_fold"].to_numpy(dtype=np.int64)
+            tr_sb_m = sb_folds != 0
+            va_sb_idx = np.flatnonzero(sb_folds == 0)
+            train_expr_for_resid = sb_expr.iloc[tr_sb_m]
+            train_pcna_for_resid = sb_pcna_all[tr_sb_m]
+
+            # Match fold-0 val samples to pre-tokenized stage_cache tokens for E3.2
+            sb_shard = load_stage_cache_shard(cache_dir, "scanb_drfi")
+            sb_tok_map = {t.sample_id: t for t in sb_shard["tokens"]}
+            va_pids_all = [str(merged_sb.index[i]) for i in va_sb_idx if str(merged_sb.index[i]) in sb_tok_map]
+            va_ev_all = np.asarray([int(merged_sb.loc[pid, "event_cr"]) for pid in va_pids_all], dtype=np.int64)
+            pick_sb = _stratified_event_indices(va_ev_all, e32_max)
+            pick_pids = [va_pids_all[int(i)] for i in pick_sb]
+            lid_brca = get_lineage_id("Breast Cancer")
+            pick_clin_dicts = []
+            for pid in pick_pids:
+                cd: dict[str, Any] = {"CANCER_TYPE": lid_brca, "SEX": 0}
+                for col_k in ("AGE", "TUMOR_SIZE_CM", "AJCC_N", "GRADE"):
+                    v_c = _safe_float(sb_clin_cov.loc[pid, col_k])
+                    if v_c is not None:
+                        cd[col_k] = int(v_c) if col_k == "AJCC_N" else float(v_c)
+                pick_clin_dicts.append(cd)
+            e32_rna_cohorts["SCANB_fold0"] = {
+                "tokens": [sb_tok_map[pid] for pid in pick_pids],
+                "expr_df": sb_expr.loc[pick_pids],
+                "pcna_scores": _compute_n1_singscore_series(sb_expr.loc[pick_pids], pcna_genes),
+                "clinical_dicts": pick_clin_dicts,
+                "lineage_id": lid_brca,
+                "head": 1,
+                "tau": 5.0,
+                "cancer_group": "breast",
+            }
+
+        # B) GSE2034 & GSE7390 from freshly re-run 6D-external-ensemble.parquet (HB-V3-1 fixed)
+        raw6d_path = out_root / "raw_predictions" / "6D-external-ensemble.parquet"
+        raw6d_df = pd.read_parquet(raw6d_path) if raw6d_path.exists() else pd.DataFrame()
+        lid_brca = get_lineage_id("Breast Cancer")
+        for g_label, g_slug, loader_fn in (
+            ("GSE2034", "gse2034", load_gse2034_cohort),
+            ("GSE7390", "gse7390", load_gse7390_cohort),
+        ):
+            g_coh = loader_fn(repo_root=repo_root, load_omics=True)
+            g_expr_full = g_coh.omics["rna"].T  # gsm x HGNC genes
+            g_shard = load_stage_cache_shard(cache_dir, g_slug)
+            g_tok_map = {t.sample_id: t for t in g_shard["tokens"]}
+
+            if not raw6d_df.empty:
+                sub6d = raw6d_df[(raw6d_df["cohort"] == g_label) & (raw6d_df["endpoint"] == "DMFS_5yr")].drop_duplicates(
+                    subset=["sample_id"], keep="first"
+                )
+                common_gsms = [str(s) for s in sub6d["sample_id"] if str(s) in g_expr_full.index]
+                sub6d = sub6d.set_index("sample_id").loc[common_gsms]
+                g_expr = g_expr_full.loc[common_gsms]
+                g_times = sub6d["time_years"].to_numpy(dtype=np.float64)
+                g_events = sub6d["event"].to_numpy(dtype=np.int64)
+                g_preds = sub6d["pred_prob"].to_numpy(dtype=np.float64)
+
+                venet_cohorts[g_label] = {
+                    "expr_df": g_expr,
+                    "times": g_times,
+                    "events": g_events,
+                    "pred_score": g_preds,
+                    "clinical_df": None,
+                    "tau": 5.0,
+                }
+                genefu_breast_cohorts[g_label] = {
+                    "expr_df": g_expr,
+                    "times": g_times,
+                    "events": g_events,
+                    "tau": 5.0,
+                }
+                pick_g = _stratified_event_indices(g_events, e32_max)
+                pick_gsms = [common_gsms[int(i)] for i in pick_g if common_gsms[int(i)] in g_tok_map]
+                e32_rna_cohorts[g_label] = {
+                    "tokens": [g_tok_map[gsm] for gsm in pick_gsms],
+                    "expr_df": g_expr.loc[pick_gsms],
+                    "pcna_scores": _compute_n1_singscore_series(g_expr.loc[pick_gsms], pcna_genes),
+                    "clinical_dicts": [{"CANCER_TYPE": lid_brca} for _ in pick_gsms],
+                    "lineage_id": lid_brca,
+                    "head": 1,
+                    "tau": 5.0,
+                    "cancer_group": "breast",
+                }
+
+        # C) MSK-MET GENE_PANEL probe + optional 6B-tropism-forked held-out fold-0 eval
+        msk = load_stage_cache_shard(cache_dir, "msk_met_marginal")
+        msk_panel_payload = {
+            "gene_panels": msk["gene_panels"],
+            "targets": msk["targets"],
+            "folds": msk["folds"],
+            "tokens": msk["tokens"],
+        }
+        forked_ckpt = (
+            Path(args.forked_checkpoint)
+            if args.forked_checkpoint
+            else (out_root / "6B-tropism-forked_tropism_forked.pt")
+        )
+        forked_eval_payload = None
+        if forked_ckpt.exists():
+            train_mask_f0 = np.asarray(msk["folds"], dtype=np.int64) != 0
+            lin_map_f0, glob_logits_f0 = compute_empirical_lineage_priors(
+                msk["lineages"], msk["targets"], train_mask_f0
+            )
+            toks_f0_prior = [
+                dataclasses.replace(tok, lineage_prior_logits=lin_map_f0.get(str(lin), glob_logits_f0).copy())
+                for tok, lin in zip(msk["tokens"], msk["lineages"])
+            ]
+            forked_eval_payload = {
+                "forked_checkpoint": forked_ckpt,
+                "tokens": toks_f0_prior,
+                "targets": msk["targets"],
+                "lineages": msk["lineages"],
+                "folds": msk["folds"],
+                "eval_fold": 0,
+            }
+
+        # D) CPTAC-3 stratified tokens across all 7 cancers (Protein/Phospho + STING/TGF-beta biphasic)
+        c3 = load_stage_cache_shard(cache_dir, "cptac3_ext")
+        v_idx = np.flatnonzero(c3["has_valid_pfs"])
+        c3_raw_cancers = [str(c3["raw_cancers"][int(i)]) for i in v_idx]
+        uniq_c3 = sorted(set(c3_raw_cancers))
+        per_c = max(2, e32_max // max(1, len(uniq_c3)))
+        c3_pick: list[int] = []
+        for cname_c3 in uniq_c3:
+            c_inds = [int(v_idx[k]) for k, cc in enumerate(c3_raw_cancers) if cc == cname_c3]
+            if len(c_inds) > per_c:
+                c_inds = sorted(rng_cli.choice(c_inds, size=per_c, replace=False).tolist())
+            c3_pick.extend(c_inds)
+        c3_pick = sorted(set(c3_pick))[:e32_max]
+        e32_payload = (
+            {
+                "train_expr_for_resid": train_expr_for_resid,
+                "train_pcna_for_resid": train_pcna_for_resid,
+                "rna_cohorts": e32_rna_cohorts,
+                "cptac3_tokens": [c3["tokens"][i] for i in c3_pick],
+                "cptac3_cancers": [str(c3["raw_cancers"][i]) for i in c3_pick],
+                "pathway_indices": list(range(min(76, len(vocab.pathway_names)))),
+            }
+            if train_expr_for_resid is not None and train_pcna_for_resid is not None
+            else None
+        )
+
+        res = run_stage_6d_controls_e32(
+            cfg,
+            core_checkpoint=args.init_checkpoint,
+            vocab=vocab,
+            tokenizer=tokenizer,
+            venet_cohorts=venet_cohorts,
+            meta_pcna_genes=pcna_genes,
+            msk_panel_data=msk_panel_payload,
+            e32_data=e32_payload,
+            forked_eval_data=forked_eval_payload,
+            genefu_breast_cohorts=genefu_breast_cohorts,
+            n_venet_random=int(args.n_venet_random),
+            arch_config=arch,
+        )
     else:
         raise ValueError(f"Unsupported CLI --stage: {args.stage!r}")
 
@@ -4898,6 +6095,7 @@ __all__ = [
     "run_stage_6b_tropism_frozen",
     "run_stage_6c_loco",
     "run_stage_6c_moddrop",
+    "run_stage_6d_controls_e32",
     "run_stage_6d_external_eval",
     "run_synthetic_smoke_pipeline",
     "save_atomic_checkpoint",
