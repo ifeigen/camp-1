@@ -1,6 +1,6 @@
 {
   "camp1_version": "1.0.0",
-  "created_at_utc": "2026-12-29T21:07:45.199509+00:00",
+  "created_at_utc": "2026-12-29T21:57:34.376473+00:00",
   "extra_metadata": {},
   "files": {
     "6A-1.done.json": {
@@ -252,8 +252,8 @@
       "sha256": "7e3763e316995b92ee89a7ca0aec21409d7589d6b4abdcbaedcf3cd9b37919b7"
     },
     "6B-tropism-forked_fold0_oof.parquet": {
-      "bytes": 259606,
-      "sha256": "b9ee2b6db22ea8e9ec890d70dc392a108a1dbc7453cd4172fe7f809d6301f47a"
+      "bytes": 259612,
+      "sha256": "23d1e006fce4c6f4ea6c50abcf71767ed0d2e57e298a4192b0921022c2105477"
     },
     "6B-tropism-forked_metrics.json": {
       "bytes": 4711,
@@ -745,19 +745,19 @@
     },
     "6D-controls-e32.done.json": {
       "bytes": 1057,
-      "sha256": "6a9af317bfc4a04adbadf253a613d743ba2ff48e668d82fc5a3882d467eee35d"
+      "sha256": "5eac496f2a95ef7df288b96e9f0f389c0a1889f11ebe922021a1dd7a5131338a"
     },
     "6D-controls-e32_e32_programs.parquet": {
-      "bytes": 9331,
-      "sha256": "31512d5eb94e48c5cb32c03356ac4183f82a29f648aeaf6d884157a40c44726d"
+      "bytes": 9362,
+      "sha256": "fe93b0210f6a697d23a24d62c18aafc003a225c7fec6330ab73c07a3b3024369"
     },
     "6D-controls-e32_genefu_breast.parquet": {
-      "bytes": 22121,
-      "sha256": "6ac3efc6a1dd6e2b7abe8a53b7830b36c96009e39afa387859572b9e132ed12e"
+      "bytes": 24210,
+      "sha256": "3f588b776c50b85ccdcce4bb557e18827e46ceac7f5c138ae86db71864fccc41"
     },
     "6D-controls-e32_summary.json": {
-      "bytes": 8970,
-      "sha256": "f8948afbbba2a77c82ea2a54100c39d20aed7bf1bffe7463cc6af95a0e6efd7f"
+      "bytes": 9793,
+      "sha256": "45cbb912f90af3f85d574ab277973df5eee10ab27877d7c227bfb55fbe371217"
     },
     "6D-external-ensemble.done.json": {
       "bytes": 1084,
@@ -792,7 +792,7 @@
       "sha256": "e94eb8cee0ee9e8c303949bb8529a2c8454c4f9096800c46405dafdc6d3a778c"
     }
   },
-  "git_commit_sha": "42e7d2347a3093a29ae27a6db997b36ab4b13ed7",
+  "git_commit_sha": "979d9a1c64136d26228ec536e36ee729642dac47",
   "schema_version": "camp1_repro_v1",
   "seed": 42,
   "shard_configs": [
@@ -1753,7 +1753,7 @@
       "status": "completed"
     },
     {
-      "completed_at_utc": "2026-12-29T20:48:30.673401+00:00",
+      "completed_at_utc": "2026-12-29T21:56:36.819051+00:00",
       "metadata": {
         "e32_verdict": "FALSIFIED",
         "gene_panel_all_core4_passed": true,
@@ -1761,20 +1761,20 @@
       },
       "output_digests": {
         "6B-tropism-forked_fold0_oof.parquet": {
-          "bytes": 259606,
-          "sha256": "b9ee2b6db22ea8e9ec890d70dc392a108a1dbc7453cd4172fe7f809d6301f47a"
+          "bytes": 259612,
+          "sha256": "23d1e006fce4c6f4ea6c50abcf71767ed0d2e57e298a4192b0921022c2105477"
         },
         "6D-controls-e32_e32_programs.parquet": {
-          "bytes": 9331,
-          "sha256": "31512d5eb94e48c5cb32c03356ac4183f82a29f648aeaf6d884157a40c44726d"
+          "bytes": 9362,
+          "sha256": "fe93b0210f6a697d23a24d62c18aafc003a225c7fec6330ab73c07a3b3024369"
         },
         "6D-controls-e32_genefu_breast.parquet": {
-          "bytes": 22121,
-          "sha256": "6ac3efc6a1dd6e2b7abe8a53b7830b36c96009e39afa387859572b9e132ed12e"
+          "bytes": 24210,
+          "sha256": "3f588b776c50b85ccdcce4bb557e18827e46ceac7f5c138ae86db71864fccc41"
         },
         "6D-controls-e32_summary.json": {
-          "bytes": 8970,
-          "sha256": "f8948afbbba2a77c82ea2a54100c39d20aed7bf1bffe7463cc6af95a0e6efd7f"
+          "bytes": 9793,
+          "sha256": "45cbb912f90af3f85d574ab277973df5eee10ab27877d7c227bfb55fbe371217"
         },
         "venet_nulls.parquet": {
           "bytes": 8132,
@@ -1819,10 +1819,10 @@
     }
   ],
   "versions": {
-    "numpy": "2.5.5",
+    "numpy": "2.6.0",
     "pandas": "2.3.3",
     "pyarrow": "27.0.0",
     "python": "3.12.15",
-    "torch": "2.16.0+cpu"
+    "torch": "2.16.0+cu132"
   }
 }
