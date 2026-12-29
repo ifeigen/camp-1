@@ -34,6 +34,7 @@ from src.train.qualia_runner import (
     TIER2_NONBREAST_GEO_SLUGS,
     BioBridgeArchConfig,
     _align_cross_modal_targets,
+    _load_real_depmap_ref_sets,
     build_synthetic_smoke_suite,
     main as runner_main,
     run_stage_6a_ssl,
@@ -763,3 +764,199 @@ def test_run_stage_6c_loco_propagates_interrupted_resumable_without_keyerror(tmp
         tmp_path / "out" / "loco-interrupt-test_artifacts" / "loco-interrupt-test_ssl_core_ssl.pt"
     )
     assert captured_h3_cfg["init_checkpoint"] == expected_ssl_pt
+
+
+# ---------------------------------------------------------------------------
+# 7. Stage 6D Hotfix: `_load_real_depmap_ref_sets` selects `GeneSymbol`, not `GeneID`
+# ---------------------------------------------------------------------------
+def test_load_real_depmap_ref_sets_selects_gene_symbol_not_gene_id(tmp_path: Path):
+    ref_dir = tmp_path / "data" / "raw" / "refs"
+    ref_dir.mkdir(parents=True, exist_ok=True)
+    (ref_dir / "cmgene_human.txt").write_text(
+        "GeneID\tGeneSymbol\tNumberOfPubMed\n"
+        "7852\tCXCR4\t125\n"
+        "999\tCDH1\t119\n"
+        "2064\tERBB2\t94\n"
+        "134079\t134079\t1\n",
+        encoding="utf-8",
+    )
+    (ref_dir / "Human_TSGs.txt").write_text(
+        "GeneID\tGeneSymbol\tAlias\n"
+        "7157\tTP53\tP53\n"
+        "43\tACHE\tYT\n"
+        "672\tBRCA1\tIRIS\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "data" / "venet_meta_pcna_131.json").write_text(
+        json.dumps({"symbols": ["PCNA", "MKI67", "TOP2A"]}),
+        encoding="utf-8",
+    )
+
+    cm_genes, ts_genes, prolif_set = _load_real_depmap_ref_sets(repo_root=tmp_path)
+    assert cm_genes == ["CDH1", "CXCR4", "ERBB2"]
+    assert ts_genes == ["ACHE", "BRCA1", "TP53"]
+    assert prolif_set == {"MKI67", "PCNA", "TOP2A"}
+    assert all(not g.isdigit() for g in cm_genes)
+    assert all(not g.isdigit() for g in ts_genes)
+
+    # Reject a TSV containing ONLY a GeneID column (never silently fall back to numeric IDs)
+    bad_root = tmp_path / "bad_only_id"
+    bad_ref = bad_root / "data" / "raw" / "refs"
+    bad_ref.mkdir(parents=True, exist_ok=True)
+    (bad_ref / "cmgene_human.txt").write_text("GeneID\tNumberOfPubMed\n7852\t125\n999\t119\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="HGNC gene symbol column"):
+        _load_real_depmap_ref_sets(repo_root=bad_root)
+
+    # Verify against real Stage 4 files on disk when present
+    from src.data.ingest_and_manifest import DEFAULT_REPO_ROOT
+
+    if (DEFAULT_REPO_ROOT / "data/raw/refs/cmgene_human.txt").exists():
+        real_cm, real_ts, real_prolif = _load_real_depmap_ref_sets()
+        assert len(real_cm) >= 2000
+        assert len(real_ts) >= 1200
+        assert "CXCR4" in real_cm and "CDH1" in real_cm
+        assert "ACHE" in real_ts and "TP53" in real_ts
+        assert all(not g.isdigit() for g in real_cm)
+        assert all(not g.isdigit() for g in real_ts)
+        assert len(real_prolif) >= 100
+
+
+def test_stage6d_cli_cpu_execution_no_cuda_assumptions(tmp_path: Path):
+    """Verify `--stage 6D --device cpu --no-amp-bf16` executes end-to-end on CPU cleanly."""
+    vocab = EntityVocabulary.from_files()
+    tokenizer = SingleSampleTokenizer(vocab=vocab)
+    suite = build_synthetic_smoke_suite(vocab, seed=53)
+    arch = BioBridgeArchConfig.compact_smoke()
+    out_dir = tmp_path / "results"
+    ckpt_dir = tmp_path / "ckpts"
+
+    r6a = run_stage_6a_ssl(
+        ShardConfig(
+            shard_id="6A-cpu-test",
+            stage="6A",
+            track=ModelTrack.CAMP1_CORE,
+            seed=53,
+            epochs=1,
+            batch_size=16,
+            checkpoint_dir=str(ckpt_dir),
+            output_dir=str(out_dir),
+            device="cpu",
+            use_amp_bf16=False,
+            synthetic_smoke=True,
+        ),
+        samples=suite["core_samples"][:24],
+        tokenizer=tokenizer,
+        arch_config=arch,
+    )
+    r6b = run_stage_6b_core(
+        ShardConfig(
+            shard_id="6B-core-cpu-test",
+            stage="6B-core",
+            track=ModelTrack.CAMP1_CORE,
+            seed=53,
+            epochs=1,
+            batch_size=16,
+            checkpoint_dir=str(ckpt_dir),
+            output_dir=str(out_dir),
+            init_checkpoint=r6a["model_path"],
+            device="cpu",
+            use_amp_bf16=False,
+            synthetic_smoke=True,
+        ),
+        samples=suite["core_samples"][:24],
+        tokenizer=tokenizer,
+        times=suite["core_times"][:24],
+        events=suite["core_events"][:24],
+        head_indicators=suite["core_heads"][:24],
+        is_train_mask=suite["core_train_mask"][:24],
+        treat_groups=suite["core_treat_groups"][:24],
+        arch_config=arch,
+    )
+    r_trop = run_stage_6b_tropism_frozen(
+        ShardConfig(
+            shard_id="6B-trop-cpu-test",
+            stage="6B-tropism-frozen",
+            track=ModelTrack.CAMP1_TROPISM_FROZEN,
+            seed=53,
+            epochs=1,
+            batch_size=16,
+            checkpoint_dir=str(ckpt_dir),
+            output_dir=str(out_dir),
+            init_checkpoint=r6b["model_path"],
+            device="cpu",
+            use_amp_bf16=False,
+            synthetic_smoke=True,
+        ),
+        samples=suite["msk_samples"][:24],
+        tokenizer=tokenizer,
+        targets=suite["msk_targets"][:24],
+        arch_config=arch,
+    )
+
+    # Stage minimal token cache matching CLI `--stage 6D` schema
+    tok_dir = tmp_path / "stage_cache" / "tokens"
+    tok_dir.mkdir(parents=True, exist_ok=True)
+    g2034 = suite["gse2034_data"]
+    g25066 = suite["gse25066_data"]
+    mm = suite["metmap_data"]
+    dm = suite["depmap_data"]
+    g2034_toks = [tokenizer.tokenize_sample(s, training=False) for s in g2034["samples"]]
+    g25066_toks = [tokenizer.tokenize_sample(s, training=False) for s in g25066["samples"]]
+    mm_toks = [tokenizer.tokenize_sample(s, training=False) for s in mm["samples"]]
+    torch.save(
+        {"tokens": g2034_toks, "times": g2034["times"], "events": g2034["events"]},
+        tok_dir / "gse2034.pt",
+    )
+    torch.save(
+        {"tokens": g25066_toks, "times": g25066["times"], "events": g25066["events"]},
+        tok_dir / "gse25066.pt",
+    )
+    ann_df = mm["annotation_df"].copy()
+    ann_df["growth_rate"] = ann_df["CRISPRInferredModelGrowthRate"]
+    ann_df["lineage"] = ann_df["OncotreeLineage"]
+    torch.save(
+        {
+            "tokens": mm_toks,
+            "metmap_long_df": mm["metmap_df"],
+            "annotation_df": ann_df,
+            "crispr_chronos": dm["chronos_df"],
+            "rna": pd.DataFrame(
+                np.tile(dm["median_log2_tpm"].to_numpy(), (len(dm["chronos_df"]), 1)),
+                index=dm["chronos_df"].index,
+                columns=dm["chronos_df"].columns,
+            ),
+            "cn_log2": dm["cn_log2_df"],
+            "common_essentials": list(dm["common_essentials"]),
+        },
+        tok_dir / "metmap_depmap.pt",
+    )
+
+    fake_refs = (list(dm["cmgene_genes"]), list(dm["tsgene_genes"]), set(dm["prolif_genes"]))
+    with patch("src.train.qualia_runner._load_real_depmap_ref_sets", return_value=fake_refs):
+        rc = runner_main(
+            [
+                "--stage",
+                "6D",
+                "--shard-id",
+                "6D-cpu-cli-test",
+                "--stage-cache-dir",
+                str(tmp_path / "stage_cache"),
+                "--output-dir",
+                str(out_dir),
+                "--checkpoint-dir",
+                str(ckpt_dir),
+                "--core-checkpoints",
+                r6b["model_path"],
+                "--tropism-checkpoint",
+                r_trop["model_path"],
+                "--use-compact-arch",
+                "--batch-size",
+                "16",
+                "--device",
+                "cpu",
+                "--no-amp-bf16",
+            ]
+        )
+    assert rc == 0
+    assert (out_dir / "6D-cpu-cli-test_summary.json").exists()
+    assert (out_dir / "6D-cpu-cli-test.done.json").exists()

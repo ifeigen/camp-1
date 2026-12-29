@@ -4476,27 +4476,69 @@ def run_stage_6b_comp_tabpfn(
     return {"status": "completed", "shard_id": config.shard_id, "preds_path": str(pq_path), "done_path": str(done_path)}
 
 
-def _load_real_depmap_ref_sets() -> tuple[list[str], list[str], set[str]]:
+def _select_gene_symbol_column(columns: Sequence[str], *, path: Path) -> str:
+    """Select an HGNC symbol column, prioritizing 'symbol' and never picking '*id' columns."""
+    cols = [str(c) for c in columns]
+    lower_map = [(c, c.strip().lower()) for c in cols]
+
+    for exact in ("genesymbol", "gene_symbol", "hgnc_symbol", "symbol"):
+        for c, cl in lower_map:
+            if cl == exact:
+                return c
+
+    for c, cl in lower_map:
+        if "symbol" in cl and not (cl.endswith("id") or cl.endswith("_id")):
+            return c
+
+    for c, cl in lower_map:
+        if "gene" in cl and not (
+            cl.endswith("id")
+            or cl.endswith("_id")
+            or "entrez" in cl
+            or "ensembl" in cl
+            or "type" in cl
+        ):
+            return c
+
+    raise ValueError(f"Could not locate an HGNC gene symbol column in {path} (columns={cols}).")
+
+
+def _extract_hgnc_symbols_from_tsv(path: Path) -> list[str]:
+    """Read a reference gene TSV and return sorted non-empty, non-numeric HGNC symbols."""
+    df = pd.read_csv(path, sep="\t", low_memory=False)
+    col = _select_gene_symbol_column(df.columns, path=path)
+    raw_vals = [str(x).strip() for x in df[col].dropna() if str(x).strip()]
+    numeric_vals = [v for v in raw_vals if v.isdigit()]
+    symbols = sorted({v for v in raw_vals if not v.isdigit()})
+    if not symbols or len(numeric_vals) >= len(raw_vals) / 2:
+        raise ValueError(
+            f"Reference gene file {path} column {col!r} did not yield valid non-numeric HGNC symbols "
+            f"(n_valid={len(symbols)}, n_numeric={len(numeric_vals)})."
+        )
+    return symbols
+
+
+def _load_real_depmap_ref_sets(
+    repo_root: Optional[Path] = None,
+) -> tuple[list[str], list[str], set[str]]:
     """Load real CMGene, TSGene 2.0, and Venet meta-PCNA reference gene lists from Stage 4."""
     from src.data.ingest_and_manifest import DEFAULT_REPO_ROOT
 
-    ref_dir = DEFAULT_REPO_ROOT / "data/raw/refs"
+    root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
+    ref_dir = root / "data/raw/refs"
+
     cm_genes: list[str] = []
     cm_path = ref_dir / "cmgene_human.txt"
     if cm_path.exists():
-        df_cm = pd.read_csv(cm_path, sep="\t", low_memory=False)
-        col = next((c for c in df_cm.columns if "symbol" in c.lower() or "gene" in c.lower()), df_cm.columns[0])
-        cm_genes = sorted({str(x).strip() for x in df_cm[col].dropna() if str(x).strip()})
+        cm_genes = _extract_hgnc_symbols_from_tsv(cm_path)
 
     ts_genes: list[str] = []
     ts_path = ref_dir / "Human_TSGs.txt"
     if ts_path.exists():
-        df_ts = pd.read_csv(ts_path, sep="\t", low_memory=False)
-        col = next((c for c in df_ts.columns if "symbol" in c.lower() or "gene" in c.lower()), df_ts.columns[1] if len(df_ts.columns) > 1 else df_ts.columns[0])
-        ts_genes = sorted({str(x).strip() for x in df_ts[col].dropna() if str(x).strip()})
+        ts_genes = _extract_hgnc_symbols_from_tsv(ts_path)
 
     prolif_set: set[str] = set()
-    pcna_path = DEFAULT_REPO_ROOT / "data/venet_meta_pcna_131.json"
+    pcna_path = root / "data/venet_meta_pcna_131.json"
     if pcna_path.exists():
         pdata = json.loads(pcna_path.read_text(encoding="utf-8"))
         prolif_set = {str(g).strip() for g in pdata.get("symbols", pdata.get("genes", [])) if str(g).strip()}
