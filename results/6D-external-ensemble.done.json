@@ -1,29 +1,29 @@
 {
-  "completed_at_utc": "2026-12-29T01:12:03.063689+00:00",
+  "completed_at_utc": "2026-12-29T19:14:36.477705+00:00",
   "metadata": {
     "gse25066_uses_f1_plus_f2": true,
-    "n_raw_predictions": 3473
+    "n_raw_predictions": 3720
   },
   "output_digests": {
     "6D-external-ensemble_depmap_chronos.parquet": {
-      "bytes": 1038070,
-      "sha256": "aab958665d45e9082dc899e0961aa12b6c1296bfcf4631d5cb8198e4f2dd8b72"
+      "bytes": 1038078,
+      "sha256": "76e1603944ba5c53d675c2f0708fc17db363394e50da619d81ce98ee1ac8bee8"
     },
     "6D-external-ensemble_metmap_zeroshot.parquet": {
       "bytes": 15839,
       "sha256": "21c43816c68ef1a8aa1fcc9a3a291e367baea34cc558cb9495a518f82f859b1d"
     },
     "6D-external-ensemble_summary.json": {
-      "bytes": 7551,
-      "sha256": "80cb20dff69fe74abce539ecedd505fa6e6260fd84046071ba77a8deaa2c8f55"
+      "bytes": 8756,
+      "sha256": "f561a1f9e0110abeffffca34235b72cb4c379ba3b3d3ccf79afcc08b576b10b6"
     },
     "raw_predictions/6D-external-ensemble.parquet": {
-      "bytes": 107487,
-      "sha256": "310d0ed60be91aa0a6ebbbe644e160a3d8d42fb00114e747d9faf521e4b380b2"
+      "bytes": 112376,
+      "sha256": "e0fb0c55f330034997363a5f720d092b3278308b7453fa838c8a51a19242704f"
     },
     "raw_predictions/6D-external-ensemble_audit.jsonl.gz": {
-      "bytes": 114123,
-      "sha256": "471411f8f56401c377ab7e88c5538314cf4782cede495a39dc96fe62a51814b0"
+      "bytes": 122381,
+      "sha256": "0182f48249c19783bb190b249aa54eb434b55db7b8c18e601bdc8e2563b21935"
     }
   },
   "shard_id": "6D-external-ensemble",

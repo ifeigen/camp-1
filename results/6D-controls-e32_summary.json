@@ -1,0 +1,308 @@
+{
+  "core_checkpoint_adapters_activated": true,
+  "e1_3_meta_pcna_cox": {
+    "GSE2034": {
+      "adjusted": {
+        "ci_lower": 0.722846312989336,
+        "ci_upper": 1.0548014062220472,
+        "hr": 0.8731891590162888,
+        "log_hr": -0.13560306961900107,
+        "meta_pcna_hr": 1.3834976477246383,
+        "meta_pcna_p_value": 0.001195089220782773,
+        "n_events": 107,
+        "n_samples": 286,
+        "p_value": 0.15955825535245866,
+        "passed": false,
+        "with_clinical_covariates": false,
+        "z_score": -1.4065588063923642
+      }
+    },
+    "GSE7390": {
+      "adjusted": {
+        "ci_lower": 0.7604110228479622,
+        "ci_upper": 1.3122351154583634,
+        "hr": 0.9989184382934915,
+        "log_hr": -0.001082147016441574,
+        "meta_pcna_hr": 1.3006509599045022,
+        "meta_pcna_p_value": 0.05901587960821665,
+        "n_events": 51,
+        "n_samples": 198,
+        "p_value": 0.993796977586226,
+        "passed": false,
+        "with_clinical_covariates": false,
+        "z_score": -0.007774414000782101
+      }
+    },
+    "SCANB.9206": {
+      "adjusted": {
+        "error": "Insufficient complete-case data for Cox PH: n=0, events=0.",
+        "passed": false
+      },
+      "meta_pcna_only": {
+        "ci_lower": 1.2397108231553855,
+        "ci_upper": 1.3808351738629607,
+        "hr": 1.3083716253540356,
+        "meta_pcna_hr": 1.430537275167695,
+        "meta_pcna_p_value": 8.018297245484993e-11,
+        "n_events": 379,
+        "n_samples": 5034,
+        "p_value": 1.4729460554509685e-22,
+        "passed": true
+      }
+    }
+  },
+  "e1_3_venet_random_signatures": {
+    "GSE2034": {
+      "meta_pcna_auroc": 0.627304752172121,
+      "n_ge_obs": 70,
+      "n_genes_sig": 129,
+      "n_random": 100,
+      "n_samples": 286,
+      "null_mean": 0.4847212357123012,
+      "null_q95": 0.5622030141334227,
+      "null_sd": 0.05150857841189045,
+      "obs_auroc": 0.45257597715807346,
+      "p_emp": 0.7029702970297029,
+      "passed": false,
+      "tau_years": 5.0
+    },
+    "GSE7390": {
+      "meta_pcna_auroc": 0.6801332957900725,
+      "n_ge_obs": 83,
+      "n_genes_sig": 129,
+      "n_random": 100,
+      "n_samples": 198,
+      "null_mean": 0.4889063148926396,
+      "null_q95": 0.6122394760098376,
+      "null_sd": 0.06902536289170158,
+      "obs_auroc": 0.4249639097269555,
+      "p_emp": 0.8316831683168316,
+      "passed": false,
+      "tau_years": 5.0
+    },
+    "SCANB.9206": {
+      "meta_pcna_auroc": 0.6787644493015346,
+      "n_ge_obs": 0,
+      "n_genes_sig": 129,
+      "n_random": 100,
+      "n_samples": 5034,
+      "null_mean": 0.49178488507817114,
+      "null_q95": 0.6070353969272164,
+      "null_sd": 0.06760650419374582,
+      "obs_auroc": 0.7202460932887195,
+      "p_emp": 0.009900990099009901,
+      "passed": true,
+      "tau_years": 5.0
+    }
+  },
+  "e2_1_gene_panel_probe": {
+    "all_6_passed": true,
+    "all_core4_passed": true,
+    "latent_z_to_impact468_probe": {
+      "n_impact468": 691,
+      "n_samples": 1000,
+      "oof_auroc": 0.5924624974826596,
+      "passed": true
+    },
+    "max_core4_auroc": 0.596419466433468,
+    "per_target": {
+      "bone": {
+        "fold_aurocs": [
+          0.587063611051617,
+          0.5838050917054476,
+          0.5892874324697346,
+          0.5919397452580939,
+          0.589960966859727
+        ],
+        "max_auroc": 0.6,
+        "n_positive": 3191,
+        "n_samples": 13085,
+        "oof_auroc": 0.58430418531704,
+        "passed": true,
+        "tripwire_triggered": false
+      },
+      "brain": {
+        "fold_aurocs": [
+          0.5943851611502735,
+          0.6123313725922173,
+          0.5991696155859172,
+          0.6134174087004275,
+          0.6051048281861678
+        ],
+        "max_auroc": 0.6,
+        "n_positive": 1114,
+        "n_samples": 13085,
+        "oof_auroc": 0.596419466433468,
+        "passed": true,
+        "tripwire_triggered": false
+      },
+      "kidney": {
+        "fold_aurocs": [
+          0.5438613174085449,
+          0.5397429845266195,
+          0.5213060582218726,
+          0.5489670784701841,
+          0.5559654012785167
+        ],
+        "max_auroc": 0.6,
+        "n_positive": 380,
+        "n_samples": 13085,
+        "oof_auroc": 0.5308864102404772,
+        "passed": true,
+        "tripwire_triggered": false
+      },
+      "liver": {
+        "fold_aurocs": [
+          0.558983092477929,
+          0.5581156076572926,
+          0.5591812909542818,
+          0.5581571774260841,
+          0.559551802421574
+        ],
+        "max_auroc": 0.6,
+        "n_positive": 3944,
+        "n_samples": 13085,
+        "oof_auroc": 0.5568925464100515,
+        "passed": true,
+        "tripwire_triggered": false
+      },
+      "lung": {
+        "fold_aurocs": [
+          0.5705810443111463,
+          0.5711895155208844,
+          0.5798357195824538,
+          0.5917901168014376,
+          0.5987986146962657
+        ],
+        "max_auroc": 0.6,
+        "n_positive": 3705,
+        "n_samples": 13085,
+        "oof_auroc": 0.5765932771078097,
+        "passed": true,
+        "tripwire_triggered": false
+      },
+      "p_met": {
+        "fold_aurocs": [
+          0.5844921974019506,
+          0.5974165993442,
+          0.5882671340375665,
+          0.5749218406037508,
+          0.5861069417821019
+        ],
+        "max_auroc": 0.6,
+        "n_positive": 9580,
+        "n_samples": 13085,
+        "oof_auroc": 0.58255936196129,
+        "passed": true,
+        "tripwire_triggered": false
+      }
+    }
+  },
+  "e3_2_dual_proliferation_ablation": {
+    "biphasic_diagnostics": {
+      "cgas_sting": {
+        "delta_high_minus_low": -1.944672493707566e-05,
+        "high_cin_mean": -6.797058241707938e-06,
+        "low_cin_mean": 1.2649666695367723e-05,
+        "mannwhitney_p": 0.003665430071626031,
+        "polarity_inverted": false
+      },
+      "tgf_beta": {
+        "breast_mean": 9.41618863079283e-07,
+        "crc_pdac_mean": 6.069739659627279e-05,
+        "delta_breast_minus_crc_pdac": -5.9755777733193506e-05,
+        "mannwhitney_p": 3.963822486864553e-05,
+        "polarity_divergent": false
+      }
+    },
+    "biphasic_polarity_resolved": false,
+    "cohorts_audited": [
+      "SCANB_fold0",
+      "GSE2034",
+      "GSE7390"
+    ],
+    "cptac3_concordant": false,
+    "cptac3_phospho_concordance": 0.0,
+    "cptac3_phospho_rho": -0.3400402414486921,
+    "cptac3_protein_concordance": 0.7323943661971831,
+    "cptac3_protein_rho": -0.10258215962441314,
+    "cross_cohort_stability_rho": 0.020210149787614554,
+    "meta_pcna_signal_collapsed": true,
+    "n_cptac3_samples": 42,
+    "n_non_prolif_programs_surviving": 5,
+    "n_pathways_evaluated": 71,
+    "signal_retention_ratio": 1.3134358290144963,
+    "stability_rho_base": 0.2947015425888665,
+    "stability_rho_meta_pcna_resid": 0.020210149787614554,
+    "stability_rho_pathway_masked": 0.2896378269617706,
+    "surviving_programs": [
+      "HALLMARK_MYOGENESIS",
+      "HALLMARK_HEDGEHOG_SIGNALING",
+      "HALLMARK_OXIDATIVE_PHOSPHORYLATION",
+      "HALLMARK_DNA_REPAIR",
+      "REACTOME_GAP_JUNCTION_TRAFFICKING_AND_REGULATION"
+    ],
+    "verdict_e32": "FALSIFIED"
+  },
+  "shard_id": "6D-controls-e32",
+  "w_v3_4_genefu_breast_proxies": {
+    "GSE2034": {
+      "MammaPrint70_canonical": {
+        "auroc_5yr": 0.6180868698804161,
+        "ipcw_brier_5yr": 0.2470180521346055,
+        "wolbers_cindex_5yr": 0.615968714235171
+      },
+      "Oncotype21_canonical": {
+        "auroc_5yr": 0.573122706020591,
+        "ipcw_brier_5yr": 0.5199740526552854,
+        "wolbers_cindex_5yr": 0.5630679173110363
+      },
+      "PAM50_canonical": {
+        "auroc_5yr": 0.6433098828468456,
+        "ipcw_brier_5yr": 0.28993464987071,
+        "wolbers_cindex_5yr": 0.6312130470439781
+      },
+      "n_samples": 286,
+      "tau_years": 5.0
+    },
+    "GSE7390": {
+      "MammaPrint70_canonical": {
+        "auroc_5yr": 0.6611581216333713,
+        "ipcw_brier_5yr": 0.2324704128577702,
+        "wolbers_cindex_5yr": 0.6506767963506672
+      },
+      "Oncotype21_canonical": {
+        "auroc_5yr": 0.7163161103218816,
+        "ipcw_brier_5yr": 0.3819633824652374,
+        "wolbers_cindex_5yr": 0.6966975313474137
+      },
+      "PAM50_canonical": {
+        "auroc_5yr": 0.6966182719786287,
+        "ipcw_brier_5yr": 0.3011229765264139,
+        "wolbers_cindex_5yr": 0.6836273099935949
+      },
+      "n_samples": 198,
+      "tau_years": 5.0
+    }
+  },
+  "w_v3_4_tropism_forked_fold0": {
+    "eval_fold": 0,
+    "n_val_samples": 2617,
+    "overall_auroc": {
+      "bone": 0.6970930119355907,
+      "brain": 0.7355168500386549,
+      "kidney": 0.6961040689989636,
+      "liver": 0.7643142906306462,
+      "lung": 0.7169590656086557,
+      "p_met": 0.6972859529516754
+    },
+    "within_lineage_macro_auroc_min15pos": {
+      "bone": 0.5548446365007509,
+      "brain": 0.5300039174416511,
+      "kidney": NaN,
+      "liver": 0.5643653334632742,
+      "lung": 0.5726485744874167,
+      "p_met": 0.5418833116945521
+    }
+  }
+}

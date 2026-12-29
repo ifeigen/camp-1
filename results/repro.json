@@ -1,6 +1,6 @@
 {
   "camp1_version": "1.0.0",
-  "created_at_utc": "2026-12-29T01:12:41.143820+00:00",
+  "created_at_utc": "2026-12-29T21:07:45.199509+00:00",
   "extra_metadata": {},
   "files": {
     "6A-1.done.json": {
@@ -250,6 +250,10 @@
     "6B-tropism-forked.done.json": {
       "bytes": 641,
       "sha256": "7e3763e316995b92ee89a7ca0aec21409d7589d6b4abdcbaedcf3cd9b37919b7"
+    },
+    "6B-tropism-forked_fold0_oof.parquet": {
+      "bytes": 259606,
+      "sha256": "b9ee2b6db22ea8e9ec890d70dc392a108a1dbc7453cd4172fe7f809d6301f47a"
     },
     "6B-tropism-forked_metrics.json": {
       "bytes": 4711,
@@ -680,91 +684,115 @@
       "sha256": "64c99022df2df0db3fa8d4e53bbd53f01592f83b8f56befcd1e2f260e29242ae"
     },
     "6C-moddrop-s0.done.json": {
-      "bytes": 545,
-      "sha256": "53976f7422834ca79e024ded18cc9b3d640c008d7463a246a481f6a0de016f10"
+      "bytes": 637,
+      "sha256": "7f2c1f81e6d69fe7e8b330d6650b316c8894a6c33ce9e7b234995edc9e140507"
     },
     "6C-moddrop-s0_moddrop_matrix.parquet": {
-      "bytes": 7656,
-      "sha256": "7deb6a132a769907e969af956f0f064a8056e813f138864044a03c5b5b94840f"
+      "bytes": 9984,
+      "sha256": "a37ac63129eeae2a8e2f10e845c56ca6c738498250d2f8c68f6e6a378e68eef2"
     },
     "6C-moddrop-s0_moddrop_summary.json": {
-      "bytes": 3857,
-      "sha256": "eed48e86a92244d41ed9f57fc42e632402df626cd38e300a902ace46f75e0028"
+      "bytes": 13115,
+      "sha256": "1bd37db60df7553abfabf50ff411663e09e380deac4900bf1fb9f513af069de6"
     },
     "6C-moddrop-s1.done.json": {
-      "bytes": 545,
-      "sha256": "e095b2d25a4ef6267e36c24e0c308deebeee16b6aca17d933d7408067c5ead82"
+      "bytes": 637,
+      "sha256": "d2e12d8a48ad6038d5a42ee4602465ee27565202af760a6e8bc4fd45eefdd711"
     },
     "6C-moddrop-s1_moddrop_matrix.parquet": {
-      "bytes": 7656,
-      "sha256": "764e0f0fcd74716859d8eeb4c91eae9639b3e7dea5137eb7b811bc93ae26ac7d"
+      "bytes": 9985,
+      "sha256": "2aa41dd8b0b3c9a9e0a4745f9d19b1466e8f543f050488fda8708096e6633c1a"
     },
     "6C-moddrop-s1_moddrop_summary.json": {
-      "bytes": 3857,
-      "sha256": "9513eb5c0561a99840f8711241867994c3b8b6be2434e6f965a0366a7d9ea21d"
+      "bytes": 13127,
+      "sha256": "58919d56adb77a2f0e0a2a775907d415ce2d2c773120ab49fb333b89f7243a8f"
     },
     "6C-moddrop-s2.done.json": {
-      "bytes": 545,
-      "sha256": "a35ae101810c3e8b9199300f2d74207e65fc3c4af54771c40aeab7577b41e3f7"
+      "bytes": 637,
+      "sha256": "514fa9cff8eb00cb812d02ecb931d812b82f442ff0897995aac9f5b8cd94c18b"
     },
     "6C-moddrop-s2_moddrop_matrix.parquet": {
-      "bytes": 7656,
-      "sha256": "dc447827d0cc3bda9b951d9f2f7ca23e70c61d9eff3d5b3fccc92cd911baf7ce"
+      "bytes": 9985,
+      "sha256": "ce2fde465fb9cbe41ce38317395ac8eb38a853f7090a6014125d6e2ec4db0851"
     },
     "6C-moddrop-s2_moddrop_summary.json": {
-      "bytes": 3849,
-      "sha256": "f70a09541298c6abc3ca8b450218ef1bf672a1497b4c8133b1f2dc81861df0db"
+      "bytes": 13117,
+      "sha256": "ec00a19a015392bdf41f686d3f1abf72cb9d5b7b459532bdd05a8fddad6bbd0a"
     },
     "6C-moddrop-s3.done.json": {
-      "bytes": 545,
-      "sha256": "06359b8e7447547132fa10393b7eeb16e96e36452f6462b6ca7453120df5d0bf"
+      "bytes": 637,
+      "sha256": "5d758caeb3da71a4c20001f189feb6cb35c0def7009b84e9a48ec6bd4c6ed266"
     },
     "6C-moddrop-s3_moddrop_matrix.parquet": {
-      "bytes": 7656,
-      "sha256": "5781701d3e181550851e45558abfc244ea37849db06e67df164b2eb47bc5147a"
+      "bytes": 9985,
+      "sha256": "b4a1f7c04a2e9df7c41be5af6769904f17ca30beb70db4dedbdf8b41b9bbf907"
     },
     "6C-moddrop-s3_moddrop_summary.json": {
-      "bytes": 3858,
-      "sha256": "f3ea6c55df321700a55e1c1a693ac95cdc4984b730e73b8616e09bb8d139204d"
+      "bytes": 13134,
+      "sha256": "c1514a855cdc051699fe3161a8e46c3a4ded8b69cd369a4de28dc5ef5dd164df"
     },
     "6C-moddrop-s4.done.json": {
-      "bytes": 545,
-      "sha256": "3f6309302aa9a6ef227c01e512295e234737c29f395222a77947e384442c2fb8"
+      "bytes": 637,
+      "sha256": "801b3ac371adb563a23ad08adf528aafa17ac76e28691a008180b3e45ae9127c"
     },
     "6C-moddrop-s4_moddrop_matrix.parquet": {
-      "bytes": 7656,
-      "sha256": "bc8dc3c062df0dc79a9c817f7692470a707dce8775569ee4d618c3d248881618"
+      "bytes": 9985,
+      "sha256": "f61ea1bee5c0516e1c61ec0a5a436d6aa1b0ad907bec5b643bb399453c1a3aac"
     },
     "6C-moddrop-s4_moddrop_summary.json": {
-      "bytes": 3861,
-      "sha256": "6c1586541308aef5c5deb0ccd3b7d09e859aba991ef45397046dcb4bdbfde55f"
+      "bytes": 13135,
+      "sha256": "022e2fff5767cf68ab0b9790a07e73f8bc82808b1d4164218ae011f79409ec08"
+    },
+    "6D-controls-e32.done.json": {
+      "bytes": 1057,
+      "sha256": "6a9af317bfc4a04adbadf253a613d743ba2ff48e668d82fc5a3882d467eee35d"
+    },
+    "6D-controls-e32_e32_programs.parquet": {
+      "bytes": 9331,
+      "sha256": "31512d5eb94e48c5cb32c03356ac4183f82a29f648aeaf6d884157a40c44726d"
+    },
+    "6D-controls-e32_genefu_breast.parquet": {
+      "bytes": 22121,
+      "sha256": "6ac3efc6a1dd6e2b7abe8a53b7830b36c96009e39afa387859572b9e132ed12e"
+    },
+    "6D-controls-e32_summary.json": {
+      "bytes": 8970,
+      "sha256": "f8948afbbba2a77c82ea2a54100c39d20aed7bf1bffe7463cc6af95a0e6efd7f"
     },
     "6D-external-ensemble.done.json": {
       "bytes": 1084,
-      "sha256": "5f292c849b07f2e2158a6b82297781424c516c4ea2e66b6577e30f4e1ffe7ee4"
+      "sha256": "ccbdc552c97b3ddb6e81d9c00014461002aa483e98293d8d1e941c7e49046165"
     },
     "6D-external-ensemble_depmap_chronos.parquet": {
-      "bytes": 1038070,
-      "sha256": "aab958665d45e9082dc899e0961aa12b6c1296bfcf4631d5cb8198e4f2dd8b72"
+      "bytes": 1038078,
+      "sha256": "76e1603944ba5c53d675c2f0708fc17db363394e50da619d81ce98ee1ac8bee8"
     },
     "6D-external-ensemble_metmap_zeroshot.parquet": {
       "bytes": 15839,
       "sha256": "21c43816c68ef1a8aa1fcc9a3a291e367baea34cc558cb9495a518f82f859b1d"
     },
     "6D-external-ensemble_summary.json": {
-      "bytes": 7551,
-      "sha256": "80cb20dff69fe74abce539ecedd505fa6e6260fd84046071ba77a8deaa2c8f55"
+      "bytes": 8756,
+      "sha256": "f561a1f9e0110abeffffca34235b72cb4c379ba3b3d3ccf79afcc08b576b10b6"
+    },
+    "camp1_parity_latency_report.json": {
+      "bytes": 12076,
+      "sha256": "10e9ec53088fb657179643c4e689f917b15d2f1800a01fe5cbf4d0269079d66d"
     },
     "raw_predictions/6D-external-ensemble.parquet": {
-      "bytes": 107487,
-      "sha256": "310d0ed60be91aa0a6ebbbe644e160a3d8d42fb00114e747d9faf521e4b380b2"
+      "bytes": 112376,
+      "sha256": "e0fb0c55f330034997363a5f720d092b3278308b7453fa838c8a51a19242704f"
     },
     "raw_predictions/6D-external-ensemble_audit.jsonl.gz": {
-      "bytes": 114123,
-      "sha256": "471411f8f56401c377ab7e88c5538314cf4782cede495a39dc96fe62a51814b0"
+      "bytes": 122381,
+      "sha256": "0182f48249c19783bb190b249aa54eb434b55db7b8c18e601bdc8e2563b21935"
+    },
+    "venet_nulls.parquet": {
+      "bytes": 8132,
+      "sha256": "e94eb8cee0ee9e8c303949bb8529a2c8454c4f9096800c46405dafdc6d3a778c"
     }
   },
-  "git_commit_sha": "8bc74da607e491252ecf6b72168d9af2271488b5",
+  "git_commit_sha": "42e7d2347a3093a29ae27a6db997b36ab4b13ed7",
   "schema_version": "camp1_repro_v1",
   "seed": 42,
   "shard_configs": [
@@ -1595,19 +1623,25 @@
       "status": "completed"
     },
     {
-      "completed_at_utc": "2026-12-28T19:04:45.960858+00:00",
+      "completed_at_utc": "2026-12-29T17:35:59.606421+00:00",
       "metadata": {
+        "adapters_activated": true,
         "ipcw_stable": true,
-        "n_subsets": 8
+        "n_subsets": 8,
+        "taus_years": [
+          1.0,
+          2.0,
+          5.0
+        ]
       },
       "output_digests": {
         "6C-moddrop-s0_moddrop_matrix.parquet": {
-          "bytes": 7656,
-          "sha256": "7deb6a132a769907e969af956f0f064a8056e813f138864044a03c5b5b94840f"
+          "bytes": 9984,
+          "sha256": "a37ac63129eeae2a8e2f10e845c56ca6c738498250d2f8c68f6e6a378e68eef2"
         },
         "6C-moddrop-s0_moddrop_summary.json": {
-          "bytes": 3857,
-          "sha256": "eed48e86a92244d41ed9f57fc42e632402df626cd38e300a902ace46f75e0028"
+          "bytes": 13115,
+          "sha256": "1bd37db60df7553abfabf50ff411663e09e380deac4900bf1fb9f513af069de6"
         }
       },
       "shard_id": "6C-moddrop-s0",
@@ -1615,19 +1649,25 @@
       "status": "completed"
     },
     {
-      "completed_at_utc": "2026-12-28T20:14:30.774606+00:00",
+      "completed_at_utc": "2026-12-29T17:48:51.977032+00:00",
       "metadata": {
+        "adapters_activated": true,
         "ipcw_stable": true,
-        "n_subsets": 8
+        "n_subsets": 8,
+        "taus_years": [
+          1.0,
+          2.0,
+          5.0
+        ]
       },
       "output_digests": {
         "6C-moddrop-s1_moddrop_matrix.parquet": {
-          "bytes": 7656,
-          "sha256": "764e0f0fcd74716859d8eeb4c91eae9639b3e7dea5137eb7b811bc93ae26ac7d"
+          "bytes": 9985,
+          "sha256": "2aa41dd8b0b3c9a9e0a4745f9d19b1466e8f543f050488fda8708096e6633c1a"
         },
         "6C-moddrop-s1_moddrop_summary.json": {
-          "bytes": 3857,
-          "sha256": "9513eb5c0561a99840f8711241867994c3b8b6be2434e6f965a0366a7d9ea21d"
+          "bytes": 13127,
+          "sha256": "58919d56adb77a2f0e0a2a775907d415ce2d2c773120ab49fb333b89f7243a8f"
         }
       },
       "shard_id": "6C-moddrop-s1",
@@ -1635,19 +1675,25 @@
       "status": "completed"
     },
     {
-      "completed_at_utc": "2026-12-28T19:51:23.713192+00:00",
+      "completed_at_utc": "2026-12-29T18:01:50.250078+00:00",
       "metadata": {
+        "adapters_activated": true,
         "ipcw_stable": true,
-        "n_subsets": 8
+        "n_subsets": 8,
+        "taus_years": [
+          1.0,
+          2.0,
+          5.0
+        ]
       },
       "output_digests": {
         "6C-moddrop-s2_moddrop_matrix.parquet": {
-          "bytes": 7656,
-          "sha256": "dc447827d0cc3bda9b951d9f2f7ca23e70c61d9eff3d5b3fccc92cd911baf7ce"
+          "bytes": 9985,
+          "sha256": "ce2fde465fb9cbe41ce38317395ac8eb38a853f7090a6014125d6e2ec4db0851"
         },
         "6C-moddrop-s2_moddrop_summary.json": {
-          "bytes": 3849,
-          "sha256": "f70a09541298c6abc3ca8b450218ef1bf672a1497b4c8133b1f2dc81861df0db"
+          "bytes": 13117,
+          "sha256": "ec00a19a015392bdf41f686d3f1abf72cb9d5b7b459532bdd05a8fddad6bbd0a"
         }
       },
       "shard_id": "6C-moddrop-s2",
@@ -1655,19 +1701,25 @@
       "status": "completed"
     },
     {
-      "completed_at_utc": "2026-12-28T20:28:35.147561+00:00",
+      "completed_at_utc": "2026-12-29T18:14:04.087751+00:00",
       "metadata": {
+        "adapters_activated": true,
         "ipcw_stable": true,
-        "n_subsets": 8
+        "n_subsets": 8,
+        "taus_years": [
+          1.0,
+          2.0,
+          5.0
+        ]
       },
       "output_digests": {
         "6C-moddrop-s3_moddrop_matrix.parquet": {
-          "bytes": 7656,
-          "sha256": "5781701d3e181550851e45558abfc244ea37849db06e67df164b2eb47bc5147a"
+          "bytes": 9985,
+          "sha256": "b4a1f7c04a2e9df7c41be5af6769904f17ca30beb70db4dedbdf8b41b9bbf907"
         },
         "6C-moddrop-s3_moddrop_summary.json": {
-          "bytes": 3858,
-          "sha256": "f3ea6c55df321700a55e1c1a693ac95cdc4984b730e73b8616e09bb8d139204d"
+          "bytes": 13134,
+          "sha256": "c1514a855cdc051699fe3161a8e46c3a4ded8b69cd369a4de28dc5ef5dd164df"
         }
       },
       "shard_id": "6C-moddrop-s3",
@@ -1675,19 +1727,25 @@
       "status": "completed"
     },
     {
-      "completed_at_utc": "2026-12-28T19:42:09.579495+00:00",
+      "completed_at_utc": "2026-12-29T18:26:42.368259+00:00",
       "metadata": {
+        "adapters_activated": true,
         "ipcw_stable": true,
-        "n_subsets": 8
+        "n_subsets": 8,
+        "taus_years": [
+          1.0,
+          2.0,
+          5.0
+        ]
       },
       "output_digests": {
         "6C-moddrop-s4_moddrop_matrix.parquet": {
-          "bytes": 7656,
-          "sha256": "bc8dc3c062df0dc79a9c817f7692470a707dce8775569ee4d618c3d248881618"
+          "bytes": 9985,
+          "sha256": "f61ea1bee5c0516e1c61ec0a5a436d6aa1b0ad907bec5b643bb399453c1a3aac"
         },
         "6C-moddrop-s4_moddrop_summary.json": {
-          "bytes": 3861,
-          "sha256": "6c1586541308aef5c5deb0ccd3b7d09e859aba991ef45397046dcb4bdbfde55f"
+          "bytes": 13135,
+          "sha256": "022e2fff5767cf68ab0b9790a07e73f8bc82808b1d4164218ae011f79409ec08"
         }
       },
       "shard_id": "6C-moddrop-s4",
@@ -1695,31 +1753,64 @@
       "status": "completed"
     },
     {
-      "completed_at_utc": "2026-12-29T01:12:03.063689+00:00",
+      "completed_at_utc": "2026-12-29T20:48:30.673401+00:00",
+      "metadata": {
+        "e32_verdict": "FALSIFIED",
+        "gene_panel_all_core4_passed": true,
+        "n_venet_cohorts": 3
+      },
+      "output_digests": {
+        "6B-tropism-forked_fold0_oof.parquet": {
+          "bytes": 259606,
+          "sha256": "b9ee2b6db22ea8e9ec890d70dc392a108a1dbc7453cd4172fe7f809d6301f47a"
+        },
+        "6D-controls-e32_e32_programs.parquet": {
+          "bytes": 9331,
+          "sha256": "31512d5eb94e48c5cb32c03356ac4183f82a29f648aeaf6d884157a40c44726d"
+        },
+        "6D-controls-e32_genefu_breast.parquet": {
+          "bytes": 22121,
+          "sha256": "6ac3efc6a1dd6e2b7abe8a53b7830b36c96009e39afa387859572b9e132ed12e"
+        },
+        "6D-controls-e32_summary.json": {
+          "bytes": 8970,
+          "sha256": "f8948afbbba2a77c82ea2a54100c39d20aed7bf1bffe7463cc6af95a0e6efd7f"
+        },
+        "venet_nulls.parquet": {
+          "bytes": 8132,
+          "sha256": "e94eb8cee0ee9e8c303949bb8529a2c8454c4f9096800c46405dafdc6d3a778c"
+        }
+      },
+      "shard_id": "6D-controls-e32",
+      "stage": "6D-controls-e32",
+      "status": "completed"
+    },
+    {
+      "completed_at_utc": "2026-12-29T19:14:36.477705+00:00",
       "metadata": {
         "gse25066_uses_f1_plus_f2": true,
-        "n_raw_predictions": 3473
+        "n_raw_predictions": 3720
       },
       "output_digests": {
         "6D-external-ensemble_depmap_chronos.parquet": {
-          "bytes": 1038070,
-          "sha256": "aab958665d45e9082dc899e0961aa12b6c1296bfcf4631d5cb8198e4f2dd8b72"
+          "bytes": 1038078,
+          "sha256": "76e1603944ba5c53d675c2f0708fc17db363394e50da619d81ce98ee1ac8bee8"
         },
         "6D-external-ensemble_metmap_zeroshot.parquet": {
           "bytes": 15839,
           "sha256": "21c43816c68ef1a8aa1fcc9a3a291e367baea34cc558cb9495a518f82f859b1d"
         },
         "6D-external-ensemble_summary.json": {
-          "bytes": 7551,
-          "sha256": "80cb20dff69fe74abce539ecedd505fa6e6260fd84046071ba77a8deaa2c8f55"
+          "bytes": 8756,
+          "sha256": "f561a1f9e0110abeffffca34235b72cb4c379ba3b3d3ccf79afcc08b576b10b6"
         },
         "raw_predictions/6D-external-ensemble.parquet": {
-          "bytes": 107487,
-          "sha256": "310d0ed60be91aa0a6ebbbe644e160a3d8d42fb00114e747d9faf521e4b380b2"
+          "bytes": 112376,
+          "sha256": "e0fb0c55f330034997363a5f720d092b3278308b7453fa838c8a51a19242704f"
         },
         "raw_predictions/6D-external-ensemble_audit.jsonl.gz": {
-          "bytes": 114123,
-          "sha256": "471411f8f56401c377ab7e88c5538314cf4782cede495a39dc96fe62a51814b0"
+          "bytes": 122381,
+          "sha256": "0182f48249c19783bb190b249aa54eb434b55db7b8c18e601bdc8e2563b21935"
         }
       },
       "shard_id": "6D-external-ensemble",

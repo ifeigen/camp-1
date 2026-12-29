@@ -1,0 +1,33 @@
+{
+  "completed_at_utc": "2026-12-29T20:48:30.673401+00:00",
+  "metadata": {
+    "e32_verdict": "FALSIFIED",
+    "gene_panel_all_core4_passed": true,
+    "n_venet_cohorts": 3
+  },
+  "output_digests": {
+    "6B-tropism-forked_fold0_oof.parquet": {
+      "bytes": 259606,
+      "sha256": "b9ee2b6db22ea8e9ec890d70dc392a108a1dbc7453cd4172fe7f809d6301f47a"
+    },
+    "6D-controls-e32_e32_programs.parquet": {
+      "bytes": 9331,
+      "sha256": "31512d5eb94e48c5cb32c03356ac4183f82a29f648aeaf6d884157a40c44726d"
+    },
+    "6D-controls-e32_genefu_breast.parquet": {
+      "bytes": 22121,
+      "sha256": "6ac3efc6a1dd6e2b7abe8a53b7830b36c96009e39afa387859572b9e132ed12e"
+    },
+    "6D-controls-e32_summary.json": {
+      "bytes": 8970,
+      "sha256": "f8948afbbba2a77c82ea2a54100c39d20aed7bf1bffe7463cc6af95a0e6efd7f"
+    },
+    "venet_nulls.parquet": {
+      "bytes": 8132,
+      "sha256": "e94eb8cee0ee9e8c303949bb8529a2c8454c4f9096800c46405dafdc6d3a778c"
+    }
+  },
+  "shard_id": "6D-controls-e32",
+  "stage": "6D-controls-e32",
+  "status": "completed"
+}
