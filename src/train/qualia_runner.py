@@ -3881,6 +3881,61 @@ def _ablate_pathways_on_tokens(
     return pd.Series(mean_map, dtype=np.float64), per_sample_map, obs_counts
 
 
+def _is_unlogged_linear_expression(expr_df: pd.DataFrame) -> bool:
+    """Detect unlogged linear expression matrices (e.g. SCAN-B linear FPKM, GSE2034 MAS5).
+
+    Already-log2 matrices (e.g. GSE7390 RMA, log2(TPM+1)) satisfy q99 <= 20 and max <= 30;
+    unlogged linear FPKM/MAS5 cohorts exceed q99 > 30 and max > 50 (typically 10^2-10^5).
+    """
+    arr = expr_df.to_numpy(dtype=np.float64, copy=False)
+    finite = arr[np.isfinite(arr)]
+    if finite.size == 0:
+        return False
+    return bool(float(np.quantile(finite, 0.99)) > 30.0 or float(np.max(finite)) > 50.0)
+
+
+def _harmonize_expr_log2(expr_df: pd.DataFrame) -> pd.DataFrame:
+    """Harmonize unlogged linear cohorts via log2(clip(x, 0) + 1); idempotent on log2 data."""
+    if not _is_unlogged_linear_expression(expr_df):
+        return expr_df
+    arr = expr_df.to_numpy(dtype=np.float64, copy=False)
+    logged = np.log2(np.clip(arr, 0.0, None) + 1.0)
+    return pd.DataFrame(logged, index=expr_df.index, columns=expr_df.columns)
+
+
+def _parse_scanb_ajcc_n(df: pd.DataFrame) -> pd.Series:
+    """Parse binary lymph-node status (0.0=N0/SubMicroMet, 1.0=node-positive) for SCANB.9206.
+
+    Primary lookup uses the actual SCANB.9206 `LN` numeric column ({0, 1, ''}),
+    falling back to `LN.spec` ({'N0', 'SubMicroMet'} -> 0.0; {'1to3', '4toX'} -> 1.0)
+    and legacy `LNstatus` if ever present.
+    """
+    out = pd.Series(np.nan, index=df.index, dtype=np.float64)
+    if "LN" in df.columns:
+        ln_num = pd.to_numeric(df["LN"], errors="coerce")
+        valid_bin = ln_num.isin([0.0, 1.0])
+        out = out.where(~valid_bin, ln_num)
+    if "LN.spec" in df.columns:
+        spec_map = {
+            "N0": 0.0,
+            "SUBMICROMET": 0.0,
+            "1TO3": 1.0,
+            "4TOX": 1.0,
+        }
+        ln_spec = df["LN.spec"].astype(str).str.strip().str.upper().map(spec_map)
+        out = out.fillna(ln_spec)
+    if "LNstatus" in df.columns:
+        legacy_map = {
+            "NODENEGATIVE": 0.0,
+            "N0": 0.0,
+            "NODEPOSITIVE": 1.0,
+            "N+": 1.0,
+        }
+        ln_legacy = df["LNstatus"].astype(str).str.strip().str.upper().map(legacy_map)
+        out = out.fillna(ln_legacy)
+    return out
+
+
 def run_stage_6d_controls_e32(
     config: ShardConfig,
     *,
@@ -3893,6 +3948,7 @@ def run_stage_6d_controls_e32(
     e32_data: Optional[Mapping[str, Any]] = None,
     forked_eval_data: Optional[Mapping[str, Any]] = None,
     genefu_breast_cohorts: Optional[Mapping[str, Mapping[str, Any]]] = None,
+    genefu_reference_expr: Optional[pd.DataFrame] = None,
     genefu_spec_path: Optional[Path | str] = None,
     n_venet_random: int = 100,
     max_panel_latent_samples: int = 1000,
@@ -4142,8 +4198,11 @@ def run_stage_6d_controls_e32(
         ]
         non_prolif_eids = [eid for eid in pathway_eids if eid not in set(prolif_eids)]
 
-        train_expr_resid: pd.DataFrame = e32_data["train_expr_for_resid"]
+        train_expr_resid_raw: pd.DataFrame = e32_data["train_expr_for_resid"]
+        train_expr_was_linear = _is_unlogged_linear_expression(train_expr_resid_raw)
+        train_expr_resid: pd.DataFrame = _harmonize_expr_log2(train_expr_resid_raw)
         train_pcna_resid = np.asarray(e32_data["train_pcna_for_resid"], dtype=np.float64)
+        e32_log2_harmonized: dict[str, bool] = {"train_resid_ref": bool(train_expr_was_linear)}
 
         attr_base: dict[str, pd.Series] = {}
         attr_masked: dict[str, pd.Series] = {}
@@ -4194,13 +4253,17 @@ def run_stage_6d_controls_e32(
             attr_masked[str(cname)] = s_mask
 
             # Condition 3: Training-fold-fit meta-PCNA gene-level residualized input ablation (W-V1-3)
-            shared_genes = [g for g in c_expr.columns if g in train_expr_resid.columns]
+            # Harmonize linear cohorts (SCAN-B FPKM, GSE2034 MAS5) to log2(clip(x, 0) + 1) so
+            # train_expr_resid and target cohorts share a consistent log2 scale before OLS residualization.
+            e32_log2_harmonized[str(cname)] = bool(_is_unlogged_linear_expression(c_expr))
+            c_expr_log2 = _harmonize_expr_log2(c_expr)
+            shared_genes = [g for g in c_expr_log2.columns if g in train_expr_resid.columns]
             if len(shared_genes) >= 20:
                 resid_fit = fit_meta_pcna_residualizer(
                     train_expr_resid.loc[:, shared_genes], train_pcna_resid
                 )
                 c_expr_resid = apply_meta_pcna_residualizer(
-                    c_expr.loc[:, shared_genes], c_pcna, resid_fit, preserve_gene_mean=True
+                    c_expr_log2.loc[:, shared_genes], c_pcna, resid_fit, preserve_gene_mean=True
                 )
                 resid_toks: list[SingleSampleTokens] = []
                 for idx_r, sid in enumerate(c_expr_resid.index):
@@ -4361,6 +4424,7 @@ def run_stage_6d_controls_e32(
                 "cptac3_concordant": bool(audit_res.cptac3_concordant),
                 "biphasic_diagnostics": audit_res.biphasic_diagnostics,
                 "biphasic_polarity_resolved": bool(audit_res.biphasic_polarity_resolved),
+                "expr_scale_harmonized_to_log2": e32_log2_harmonized,
                 "verdict_e32": e32_verdict.value,
             }
 
@@ -4449,21 +4513,44 @@ def run_stage_6d_controls_e32(
             if cand_spec.exists():
                 spec_arg = cand_spec
 
+        ref_expr_raw = (
+            genefu_reference_expr
+            if genefu_reference_expr is not None
+            else (e32_data.get("train_expr_for_resid") if e32_data else None)
+        )
+        ref_expr_log2 = _harmonize_expr_log2(ref_expr_raw) if ref_expr_raw is not None else None
+
         for cname, c_info in genefu_breast_cohorts.items():
             expr_df = c_info["expr_df"]
+            was_linear = _is_unlogged_linear_expression(expr_df)
+            expr_df_log2 = _harmonize_expr_log2(expr_df)
             times_arr = np.asarray(c_info["times"], dtype=np.float64)
             events_arr = np.asarray(c_info["events"], dtype=np.int64)
             tau_v = float(c_info.get("tau", 5.0))
-            c_res: dict[str, Any] = {"n_samples": int(len(times_arr)), "tau_years": tau_v}
+            c_res: dict[str, Any] = {
+                "n_samples": int(len(times_arr)),
+                "tau_years": tau_v,
+                "input_was_linear_log2_harmonized": bool(was_linear),
+            }
+
+            pam50_proxy = PAM50Proxy(input_mode="canonical_log2", spec=spec_arg)
+            pam50_scaling_mode = "test_cohort_fallback"
+            if ref_expr_log2 is not None:
+                try:
+                    pam50_proxy.fit(ref_expr_log2)
+                    pam50_scaling_mode = "train_reference_fit"
+                except ValueError:
+                    pam50_scaling_mode = "test_cohort_fallback"
+            c_res["pam50_quantile_fit"] = pam50_scaling_mode
 
             proxies: list[tuple[str, Any]] = [
-                ("PAM50_canonical", PAM50Proxy(input_mode="canonical_log2", spec=spec_arg)),
+                ("PAM50_canonical", pam50_proxy),
                 ("MammaPrint70_canonical", MammaPrint70Proxy(input_mode="canonical_log2", spec=spec_arg)),
                 ("Oncotype21_canonical", Oncotype21Proxy(input_mode="canonical_log2", spec=spec_arg)),
             ]
             for pname, proxy in proxies:
                 try:
-                    risk = np.asarray(proxy.predict_risk(expr_df), dtype=np.float64)
+                    risk = np.asarray(proxy.predict_risk(expr_df_log2), dtype=np.float64)
                     auc_v = float(
                         blanche_time_dependent_auc(
                             times_arr, events_arr, risk, tau=tau_v, cause=1, definition="i", enforce_stability=False
@@ -4483,8 +4570,10 @@ def run_stage_6d_controls_e32(
                         "auroc_5yr": auc_v,
                         "wolbers_cindex_5yr": cidx_v,
                         "ipcw_brier_5yr": brier_v,
+                        "n_clipped_0": int(np.sum(risk == 0.0)),
+                        "n_clipped_1": int(np.sum(risk == 1.0)),
                     }
-                    for sid, r_i, t_i, e_i in zip(expr_df.index, risk, times_arr, events_arr):
+                    for sid, r_i, t_i, e_i in zip(expr_df_log2.index, risk, times_arr, events_arr):
                         genefu_rows.append(
                             {
                                 "cohort": str(cname),
@@ -5876,9 +5965,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 {
                     "AGE": pd.to_numeric(merged_sb.get(age_col), errors="coerce"),
                     "TUMOR_SIZE_CM": pd.to_numeric(merged_sb.get("Size.mm"), errors="coerce") / 10.0,
-                    "AJCC_N": merged_sb.get("LNstatus", pd.Series("", index=merged_sb.index))
-                    .astype(str)
-                    .map({"NodeNegative": 0.0, "N0": 0.0, "NodePositive": 1.0, "N+": 1.0}),
+                    "AJCC_N": _parse_scanb_ajcc_n(merged_sb),
                     "GRADE": pd.to_numeric(merged_sb.get("NHG"), errors="coerce"),
                 },
                 index=merged_sb.index,
@@ -6050,6 +6137,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             e32_data=e32_payload,
             forked_eval_data=forked_eval_payload,
             genefu_breast_cohorts=genefu_breast_cohorts,
+            genefu_reference_expr=train_expr_for_resid,
             n_venet_random=int(args.n_venet_random),
             arch_config=arch,
         )

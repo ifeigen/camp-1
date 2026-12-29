@@ -34,8 +34,11 @@ from src.train.qualia_runner import (
     TIER2_NONBREAST_GEO_SLUGS,
     CaMP1ArchConfig,
     _align_cross_modal_targets,
+    _harmonize_expr_log2,
+    _is_unlogged_linear_expression,
     _load_core_model_from_checkpoint,
     _load_real_depmap_ref_sets,
+    _parse_scanb_ajcc_n,
     build_synthetic_smoke_suite,
     main as runner_main,
     run_stage_6a_ssl,
@@ -1374,3 +1377,304 @@ def test_hb_v3_2_controls_e32_runner_full_suite(tmp_path: Path):
     assert summ["w_v3_4_tropism_forked_fold0"]["eval_fold"] == 0
     assert (out_dir / "6D-controls-e32_genefu_breast.parquet").exists()
     assert "PAM50_canonical" in summ["w_v3_4_genefu_breast_proxies"]["GSE2034"]
+
+
+# ---------------------------------------------------------------------------
+# 11. Pre-Gate-V3-R2 Surgical Fixes (6D-controls-e32 only):
+#     (a) SCANB.9206 LN / LN.spec parsing for clinical-adjusted meta-PCNA Cox
+#     (b) log2(clip(x, 0) + 1) scale harmonization + train-fit PAM50 quantiles
+# ---------------------------------------------------------------------------
+def test_scanb_ajcc_n_parsing_and_meta_pcna_cox_complete_cases():
+    from src.eval.controls_and_biology import multivariable_meta_pcna_cox_check
+
+    df = pd.DataFrame(
+        {
+            "LN": [0, 1, "", np.nan, "", "", 0.0, 1.0],
+            "LN.spec": ["N0", "1to3", "SubMicroMet", "4toX", "N0", "", "N0", "1to3"],
+        },
+        index=[f"P{i}" for i in range(8)],
+    )
+    parsed = _parse_scanb_ajcc_n(df)
+    assert parsed.loc["P0"] == 0.0
+    assert parsed.loc["P1"] == 1.0
+    assert parsed.loc["P2"] == 0.0  # fallback LN.spec == SubMicroMet -> 0.0
+    assert parsed.loc["P3"] == 1.0  # fallback LN.spec == 4toX -> 1.0
+    assert parsed.loc["P4"] == 0.0  # fallback LN.spec == N0 -> 0.0
+    assert pd.isna(parsed.loc["P5"])
+    assert parsed.loc["P6"] == 0.0
+    assert parsed.loc["P7"] == 1.0
+
+    # Verify LN.spec-only DataFrame (no LN column, no LNstatus column) works identically
+    df_spec_only = pd.DataFrame({"LN.spec": ["N0", "SubMicroMet", "1to3", "4toX", ""]})
+    parsed_spec = _parse_scanb_ajcc_n(df_spec_only)
+    assert parsed_spec.iloc[:4].tolist() == [0.0, 0.0, 1.0, 1.0]
+    assert pd.isna(parsed_spec.iloc[4])
+
+    # Verify multivariable_meta_pcna_cox_check fits cleanly on SCANB-schema clinical columns
+    rng = np.random.default_rng(123)
+    n = 80
+    age_col = "Age (5-year range, e.g., 35(31-35), 40(36-40), 45(41-45) etc.)"
+    sb_df = pd.DataFrame(
+        {
+            age_col: rng.choice([45, 55, 65, 75], size=n),
+            "Size.mm": rng.uniform(8.0, 45.0, size=n),
+            "LN": rng.choice([0, 1], size=n, p=[0.6, 0.4]),
+            "LN.spec": rng.choice(["N0", "1to3", "4toX", "SubMicroMet"], size=n),
+            "NHG": rng.choice([1, 2, 3], size=n),
+        },
+        index=[f"SB_{i}" for i in range(n)],
+    )
+    sb_clin_cov = pd.DataFrame(
+        {
+            "AGE": pd.to_numeric(sb_df.get(age_col), errors="coerce"),
+            "TUMOR_SIZE_CM": pd.to_numeric(sb_df.get("Size.mm"), errors="coerce") / 10.0,
+            "AJCC_N": _parse_scanb_ajcc_n(sb_df),
+            "GRADE": pd.to_numeric(sb_df.get("NHG"), errors="coerce"),
+        },
+        index=sb_df.index,
+    )
+    assert int(sb_clin_cov["AJCC_N"].notna().sum()) == n
+    cox_res = multivariable_meta_pcna_cox_check(
+        times=rng.uniform(0.5, 9.0, size=n),
+        events=rng.choice([0, 1], size=n, p=[0.65, 0.35]),
+        pred_score=rng.uniform(0.05, 0.55, size=n),
+        meta_pcna_score=rng.normal(0.0, 0.2, size=n),
+        clinical_covariates=sb_clin_cov,
+        cause_of_interest=1,
+    )
+    assert cox_res.n_samples == n
+    assert cox_res.n_events >= 2
+    assert np.isfinite(cox_res.hr) and np.isfinite(cox_res.p_value)
+
+
+def test_controls_e32_log2_harmonization_and_pam50_train_fit(tmp_path: Path):
+    from src.baselines.comparators import ONCOTYPE_ALL_GENES, PAM50_GENES, Oncotype21Proxy
+    from src.eval.controls_and_biology import load_meta_pcna_genes
+
+    rng = np.random.default_rng(2026)
+
+    # 1) Direct unit check on _is_unlogged_linear_expression & _harmonize_expr_log2
+    log2_base = pd.DataFrame(
+        rng.uniform(2.0, 13.0, size=(24, 40)),
+        index=[f"S{i}" for i in range(24)],
+        columns=[f"G{j}" for j in range(40)],
+    )
+    linear_expr = pd.DataFrame(
+        np.power(2.0, log2_base.to_numpy()) - 1.0,
+        index=log2_base.index,
+        columns=log2_base.columns,
+    )
+    # Inject one slightly negative value to check clip(x, 0) safety
+    linear_expr.iloc[0, 0] = -0.25
+
+    assert _is_unlogged_linear_expression(linear_expr) is True
+    assert _is_unlogged_linear_expression(log2_base) is False
+
+    harm = _harmonize_expr_log2(linear_expr)
+    assert _is_unlogged_linear_expression(harm) is False
+    assert np.all(np.isfinite(harm.to_numpy()))
+    assert float(harm.iloc[0, 0]) == 0.0
+    assert np.allclose(harm.to_numpy()[1:], log2_base.to_numpy()[1:], atol=1e-10)
+    # Idempotent on already-log2 matrices
+    harm_twice = _harmonize_expr_log2(harm)
+    assert np.array_equal(harm_twice.to_numpy(), harm.to_numpy())
+    log2_unchanged = _harmonize_expr_log2(log2_base)
+    assert np.array_equal(log2_unchanged.to_numpy(), log2_base.to_numpy())
+
+    # 2) End-to-end 6D-controls-e32 check with mixed linear (SCAN-B, GSE2034) + log2 (GSE7390)
+    vocab = EntityVocabulary.from_files()
+    tokenizer = SingleSampleTokenizer(vocab=vocab)
+    suite = build_synthetic_smoke_suite(vocab, seed=91)
+    arch = CaMP1ArchConfig.compact_smoke()
+    out_dir = tmp_path / "out_harm"
+    ckpt_dir = tmp_path / "ckpt_harm"
+
+    r6a = run_stage_6a_ssl(
+        ShardConfig(
+            shard_id="6a-harm",
+            stage="6A",
+            seed=91,
+            epochs=1,
+            batch_size=16,
+            checkpoint_dir=str(ckpt_dir),
+            output_dir=str(out_dir),
+            device="cpu",
+            use_amp_bf16=False,
+            synthetic_smoke=True,
+        ),
+        samples=suite["core_samples"][:20],
+        tokenizer=tokenizer,
+        arch_config=arch,
+        sample_lineages=suite["core_lineages"][:20],
+    )
+    r6b = run_stage_6b_core(
+        ShardConfig(
+            shard_id="6b-harm",
+            stage="6B-core",
+            seed=91,
+            epochs=1,
+            batch_size=16,
+            init_checkpoint=r6a["model_path"],
+            checkpoint_dir=str(ckpt_dir),
+            output_dir=str(out_dir),
+            device="cpu",
+            use_amp_bf16=False,
+            synthetic_smoke=True,
+        ),
+        samples=suite["core_samples"][:20],
+        tokenizer=tokenizer,
+        times=suite["core_times"][:20],
+        events=suite["core_events"][:20],
+        head_indicators=suite["core_heads"][:20],
+        is_train_mask=suite["core_train_mask"][:20],
+        treat_groups=suite["core_treat_groups"][:20],
+        arch_config=arch,
+    )
+
+    pcna_genes = load_meta_pcna_genes()
+    gene_pool = sorted(
+        set(pcna_genes[:35])
+        | set(PAM50_GENES)
+        | set(ONCOTYPE_ALL_GENES)
+        | set(vocab.pathway_genes[0][:20])
+        | set(vocab.pathway_genes[1][:20])
+    )
+    n_sb, n_g2, n_g7 = 28, 22, 18
+    sb_log2 = pd.DataFrame(
+        rng.uniform(4.0, 11.5, size=(n_sb, len(gene_pool))),
+        index=[f"SB_{i}" for i in range(n_sb)],
+        columns=gene_pool,
+    )
+    g2_log2 = pd.DataFrame(
+        rng.uniform(4.5, 11.0, size=(n_g2, len(gene_pool))),
+        index=[f"G2_{i}" for i in range(n_g2)],
+        columns=gene_pool,
+    )
+    g7_log2 = pd.DataFrame(
+        rng.uniform(4.5, 11.0, size=(n_g7, len(gene_pool))),
+        index=[f"G7_{i}" for i in range(n_g7)],
+        columns=gene_pool,
+    )
+    # Convert SCAN-B and GSE2034 to unlogged linear scale (FPKM / MAS5); keep GSE7390 in log2
+    sb_linear = pd.DataFrame(np.power(2.0, sb_log2.to_numpy()) - 1.0, index=sb_log2.index, columns=gene_pool)
+    g2_linear = pd.DataFrame(np.power(2.0, g2_log2.to_numpy()) - 1.0, index=g2_log2.index, columns=gene_pool)
+
+    # Confirm raw linear GSE2034 WOULD severely clip Oncotype21 without harmonization
+    spec_path = Path(__file__).resolve().parents[1] / "tests/fixtures/r_genefu_golden.json"
+    onc_raw_linear = Oncotype21Proxy(input_mode="canonical_log2", spec=spec_path).predict_risk(g2_linear)
+    onc_expected_log2 = Oncotype21Proxy(input_mode="canonical_log2", spec=spec_path).predict_risk(g2_log2)
+    assert int(np.sum((onc_raw_linear == 0.0) | (onc_raw_linear == 1.0))) >= n_g2 - 1
+
+    sb_toks = [
+        tokenizer.tokenize_sample(
+            SampleInput(sample_id=sid, cohort_name="SCANB.9206", rna=sb_linear.loc[sid], clinical_dict={"CANCER_TYPE": 0}, lineage_id=0),
+            training=False,
+        )
+        for sid in sb_linear.index[:6]
+    ]
+    g2_toks = [
+        tokenizer.tokenize_sample(
+            SampleInput(sample_id=sid, cohort_name="GSE2034", rna=g2_linear.loc[sid], clinical_dict={"CANCER_TYPE": 0}, lineage_id=0),
+            training=False,
+        )
+        for sid in g2_linear.index[:6]
+    ]
+    g7_toks = [
+        tokenizer.tokenize_sample(
+            SampleInput(sample_id=sid, cohort_name="GSE7390", rna=g7_log2.loc[sid], clinical_dict={"CANCER_TYPE": 0}, lineage_id=0),
+            training=False,
+        )
+        for sid in g7_log2.index[:6]
+    ]
+
+    res = run_stage_6d_controls_e32(
+        ShardConfig(
+            shard_id="6D-controls-e32",
+            stage="6D-controls-e32",
+            seed=91,
+            batch_size=8,
+            output_dir=str(out_dir),
+            checkpoint_dir=str(ckpt_dir),
+            device="cpu",
+            use_amp_bf16=False,
+        ),
+        core_checkpoint=r6b["model_path"],
+        vocab=vocab,
+        tokenizer=tokenizer,
+        meta_pcna_genes=pcna_genes,
+        e32_data={
+            "train_expr_for_resid": sb_linear.iloc[6:],
+            "train_pcna_for_resid": rng.normal(0.0, 0.1, size=n_sb - 6),
+            "rna_cohorts": {
+                "SCANB_fold0": {
+                    "tokens": sb_toks,
+                    "expr_df": sb_linear.iloc[:6],
+                    "pcna_scores": rng.normal(0.0, 0.1, size=6),
+                    "lineage_id": 0,
+                    "head": 1,
+                    "tau": 5.0,
+                    "cancer_group": "breast",
+                },
+                "GSE2034": {
+                    "tokens": g2_toks,
+                    "expr_df": g2_linear.iloc[:6],
+                    "pcna_scores": rng.normal(0.0, 0.1, size=6),
+                    "lineage_id": 0,
+                    "head": 1,
+                    "tau": 5.0,
+                    "cancer_group": "breast",
+                },
+                "GSE7390": {
+                    "tokens": g7_toks,
+                    "expr_df": g7_log2.iloc[:6],
+                    "pcna_scores": rng.normal(0.0, 0.1, size=6),
+                    "lineage_id": 0,
+                    "head": 1,
+                    "tau": 5.0,
+                    "cancer_group": "breast",
+                },
+            },
+            "pathway_indices": [0, 1, 12, 13, 17, 43, 50],
+        },
+        genefu_breast_cohorts={
+            "GSE2034": {
+                "expr_df": g2_linear,
+                "times": rng.uniform(1.0, 8.0, size=n_g2),
+                "events": np.array([1 if i % 3 == 0 else 0 for i in range(n_g2)], dtype=np.int64),
+                "tau": 5.0,
+            },
+            "GSE7390": {
+                "expr_df": g7_log2,
+                "times": rng.uniform(1.0, 8.0, size=n_g7),
+                "events": np.array([1 if i % 3 == 0 else 0 for i in range(n_g7)], dtype=np.int64),
+                "tau": 5.0,
+            },
+        },
+        genefu_reference_expr=sb_linear.iloc[6:],
+        arch_config=arch,
+    )
+
+    assert res["status"] == "completed"
+    summ = res["summary"]
+    e32_h = summ["e3_2_dual_proliferation_ablation"]["expr_scale_harmonized_to_log2"]
+    assert e32_h["train_resid_ref"] is True
+    assert e32_h["SCANB_fold0"] is True
+    assert e32_h["GSE2034"] is True
+    assert e32_h["GSE7390"] is False
+
+    gf = summ["w_v3_4_genefu_breast_proxies"]
+    assert gf["GSE2034"]["input_was_linear_log2_harmonized"] is True
+    assert gf["GSE7390"]["input_was_linear_log2_harmonized"] is False
+    assert gf["GSE2034"]["pam50_quantile_fit"] == "train_reference_fit"
+    assert gf["GSE7390"]["pam50_quantile_fit"] == "train_reference_fit"
+
+    # Verify GSE2034 Oncotype21 scores match log2-harmonized scores (zero linear clipping distortion)
+    gf_df = pd.read_parquet(out_dir / "6D-controls-e32_genefu_breast.parquet")
+    got_onc = (
+        gf_df[(gf_df["cohort"] == "GSE2034") & (gf_df["proxy"] == "Oncotype21_canonical")]
+        .set_index("sample_id")
+        .loc[g2_log2.index, "risk_score"]
+        .to_numpy(dtype=np.float64)
+    )
+    assert np.allclose(got_onc, onc_expected_log2, atol=1e-10)
+    assert gf["GSE2034"]["Oncotype21_canonical"]["n_clipped_0"] + gf["GSE2034"]["Oncotype21_canonical"]["n_clipped_1"] < n_g2 // 2
