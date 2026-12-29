@@ -1,0 +1,399 @@
+{
+  "passed": true,
+  "n_checkpoints_verified": 33,
+  "all_strict_load_ok": true,
+  "total_vetoed_metadata_hits": 0,
+  "n_unified_seed_pairs_verified": 5,
+  "all_unified_parity_zero_diff": true,
+  "batch_source": "real:gse2034.pt:GSM36777",
+  "cpu_latency_b1": {
+    "batch_size": 1,
+    "seq_len": 776,
+    "num_threads": 8,
+    "warmup": 5,
+    "iters": 30,
+    "median_ms": 151.06300700063002,
+    "mean_ms": 149.4795481664672,
+    "p90_ms": 166.3370374997612,
+    "min_ms": 121.4134740002919,
+    "max_ms": 175.87113400077214,
+    "parameter_breakdown": {
+      "input_pooling": 3753216,
+      "encoder_8l": 14163328,
+      "perceiver_pooler": 5336832,
+      "head1_dmfs": 748374,
+      "head2_rfs_pfi": 748374,
+      "base_survival_total": 24750124,
+      "head3_organotropism": 889862,
+      "unified_total": 25639986
+    }
+  },
+  "unified_pairs": [
+    {
+      "base_checkpoint": "results/6B-core-s0_core_model.pt",
+      "organotropism_checkpoint": "results/6B-tropism-s0_tropism_frozen.pt",
+      "strict_load_ok": true,
+      "trunk_byte_identical": true,
+      "max_output_abs_diff": 0.0,
+      "per_output_max_abs_diff": {
+        "latents": 0.0,
+        "pooled_z": 0.0,
+        "head1_log_hazards": 0.0,
+        "head1_hazards": 0.0,
+        "head1_cif": 0.0,
+        "head2_log_hazards": 0.0,
+        "head2_cif": 0.0,
+        "head3_logits": 0.0,
+        "head3_probs": 0.0,
+        "head3_delta": 0.0
+      },
+      "passed": true
+    },
+    {
+      "base_checkpoint": "results/6B-core-s1_core_model.pt",
+      "organotropism_checkpoint": "results/6B-tropism-s1_tropism_frozen.pt",
+      "strict_load_ok": true,
+      "trunk_byte_identical": true,
+      "max_output_abs_diff": 0.0,
+      "per_output_max_abs_diff": {
+        "latents": 0.0,
+        "pooled_z": 0.0,
+        "head1_log_hazards": 0.0,
+        "head1_hazards": 0.0,
+        "head1_cif": 0.0,
+        "head2_log_hazards": 0.0,
+        "head2_cif": 0.0,
+        "head3_logits": 0.0,
+        "head3_probs": 0.0,
+        "head3_delta": 0.0
+      },
+      "passed": true
+    },
+    {
+      "base_checkpoint": "results/6B-core-s2_core_model.pt",
+      "organotropism_checkpoint": "results/6B-tropism-s2_tropism_frozen.pt",
+      "strict_load_ok": true,
+      "trunk_byte_identical": true,
+      "max_output_abs_diff": 0.0,
+      "per_output_max_abs_diff": {
+        "latents": 0.0,
+        "pooled_z": 0.0,
+        "head1_log_hazards": 0.0,
+        "head1_hazards": 0.0,
+        "head1_cif": 0.0,
+        "head2_log_hazards": 0.0,
+        "head2_cif": 0.0,
+        "head3_logits": 0.0,
+        "head3_probs": 0.0,
+        "head3_delta": 0.0
+      },
+      "passed": true
+    },
+    {
+      "base_checkpoint": "results/6B-core-s3_core_model.pt",
+      "organotropism_checkpoint": "results/6B-tropism-s3_tropism_frozen.pt",
+      "strict_load_ok": true,
+      "trunk_byte_identical": true,
+      "max_output_abs_diff": 0.0,
+      "per_output_max_abs_diff": {
+        "latents": 0.0,
+        "pooled_z": 0.0,
+        "head1_log_hazards": 0.0,
+        "head1_hazards": 0.0,
+        "head1_cif": 0.0,
+        "head2_log_hazards": 0.0,
+        "head2_cif": 0.0,
+        "head3_logits": 0.0,
+        "head3_probs": 0.0,
+        "head3_delta": 0.0
+      },
+      "passed": true
+    },
+    {
+      "base_checkpoint": "results/6B-core-s4_core_model.pt",
+      "organotropism_checkpoint": "results/6B-tropism-s4_tropism_frozen.pt",
+      "strict_load_ok": true,
+      "trunk_byte_identical": true,
+      "max_output_abs_diff": 0.0,
+      "per_output_max_abs_diff": {
+        "latents": 0.0,
+        "pooled_z": 0.0,
+        "head1_log_hazards": 0.0,
+        "head1_hazards": 0.0,
+        "head1_cif": 0.0,
+        "head2_log_hazards": 0.0,
+        "head2_cif": 0.0,
+        "head3_logits": 0.0,
+        "head3_probs": 0.0,
+        "head3_delta": 0.0
+      },
+      "passed": true
+    }
+  ],
+  "checkpoints": [
+    {
+      "path": "results/6A-1_core_ssl.pt",
+      "role": "core_ssl",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6A-2_core_ssl.pt",
+      "role": "core_ssl",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6B-core-s0_core_model.pt",
+      "role": "core_model",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6B-core-s1_core_model.pt",
+      "role": "core_model",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6B-core-s2_core_model.pt",
+      "role": "core_model",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6B-core-s3_core_model.pt",
+      "role": "core_model",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6B-core-s4_core_model.pt",
+      "role": "core_model",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6B-tropism-forked_tropism_forked.pt",
+      "role": "tropism_forked",
+      "strict_load_ok": true,
+      "n_tensors": 216,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6B-tropism-s0_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6B-tropism-s1_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6B-tropism-s2_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6B-tropism-s3_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6B-tropism-s4_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-bladder-cancer_artifacts/6C-loco-bladder-cancer_head3_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-bladder-cancer_artifacts/6C-loco-bladder-cancer_ssl_core_ssl.pt",
+      "role": "core_ssl",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-breast-cancer_artifacts/6C-loco-breast-cancer_head3_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-breast-cancer_artifacts/6C-loco-breast-cancer_ssl_core_ssl.pt",
+      "role": "core_ssl",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-colorectal-cancer_artifacts/6C-loco-colorectal-cancer_head3_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-colorectal-cancer_artifacts/6C-loco-colorectal-cancer_ssl_core_ssl.pt",
+      "role": "core_ssl",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-endometrial-cancer_artifacts/6C-loco-endometrial-cancer_head3_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-endometrial-cancer_artifacts/6C-loco-endometrial-cancer_ssl_core_ssl.pt",
+      "role": "core_ssl",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-esophagogastric-cancer_artifacts/6C-loco-esophagogastric-cancer_head3_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-esophagogastric-cancer_artifacts/6C-loco-esophagogastric-cancer_ssl_core_ssl.pt",
+      "role": "core_ssl",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-hepatobiliary-cancer_artifacts/6C-loco-hepatobiliary-cancer_head3_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-hepatobiliary-cancer_artifacts/6C-loco-hepatobiliary-cancer_ssl_core_ssl.pt",
+      "role": "core_ssl",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-non-small-cell-lung-cancer_artifacts/6C-loco-non-small-cell-lung-cancer_head3_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-non-small-cell-lung-cancer_artifacts/6C-loco-non-small-cell-lung-cancer_ssl_core_ssl.pt",
+      "role": "core_ssl",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-ovarian-cancer_artifacts/6C-loco-ovarian-cancer_head3_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-ovarian-cancer_artifacts/6C-loco-ovarian-cancer_ssl_core_ssl.pt",
+      "role": "core_ssl",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-pancreatic-cancer_artifacts/6C-loco-pancreatic-cancer_head3_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-pancreatic-cancer_artifacts/6C-loco-pancreatic-cancer_ssl_core_ssl.pt",
+      "role": "core_ssl",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-prostate-cancer_artifacts/6C-loco-prostate-cancer_head3_tropism_frozen.pt",
+      "role": "tropism_frozen",
+      "strict_load_ok": true,
+      "n_tensors": 190,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    },
+    {
+      "path": "results/6C-loco-prostate-cancer_artifacts/6C-loco-prostate-cancer_ssl_core_ssl.pt",
+      "role": "core_ssl",
+      "strict_load_ok": true,
+      "n_tensors": 233,
+      "max_param_abs_diff": 0.0,
+      "vetoed_metadata_hits": []
+    }
+  ]
+}
