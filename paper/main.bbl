@@ -182,13 +182,21 @@ Sayash Kapoor and Arvind Narayanan, \emph{Leakage and the reproducibility
 Guolin Ke, Qi~Meng, Thomas Finley, Taifeng Wang, Wei Chen, Weidong Ma, Qiwei
   Ye, and Tie-Yan Liu, \emph{{LightGBM}: a highly efficient gradient boosting
   decision tree}, Advances in Neural Information Processing Systems, vol.~30,
-  2017.
+  2017,
+  \url{https://proceedings.neurips.cc/paper/2017/hash/6449f44a102fde848669bdd9eb6b76fa-Abstract.html},
+  pp.~3146--3154.
 
 \bibitem{kvamme2021pccsh}
 H{\aa}vard Kvamme and {\O}rnulf Borgan, \emph{Continuous and discrete-time
   survival prediction with neural networks}, Lifetime Data Analysis \textbf{27}
   (2021), no.~4, 710--736,
   \href{https://doi.org/10.1007/s10985-021-09532-6}{\nolinkurl{doi:10.1007/s10985-021-09532-6}}.
+
+\bibitem{lakshminarayanan2017}
+Balaji Lakshminarayanan, Alexander Pritzel, and Charles Blundell, \emph{Simple
+  and scalable predictive uncertainty estimation using deep ensembles},
+  arXiv:1612.01474, 2016,
+  \href{https://doi.org/10.48550/arXiv.1612.01474}{\nolinkurl{doi:10.48550/arXiv.1612.01474}}.
 
 \bibitem{lee2018deephit}
 Changhee Lee, William Zame, Jinsung Yoon, and Mihaela van~der Schaar,

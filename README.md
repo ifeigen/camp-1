@@ -72,7 +72,7 @@ camp-1/
 ├── deep-research-result.md       # 5-tier data & literature audit
 ├── paper/
 │   ├── main.tex                  # Track A manuscript source (amsart)
-│   ├── references.bib            # 55 live-verified primary references
+│   ├── references.bib            # 56 live-verified primary references (55 DOIs + 1 NeurIPS URL)
 │   ├── figures/                  # 7 imported vector PDF figures (Fig 1-4, S1-S3)
 │   └── main.pdf                  # Compiled preprint PDF
 ├── src/
