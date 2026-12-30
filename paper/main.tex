@@ -419,10 +419,10 @@ Eight concrete limitations bound interpretation of these results. (1)~\textbf{Cl
 
 All source code, ingestion scripts, deterministic pathway vocabularies, patient-grouped split manifests, unit tests, and audited summary outputs are released under the \textbf{GNU Affero General Public License v3.0 (AGPLv3)} at \url{https://github.com/ifeigen/camp-1} (code commit \nolinkurl{979d9a1c64136d26228ec536e36ee729642dac47}; audited results commit \nolinkurl{8af1c6e0d74247134086af00542f9a12c7206957}). Raw and derived patient-level consortium matrices are not redistributed; every upstream cohort is fetched reproducibly from its primary public archive (\texttt{SCANB.9206} Mendeley~v4~\cite{scanb_mendeley2023}, NCI GDC \texttt{TCGA}, cBioPortal \texttt{METABRIC}, PayneLab Zenodo and LinkedOmicsKB S3 \texttt{CPTAC}, Zenodo \texttt{CC BY 4.0} \texttt{MSK-MET}~\cite{mskmet_zenodo2022}, NCBI GEO, Broad \texttt{MetMap 500}, and Figshare+ \texttt{DepMap 24Q4}~\cite{depmap24q4}) with cryptographic verification across all $158/158$ raw data files in \nolinkurl{data/dataset_manifest.json}.
 
-Archival release links are reserved for final minting:
+Archival release links:
 \begin{itemize}
-  \item \textbf{Zenodo Preprint Concept DOI:} \nolinkurl{10.5281/zenodo.PENDING} (reserved; ORCID \texttt{0009-0007-9210-6599}).
-  \item \textbf{Hugging Face Model Weights:} \url{https://huggingface.co/ifeigen/camp-1} (reserved; cleanly separable checkpoint files under one unified \texttt{CaMP1} interface: the $24{,}750{,}124$-parameter permissive survival backbone trained exclusively on \texttt{SCAN-B}/\texttt{TCGA}/\texttt{METABRIC}/\texttt{CPTAC-2}, and the $889{,}862$-parameter \texttt{CC BY 4.0} \texttt{MSK-MET} organotropism head).
+  \item \textbf{Zenodo Preprint DOI:} \href{https://doi.org/10.5281/zenodo.25775465}{\nolinkurl{10.5281/zenodo.25775465}} (ORCID \texttt{0009-0007-9210-6599}).
+  \item \textbf{Hugging Face Model Weights:} \url{https://huggingface.co/ifeigen/camp-1} (cleanly separable checkpoint files under one unified \texttt{CaMP1} interface: the $24{,}750{,}124$-parameter permissive survival backbone trained exclusively on \texttt{SCAN-B}/\texttt{TCGA}/\texttt{METABRIC}/\texttt{CPTAC-2}, and the $889{,}862$-parameter \texttt{CC BY 4.0} \texttt{MSK-MET} organotropism head).
 \end{itemize}
 
 All $164/164$ tracked compute result artifacts pass SHA-256 verification against the reproducibility manifest (\texttt{repro.json} under \texttt{results/}), and all $33/33$ trained \texttt{.pt} checkpoints passed \texttt{strict=True} parity verification (recorded in \texttt{camp1\_parity\_latency\_report.json}). Table~\ref{tab:sha256} lists the exact SHA-256 cryptographic digests of \texttt{repro.json} and all seven embedded vector PDF figures.

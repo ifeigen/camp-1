@@ -2,8 +2,8 @@
 
 **Author:** Immanuel A. Garibaldi ([ORCID 0009-0007-9210-6599](https://orcid.org/0009-0007-9210-6599))  
 **Code License:** GNU Affero General Public License v3.0 (`AGPLv3`; see [LICENSE](LICENSE))  
-**Preprint (Zenodo Concept DOI):** `10.5281/zenodo.PENDING` *(reserved)*  
-**Pretrained Weights (Hugging Face):** `https://huggingface.co/ifeigen/camp-1` *(reserved — cleanly separable `24.75M` permissive survival backbone + `0.89M` `CC BY 4.0` organotropism head loaded under one unified `CaMP1` class)*  
+**Preprint (Zenodo DOI):** [10.5281/zenodo.25775465](https://doi.org/10.5281/zenodo.25775465)  
+**Pretrained Weights (Hugging Face):** [https://huggingface.co/ifeigen/camp-1](https://huggingface.co/ifeigen/camp-1) *(cleanly separable `24.75M` permissive survival backbone + `0.89M` `CC BY 4.0` organotropism head loaded under one unified `CaMP1` class)*  
 **Clinical Scope:** **Research Use Only.** Not validated for clinical decision-making.
 
 ---
@@ -151,7 +151,7 @@ pdflatex -interaction=nonstopmode main.tex
   author       = {Garibaldi, Immanuel A.},
   title        = {Metastasis and Organ Colonization Prediction Models},
   year         = {2026},
-  howpublished = {Preprint (Zenodo Concept DOI: 10.5281/zenodo.PENDING)},
+  howpublished = {Preprint (Zenodo DOI: 10.5281/zenodo.25775465)},
   url          = {https://github.com/ifeigen/camp-1}
 }
 ```
