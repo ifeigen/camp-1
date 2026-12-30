@@ -146,7 +146,7 @@ We report the complete outcome of this pre-registered study without post-hoc ref
 
 \subsection{Primary-Only Multi-Cohort Corpus and Zero-Leakage Splits}\label{sec:cohorts}
 
-The benchmark integrates $34{,}618$ tokenized primary tumor and preclinical cell-line profiles spanning $18$ public cohorts partitioned into four strict leakage tiers (Table~\ref{tab:cohorts}). All metastatic biopsies were excluded prior to tokenization, including $10{,}143$ metastatic samples in \texttt{MSK-MET}, $368$ metastatic samples in \texttt{TCGA-SKCM}, and four public melanoma microarray series composed of $92\%\text{--}100\%$ metastatic tissue. Hematologic and non-epithelial lineages (\texttt{TCGA-LAML} and \texttt{TCGA-PCPG}) and retrospective \texttt{CPTAC-TCGA} Proteomic Data Commons studies were hard-excluded; four-step \texttt{CPTAC}--\texttt{TCGA} deduplication verified zero shared barcodes and quarantined \texttt{CPTAC-2 BRCA} case \texttt{604} (\texttt{CPT000814}, matched to \texttt{TCGA-A2-A0CM}). Moffitt colorectal duplicates between \texttt{GSE14333} and \texttt{GSE17536} ($r > 0.98$) and $58$ \texttt{GSE5327} records bundled in \texttt{breastCancerVDX} were removed prior to evaluation.
+The benchmark integrates $34{,}618$ tokenized primary tumor and preclinical cell-line profiles spanning $18$ public cohorts partitioned into four strict leakage tiers (Table~\ref{tab:cohorts}). All metastatic biopsies were excluded prior to tokenization, including $10{,}143$ metastatic samples in \texttt{MSK-MET}, $368$ metastatic samples in \texttt{TCGA-SKCM}, and four public melanoma microarray series composed of $92\%\text{--}100\%$ metastatic tissue. Hematologic and non-epithelial lineages (\texttt{TCGA-LAML} and \texttt{TCGA-PCPG}) and retrospective \texttt{CPTAC-TCGA} Proteomic Data Commons studies were hard-excluded; four-step \texttt{CPTAC}--\texttt{TCGA} deduplication verified zero shared barcodes and quarantined \texttt{CPTAC-2 BRCA} case \texttt{604} (\texttt{CPT000814}, matched to \texttt{TCGA-A2-A0CM}). Cross-series deduplication between \texttt{GSE14333} and \texttt{GSE17536} ($54{,}675$ common probes) verified zero duplicate pairs at $r > 0.98$ ($\max r = 0.877$), while $58$ \texttt{GSE5327} records bundled in \texttt{breastCancerVDX} were removed prior to evaluation.
 
 \begin{table}[t]
 \centering
@@ -374,9 +374,9 @@ Exploratory inspection across all $280$ \texttt{MetMap 500} evaluation rows unco
 \textbf{Prim.: \texttt{RNA+DNA}, \texttt{jin\_p}, \texttt{mean} ($250$)} & $+0.152$ ($0.055$) & $-0.033$ ($0.609$) & $-0.145$ ($0.055$) & $-0.097$ ($0.162$) & $-0.135$ ($0.055$) \\
 \texttt{DNA\_468}, \texttt{jin\_p}, \texttt{mean} ($250$) & $+0.163$ ($0.051$) & $-0.043$ ($0.498$) & $-0.128$ ($0.072$) & $-0.092$ ($0.186$) & $-0.133$ ($0.072$) \\
 \texttt{RNA\_only}, \texttt{jin\_p}, \texttt{mean} ($250$) & $-0.118$ ($0.158$) & $-0.049$ ($0.699$) & $-0.136$ ($0.158$) & $-0.022$ ($0.733$) & $+0.037$ ($0.699$) \\
-\textit{Expl.: \texttt{RNA+DNA}, \texttt{jin\_p}, \texttt{penetr.} ($250$)} & $\mathbf{+0.199}$ ($0.004$) & $-0.165$ ($0.009$) & $-0.230$ ($0.001$) & $-0.186$ ($0.004$) & $-0.195$ ($0.004$) \\
-\textit{Expl.: \texttt{DNA\_468}, \texttt{pure\_p}, \texttt{penetr.} ($220$)} & $\mathbf{+0.224}$ ($0.002$) & $-0.223$ ($0.002$) & $-0.210$ ($0.002$) & $-0.213$ ($0.002$) & $-0.217$ ($0.002$) \\
-\textit{Expl.: \texttt{RNA+DNA}, \texttt{met\_d}, \texttt{mean} ($159$)} & $-0.108$ ($0.225$) & $+0.152$ ($0.148$) & $+0.028$ ($0.726$) & $+0.120$ ($0.225$) & $\mathbf{+0.247}$ ($0.009$) \\
+\textit{Expl.: \texttt{RNA+DNA}, \texttt{jin\_p}, \texttt{penetr.} ($250$)} & $\mathbf{+0.198}$ ($0.003$) & $-0.165$ ($0.009$) & $-0.230$ ($0.001$) & $-0.186$ ($0.004$) & $-0.194$ ($0.003$) \\
+\textit{Expl.: \texttt{DNA\_468}, \texttt{pure\_p}, \texttt{penetr.} ($220$)} & $\mathbf{+0.223}$ ($0.002$) & $-0.223$ ($0.002$) & $-0.210$ ($0.002$) & $-0.213$ ($0.002$) & $-0.217$ ($0.002$) \\
+\textit{Expl.: \texttt{RNA+DNA}, \texttt{met\_d}, \texttt{mean} ($159$)} & $-0.108$ ($0.225$) & $+0.151$ ($0.148$) & $+0.028$ ($0.726$) & $+0.120$ ($0.225$) & $\mathbf{+0.247}$ ($0.009$) \\
 \bottomrule
 \end{tabular}
 
