@@ -79,19 +79,21 @@
   \begingroup
   \def\thanks{\protect\thanks@warning}%
   \setlength{\parskip}{0pt}%
+  \linespread{1.05}\selectfont
   \trivlist
-  \centering \@topsep20\p@\relax
+  \centering \@topsep24\p@\relax
   \advance\@topsep by -\baselineskip
   \item\relax
   \author@andify\authors
   \def\\{\protect\linebreak}%
   {\large\scshape\authors}%
-  \par\vspace{5pt}%
+  \par\vspace{2pt}%
   {\normalfont\normalsize
     ORCID: \href{https://orcid.org/0009-0007-9210-6599}{0009-0007-9210-6599}}%
-  \par\vspace{3pt}%
-  {\normalfont\small\color{black!65}December 30, 2026 (v1.0.0)}%
+  \par\vspace{2pt}%
+  {\normalfont\normalsize December 30, 2026}%
   \endtrivlist
+  \vspace{10pt}%
   \endgroup
 }
 \makeatother
