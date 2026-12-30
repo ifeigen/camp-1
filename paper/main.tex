@@ -127,7 +127,7 @@
 \begin{document}
 
 \begin{abstract}
-Predicting whether a tumor will metastasize and which organ it will colonize remains an open problem in oncology. We benchmark eight model families across $18$ public oncology cohorts ($34{,}618$ profiles: $34{,}130$ patients and $488$ preclinical cell lines), spanning classical survival models, tabular baselines (\texttt{LightGBM}, \texttt{TabPFN v2}), neural models (\texttt{P-NET}, \texttt{NeuralFineGray}), and \texttt{CaMP-1}, a $25.6\text{M}$-parameter multi-omic transformer trained from scratch ($151\text{ ms}$ CPU latency). Across $5$-fold cross-validation ($n = 15{,}448$ survival; $n = 13{,}085$ \texttt{MSK-MET} organotropism), tabular and neural baselines outperform or match \texttt{CaMP-1}: $5$-year $\AUROC$ reaches $0.726\text{--}0.741$ versus $0.666$ on \texttt{TCGA}, $0.730\text{--}0.754$ versus $0.720$ on \texttt{SCAN-B}, and $0.651\text{--}0.663$ versus $0.652$ on \texttt{METABRIC}, while within-lineage four-organ $\AUROC$ on \texttt{MSK-MET} ($\texttt{LineagePrior} = 0.500$) reaches $0.553\text{--}0.590$ for \texttt{LightGBM} and $0.543\text{--}0.585$ for \texttt{TabPFN v2} ($4/4$ positive decision-curve analysis) versus $0.535\text{--}0.552$ for \texttt{CaMP-1} ($2/4$ positive). Stress-testing \texttt{CaMP-1} further shows that DNA-panel organotropism collapses near chance across $10$ unseen cancer types (Strict-LOCO, $n = 10{,}793$, median $\AUROC$ $0.525$; breast cancer $0.348$), external microarray transfer across $11$ Gene Expression Omnibus cohorts ($n = 2{,}985$) degrades sharply without clinical variables (pooled AUC $0.482$, $95\%$ CI $0.444\text{--}0.521$, versus $0.618\text{--}0.716$ for \texttt{genefu} breast signatures), and zero-shot \texttt{MetMap 500} ($0/4$ matched organs; overall $\rho = 0.152$, $q = 0.055$) and \texttt{DepMap 24Q4} ($n = 409$, $0/17{,}548$ single-gene hits at $\text{FDR} < 0.05$, minimum $q = 0.162$) screens fail pre-registered per-organ and single-gene gates. We release the benchmark, \texttt{CaMP-1} weights, and code (AGPLv3).
+Predicting whether a tumor will metastasize and which organ it will colonize remains an open problem in oncology. We benchmark eight primary model families across $18$ public oncology cohorts ($34{,}618$ profiles: $34{,}130$ patients and $488$ preclinical cell lines), spanning classical survival models, tabular baselines (\texttt{LightGBM}, \texttt{TabPFN v2}), neural models (\texttt{P-NET}, \texttt{NeuralFineGray}), and \texttt{CaMP-1}, a $25.6\text{M}$-parameter multi-omic transformer trained from scratch ($151\text{ ms}$ CPU latency). Across $5$-fold cross-validation ($n = 15{,}448$ survival; $n = 13{,}085$ \texttt{MSK-MET} organotropism), tabular and neural baselines outperform or match \texttt{CaMP-1}: $5$-year $\AUROC$ reaches $0.726\text{--}0.741$ versus $0.666$ on \texttt{TCGA}, $0.730\text{--}0.754$ versus $0.720$ on \texttt{SCAN-B}, and $0.651\text{--}0.663$ versus $0.652$ on \texttt{METABRIC}, while within-lineage four-organ $\AUROC$ on \texttt{MSK-MET} ($\texttt{LineagePrior} = 0.500$) reaches $0.553\text{--}0.590$ for \texttt{LightGBM} and $0.543\text{--}0.585$ for \texttt{TabPFN v2} ($4/4$ positive decision-curve analysis) versus $0.535\text{--}0.552$ for \texttt{CaMP-1} ($2/4$ positive). Stress-testing \texttt{CaMP-1} further shows that DNA-panel organotropism collapses near chance across $10$ unseen cancer types (Strict-LOCO, $n = 10{,}793$, median $\AUROC$ $0.525$; breast cancer $0.348$), external microarray transfer across $11$ Gene Expression Omnibus cohorts ($n = 2{,}985$) degrades sharply without clinical variables (pooled AUC $0.482$, $95\%$ CI $0.444\text{--}0.521$, versus $0.618\text{--}0.716$ for \texttt{genefu} breast signatures), and zero-shot \texttt{MetMap 500} ($0/4$ matched organs; overall $\rho = 0.152$, $q = 0.055$) and \texttt{DepMap 24Q4} ($n = 409$, $0/17{,}548$ single-gene hits at $\text{FDR} < 0.05$, minimum $q = 0.162$) screens fail pre-registered per-organ and single-gene gates. We release the benchmark, \texttt{CaMP-1} weights, and code (AGPLv3).
 \end{abstract}
 
 \maketitle
@@ -177,7 +177,7 @@ Other GEO ($8$) & \cite{jain2018,marisa2013,okayama2012,rousseaux2013,der2014,wi
 
 \smallskip
 \begin{minipage}{0.98\textwidth}
-\scriptsize Total tokenized corpus: $34{,}618 = 34{,}130$ patients $+ 488$ cell lines ($32{,}927$ evaluated across rows $+ 1{,}626$ additional \texttt{SCANB.9206} and $+ 65$ additional \texttt{CPTAC-2} SSL-only tokenized profiles).
+\scriptsize Total tokenized corpus: $34{,}618 = 34{,}130$ patients ${}+ 488$ cell lines ($32{,}927$ evaluated across rows ${}+ 1{,}626$ additional \texttt{SCANB.9206} and ${}+ 65$ additional \texttt{CPTAC-2} SSL-only tokenized profiles).
 \end{minipage}
 \end{table}
 
@@ -239,11 +239,6 @@ Exp. & Q & Disk-Verified Quantitative Result (Exact Denominators) & Verdict \\
 \textbf{E3.3} & Q3c & \texttt{DepMap 24Q4} Chronos ($n = 409 \times 17{,}548$ genes, $70{,}192$ secondary tests): $0$ single-gene hits at $\text{FDR } q < 0.05$ ($\min q = 0.1617$); set-level 4D-matched null enrichment $\mathrm{NES} = 1.1450$ ($p_{\text{matched}} = 0.0060$, $\lambda_{\text{GC}} = 1.1424$). & \texttt{FALSIFIED} \\
 \bottomrule
 \end{tabularx}
-
-\smallskip
-\begin{minipage}{0.98\textwidth}
-\scriptsize Total tokenized corpus: $34{,}618 = 34{,}130$ patients $+ 488$ cell lines ($32{,}927$ evaluated across rows $+ 1{,}626$ additional \texttt{SCANB.9206} and $+ 65$ additional \texttt{CPTAC-2} SSL-only tokenized profiles).
-\end{minipage}
 \end{table}
 
 \subsection{Longitudinal Survival, Missing-Modality Interference, and Cross-Platform Collapse (Q1)}\label{sec:q1}
